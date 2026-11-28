@@ -84,6 +84,12 @@ export function probeStatistics(profile, now = Date.now()) {
 }
 export function createProbeRunner({ probe = runHttpProbe, now = () => Date.now(), hostForId = getHost, dockerForHost = getDockerForHost } = {}) {
   let pending = null;
+  const currentScope = profile => {
+    const current = getSreProfile(profile.id), host = hostForId(profile.hostId);
+    return current.enabled && current.version === profile.version && getProjectPreference(profile.projectId).managed
+      && host && hostRevision(host) === profile.hostRevision;
+  };
+  const changedScope = () => ({ outcome: 'unknown', reason: '探针执行期间目标、纳管范围或节点身份已变化' });
   return { runOnce: ({ isCurrent = () => true } = {}) => {
     if (pending) return pending;
     pending = (async () => {
@@ -100,10 +106,16 @@ export function createProbeRunner({ probe = runHttpProbe, now = () => Date.now()
             try {
               if (!engines.has(profile.hostId)) engines.set(profile.hostId, withReadTimeout(dockerForHost(profile.hostId).info()));
               const engine = await engines.get(profile.hostId);
-              result = engine.ID === profile.engineId ? await probe(profile.config) : { outcome: 'unknown', reason: '应用所属 Docker Engine 已变化' };
+              if (!isCurrent()) break;
+              if (!currentScope(profile)) result = changedScope();
+              else result = engine.ID === profile.engineId ? await probe(profile.config) : { outcome: 'unknown', reason: '应用所属 Docker Engine 已变化' };
             } catch { result = { outcome: 'unknown', reason: '无法核对节点或执行探针' }; }
           }
-          if (isCurrent()) recordProbeSample(profile, result, now());
+          if (isCurrent()) {
+            // HTTP completion is evidence only while its target scope is still current.
+            if (!currentScope(profile)) result = changedScope();
+            recordProbeSample(profile, result, now());
+          }
         }
       }));
     })().finally(() => { pending = null; });
