@@ -2,14 +2,16 @@
   <div class="page-shell oncall-view">
     <div class="page-header">
       <div><div class="eyebrow">持续观察 · 受控处置 · 验证恢复</div><h1 class="page-title">AI 值守</h1><p class="page-subtitle">跟踪已纳管应用的故障，让每次处置都有证据和结果。</p></div>
-      <div class="flex flex-wrap gap-2"><router-link to="/reliability?from=oncall" class="btn-secondary">可靠性目标</router-link><button class="btn-secondary" :disabled="loading || busy" @click="refresh"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />刷新</button></div>
+      <div class="flex flex-wrap gap-2"><router-link to="/reliability?from=oncall" class="btn-secondary">可靠性目标</router-link><button class="btn-secondary" :disabled="loading || busy" @click="refresh({ reconcile: true })"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />刷新</button></div>
     </div>
     <div class="oncall-status text-xs text-surface-400" role="status">
       <span class="flex items-center gap-2"><span class="status-dot" :class="observerHealthy ? 'bg-status-ok' : 'bg-status-warn'"></span>{{ observerHealthy ? '只读值守运行中' : '值守状态待确认' }}</span>
       <span>最近观测 {{ time(observer.last?.checkedAt) }}</span><span>{{ observer.autoDiagnosis ? '自动 AI 诊断已开启' : 'AI 诊断由你发起' }}</span>
       <span v-if="observer.last?.failures" class="text-status-warn">{{ observer.last.failures }} 个目标观测失败</span>
     </div>
-    <p v-if="error" class="alert-error" role="alert">{{ error }}<button class="text-link" :disabled="loading" @click="refresh">重试</button></p>
+    <p v-if="error" class="alert-error" role="alert">{{ error }}<button class="text-link" :disabled="loading" @click="refresh({ reconcile: true })">重试</button></p>
+    <p v-if="actionError" class="alert-error" role="alert">{{ actionError }}<button class="text-link" :disabled="busy || detailLoading" @click="refresh({ reconcile: true })">核对最新状态</button></p>
+    <p v-else-if="writeBlocked" class="text-sm text-status-warn" role="status">存在尚未核对的操作。<button class="text-link" :disabled="busy || detailLoading" @click="refresh({ reconcile: true })">核对最新状态</button></p>
     <p v-if="notice" class="text-sm text-status-ok" role="status">{{ notice }}</p>
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <div v-for="metric in metrics" :key="metric.label" class="section-panel p-4"><div class="text-xs text-surface-400">{{ metric.label }}</div><strong class="mt-2 block text-2xl tabular-nums" :class="metric.tone">{{ metric.value }}</strong></div>
@@ -30,19 +32,20 @@
         </button>
       </section>
       <section class="min-w-0 space-y-4" aria-label="故障详情" :aria-busy="detailLoading">
-        <p v-if="detailError" class="alert-error" role="alert">{{ detailError }}<button class="text-link" @click="loadDetail">重试详情</button></p>
+        <p v-if="incident && !detailReady" class="text-xs text-status-warn" role="status">当前展示上次读取快照，最新状态未确认，处置操作暂不可用。</p>
+        <p v-if="detailError" class="alert-error" role="alert">{{ detailError }}<button class="text-link" @click="refresh({ reconcile: true })">重试详情</button></p>
         <div v-if="detailLoading && !incident" class="section-panel p-8 text-sm text-surface-400">正在读取证据…</div>
         <EmptyState v-else-if="!incident && !detailError" class="section-panel p-6" icon="FileSearch" title="选择一个故障" description="查看观测证据、诊断假设和恢复进展。" />
         <template v-if="incident">
           <div class="section-panel p-4 sm:p-5">
             <div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0"><p class="text-xs text-surface-400">{{ incident.hostId }} / {{ incident.projectName }} / {{ incident.serviceName || '容器' }}</p><h2 class="mt-2 break-words text-lg font-semibold">{{ incident.title }}</h2></div><span class="status-badge" :class="incidentStatusTone(incident.status)">{{ incidentStatusLabel(incident.status) }}</span></div>
-            <div class="mt-4 flex flex-wrap gap-2"><router-link class="btn-secondary btn-sm" :to="logsTarget"><ScrollText class="h-3.5 w-3.5" />查看日志</router-link><router-link class="btn-secondary btn-sm" :to="ticketTarget"><History class="h-3.5 w-3.5" />任务与审计</router-link><router-link class="btn-secondary btn-sm" :to="agentTarget"><Bot class="h-3.5 w-3.5" />继续调查</router-link><button v-if="!incident.resolvedAt && !incident.closedAt" class="btn-secondary btn-sm" :disabled="busy" @click="closeDraft = { id: incident.id, reason: '' }">人工关闭事件</button></div>
+            <div class="mt-4 flex flex-wrap gap-2"><router-link class="btn-secondary btn-sm" :to="logsTarget"><ScrollText class="h-3.5 w-3.5" />查看日志</router-link><router-link class="btn-secondary btn-sm" :to="ticketTarget"><History class="h-3.5 w-3.5" />任务与审计</router-link><router-link class="btn-secondary btn-sm" :to="agentTarget"><Bot class="h-3.5 w-3.5" />继续调查</router-link><button v-if="!incident.resolvedAt && !incident.closedAt" class="btn-secondary btn-sm" :disabled="!canWrite" @click="closeDraft = { id: incident.id, reason: '' }">人工关闭事件</button></div>
             <dl class="mt-4 grid grid-cols-2 gap-3 border-t border-surface-800 pt-4 text-xs"><div><dt class="text-surface-400">容器状态</dt><dd class="mt-1">{{ incident.latest.state }} · {{ incident.latest.health || '未配置健康检查' }}</dd></div><div><dt class="text-surface-400">最近证据</dt><dd class="mt-1">{{ time(incident.observedAt) }}</dd></div></dl>
             <p v-if="incident.closedAt" class="mt-3 text-xs text-status-warn">关闭原因：{{ incident.closureReason }}</p>
             <p v-if="incident.latest.error" class="mt-3 text-xs text-status-warn">观测失败：{{ incident.latest.error }}</p>
           </div>
           <div class="section-panel p-4 sm:p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-semibold">诊断与证据</h3><button v-if="!incident.resolvedAt && !incident.closedAt" class="btn-secondary btn-sm" :disabled="busy || !observer.aiConfigured" @click="diagnose"><Bot class="h-3.5 w-3.5" />{{ incident.diagnosis ? '重新诊断' : 'AI 分析证据' }}</button></div>
+            <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-semibold">诊断与证据</h3><button v-if="!incident.resolvedAt && !incident.closedAt" class="btn-secondary btn-sm" :disabled="!canWrite || !observer.aiConfigured" @click="diagnose"><Bot class="h-3.5 w-3.5" />{{ incident.diagnosis ? '重新诊断' : 'AI 分析证据' }}</button></div>
             <p class="mt-2 text-xs text-surface-400">AI 结论是待验证的假设，恢复状态由实际健康观测决定。</p>
             <AgentMarkdown v-if="incident.diagnosis" class="agent-markdown mt-4 text-sm" :content="incident.diagnosis" />
             <p v-else class="mt-4 text-sm text-surface-300">{{ observer.aiConfigured ? '证据已保存，可发起 AI 分析或直接查看下方记录。' : '尚未配置 AI 服务。只读值守、证据采集和人工审批处置仍可使用。' }}<router-link v-if="!observer.aiConfigured" to="/settings" class="text-link ml-2">配置 AI</router-link></p>
@@ -55,9 +58,9 @@
             <div v-if="effect" class="mt-4 rounded-lg border border-surface-700 p-3"><strong class="text-sm">{{ incident.resolvedAt && effect.status === 'succeeded' ? '处置完成，健康验收已通过' : effectStatusLabel(effect.status) }}</strong><p v-if="effect.error" class="mt-2 break-words text-xs text-status-warn">{{ effect.error }}</p><p class="mt-2 text-xs text-surface-400">目标 {{ incident.hostId }} · {{ incident.resourceId.slice(0, 12) }} · 处置流程 v1</p></div>
             <p v-if="!worker.enabled && !incident.resolvedAt && !incident.closedAt" class="mt-3 text-xs text-status-warn">执行器尚未运行，已批准的处置会保留在队列中。</p>
             <div class="mt-4 flex flex-wrap gap-2">
-              <button v-if="!effect && !incident.resolvedAt && !incident.closedAt" class="btn-primary" :disabled="busy || !incident.latest.fault || !!incident.latest.error || incident.resourceId.startsWith('application:')" @click="propose">生成重启处置</button>
-              <button v-if="effect?.status === 'awaiting_approval'" class="btn-primary" :disabled="busy" @click="approval = { ticketId: incident.id, effectId: effect.id, title: incident.title, hostId: incident.hostId, resourceId: incident.resourceId }">审阅并批准</button>
-              <button v-if="['awaiting_approval', 'queued'].includes(effect?.status)" class="btn-secondary" :disabled="busy" @click="cancelEffect">取消处置</button>
+              <button v-if="!effect && !incident.resolvedAt && !incident.closedAt" class="btn-primary" :disabled="!canWrite || !incident.latest.fault || !!incident.latest.error || incident.resourceId.startsWith('application:')" @click="propose">生成重启处置</button>
+              <button v-if="effect?.status === 'awaiting_approval'" class="btn-primary" :disabled="!canWrite" @click="openApproval">审阅并批准</button>
+              <button v-if="['awaiting_approval', 'queued'].includes(effect?.status)" class="btn-secondary" :disabled="!canWrite" @click="cancelEffect">取消处置</button>
               <router-link v-if="['outcome_unknown', 'failed', 'rejected'].includes(effect?.status)" class="btn-secondary" :to="ticketTarget">查看原因与核对结果</router-link>
             </div>
           </div>
@@ -71,15 +74,15 @@
         </template>
       </section>
     </div>
-    <BaseModal :show="!!closeDraft" title="人工关闭故障事件" :close-disabled="busy" @close="closeDraft = null"><form v-if="closeDraft" class="space-y-4" @submit.prevent="closeCurrent"><p class="text-sm">用于应用退役、目标替换或已核对的旧事件。此操作保留证据，不表示应用已验证恢复；正在执行的处置须先结束。</p><label class="form-grid-label"><span>关闭原因</span><textarea v-model.trim="closeDraft.reason" class="input w-full" minlength="4" maxlength="500" required /></label><button class="btn-primary" type="submit" :disabled="busy">确认关闭事件</button></form></BaseModal>
-    <ConfirmDialog :show="!!approval" title="批准单次重启处置" tone="warning" confirm-text="批准并入队" :busy="busy" :message="approval?.title || ''" @cancel="approval = null" @confirm="approve">
+    <BaseModal :show="!!closeDraft" title="人工关闭故障事件" :close-disabled="busy" @close="closeDraft = null"><form v-if="closeDraft" class="space-y-4" @submit.prevent="closeCurrent"><p class="text-sm">用于应用退役、目标替换或已核对的旧事件。此操作保留证据，不表示应用已验证恢复；正在执行的处置须先结束。</p><label class="form-grid-label"><span>关闭原因</span><textarea v-model.trim="closeDraft.reason" :disabled="busy" class="input w-full" minlength="4" maxlength="500" required /></label><button class="btn-primary" type="submit" :disabled="!canWrite">确认关闭事件</button></form></BaseModal>
+    <ConfirmDialog :show="!!approval" title="批准单次重启处置" tone="warning" confirm-text="批准并入队" :busy="busy || detailLoading" :message="approval?.title || ''" @cancel="approval = null" @confirm="approve">
       <p class="break-all text-xs text-surface-300">节点 {{ approval?.hostId }} · 容器 {{ approval?.resourceId }}</p><p class="text-xs leading-6 text-surface-400">仅重启此容器一次。执行前再次核对授权和身份；执行后至少观察 30 秒。批准不会跳过拒绝策略，也不代表已恢复。</p>
     </ConfirmDialog>
   </div>
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onActivated, onDeactivated, onBeforeUnmount, watch } from 'vue';
+import { computed, ref, onMounted, onActivated, onDeactivated, onBeforeUnmount, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { RefreshCw, ShieldCheck, ScrollText, History, Bot } from 'lucide-vue-next';
 import BaseModal from '../components/common/BaseModal.vue';
@@ -90,17 +93,20 @@ import EmptyState from '../components/common/EmptyState.vue';
 import ConfirmDialog from '../components/common/ConfirmDialog.vue';
 import AgentMarkdown from '../components/common/AgentMarkdown.vue';
 import IncidentCorrelation from '../components/IncidentCorrelation.vue';
+import { onAuthEpochChange } from '../lib/auth-context.js';
 
 const closeDraft = ref(null), observedNow = ref(Date.now());
 const route = useRoute(), router = useRouter();
 const stats = ref({});
 const incidents = ref([]), observer = ref({}), worker = ref({}), detail = ref(null);
 const query = ref(''), filter = ref('open'), selectedId = ref(String(route.query.incident || ''));
-const error = ref(''), detailError = ref(''), notice = ref('');
+const error = ref(''), detailError = ref(''), notice = ref(''), actionError = ref('');
+const detailReady = ref(false), writeBlocked = ref(false);
+const canWrite = computed(() => active && !busy.value && detailReady.value && !writeBlocked.value);
 const loading = ref(false), detailLoading = ref(false), loaded = ref(false), busy = ref(false), approval = ref(null);
 const incident = computed(() => detail.value?.incident);
 const effect = computed(() => detail.value?.effects?.find(item => item.id === incident.value?.effectId));
-const observerHealthy = computed(() => observer.value.running && !observer.value.last?.error && observedNow.value - Date.parse(observer.value.last?.checkedAt) < 60000);
+const observerHealthy = computed(() => observer.value.running && !observer.value.last?.error && !observer.value.last?.failures && observedNow.value - Date.parse(observer.value.last?.checkedAt) < 60000);
 const metrics = computed(() => [
   { label: '待处理故障', value: stats.value.open ?? incidents.value.filter(item => !item.resolvedAt && !item.closedAt).length, tone: 'text-surface-100' },
   { label: '等待你审批', value: stats.value.approvals ?? incidents.value.filter(item => item.status === 'awaiting_approval').length, tone: 'text-status-warn' },
@@ -113,7 +119,7 @@ const logsTarget = computed(() => deepLink('/logs', { hostId: incident.value?.ho
 const ticketTarget = computed(() => deepLink('/tickets', { ticket: incident.value?.id, from: 'oncall' }));
 const agentTarget = computed(() => deepLink('/agent', { hostId: incident.value?.hostId, projectId: incident.value?.projectId, containerId: incident.value?.resourceId?.startsWith('application:') ? undefined : incident.value?.resourceId, diagnose: '1', from: 'oncall' }));
 const time = value => value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '尚未观测';
-let active = false, disposed = false, timer, listVersion = 0, detailVersion = 0, listController, detailController;
+let active = false, disposed = false, timer, listVersion = 0, detailVersion = 0, contextVersion = 0, listController, detailController;
 async function loadList() {
   if (!active || loading.value) return;
   const version = ++listVersion;
@@ -121,42 +127,92 @@ async function loadList() {
   try {
     const result = await api.getIncidents({ limit: 100 }, listController.signal);
     if (!active || version !== listVersion) return;
-    incidents.value = result.incidents || []; stats.value = result.stats || {}; observer.value = result.observer || {}; worker.value = result.worker || {}; loaded.value = true; error.value = '';
+    if (!Array.isArray(result?.incidents) || result.incidents.some(row => !row || typeof row.id !== 'string' || typeof row.title !== 'string')) throw new Error('故障列表不完整，请重新读取。');
+    incidents.value = result.incidents; stats.value = result.stats || {}; observer.value = result.observer || {}; worker.value = result.worker || {}; loaded.value = true; error.value = ''; return true;
   } catch (cause) { if (active && version === listVersion) error.value = cause.message || '故障列表加载失败'; }
   finally { if (version === listVersion) loading.value = false; }
 }
 async function loadDetail() {
   if (!active || !selectedId.value) return;
   const id = selectedId.value, version = ++detailVersion;
-  detailController?.abort(); detailController = new AbortController(); detailLoading.value = true;
+  detailController?.abort(); detailController = new AbortController(); detailLoading.value = true; detailReady.value = false;
   try {
     const result = await api.getIncident(id, detailController.signal);
-    if (active && version === detailVersion && id === selectedId.value) { detail.value = result; detailError.value = ''; }
-  } catch (cause) { if (active && version === detailVersion) detailError.value = cause.message || '故障详情加载失败'; }
+    if (active && version === detailVersion && id === selectedId.value) {
+      if (!validDetail(result, id)) throw new Error('故障详情不完整或目标不一致，请重新读取。');
+      if (approval.value && approval.value.fingerprint !== approvalFingerprint(result)) { approval.value = null; notice.value = '处置目标或状态已变化，请重新审阅。'; }
+      if (closeDraft.value && (result.incident.closedAt || result.incident.resolvedAt)) closeDraft.value = null;
+      detail.value = result; detailError.value = ''; detailReady.value = true; return true;
+    }
+  } catch (cause) { if (active && version === detailVersion) { detailError.value = cause.message || '故障详情加载失败'; approval.value = closeDraft.value = null; } }
   finally { if (version === detailVersion) detailLoading.value = false; }
 }
-async function refresh() { observedNow.value = Date.now(); await Promise.all([loadList(), loadDetail()]); }
-function select(id) {
-  if (busy.value) return;
-  selectedId.value = id; detail.value = null; detailError.value = ''; notice.value = ''; approval.value = null;
-  void router.replace({ path: '/oncall', query: { incident: id } }); void loadDetail();
+function validDetail(value, id) {
+  const item = value?.incident;
+  return item?.id === id && ['title', 'resourceId', 'hostId', 'projectId'].every(key => typeof item[key] === 'string')
+    && item.latest && typeof item.latest === 'object' && item.verification && typeof item.verification === 'object'
+    && Array.isArray(value.effects) && value.effects.every(row => row && typeof row.id === 'string' && typeof row.status === 'string')
+    && Array.isArray(value.evidence) && value.evidence.every(row => row && typeof row.summary === 'string');
 }
-watch(() => route.query.incident, id => { if (typeof id === 'string' && id !== selectedId.value) select(id); });
-async function mutate(action, message) {
-  if (busy.value) return;
-  busy.value = true; notice.value = ''; error.value = '';
-  try { await action(); if (!disposed) { notice.value = message; approval.value = null; closeDraft.value = null; await refresh(); } }
-  catch (cause) { if (!disposed) error.value = cause.message || '操作失败，请重试'; }
-  finally { if (!disposed) busy.value = false; }
+function approvalFingerprint(value = detail.value) {
+  const item = value?.incident, selected = value?.effects?.find(row => row.id === item?.effectId);
+  return JSON.stringify([item?.id, item?.hostId, item?.projectId, item?.resourceId, item?.identity, item?.closedAt, item?.resolvedAt,
+    selected?.id, selected?.status, selected?.target, selected?.payload, selected?.mandateId, selected?.mandateFingerprint]);
 }
-function closeCurrent() { const value = { ...closeDraft.value }; return mutate(() => api.closeIncident(value.id, value.reason), '事件已人工关闭，未计入已验证恢复。'); }
-function diagnose() { const id = selectedId.value; return mutate(() => api.diagnoseIncident(id), '诊断已更新，请结合证据核对。'); }
-function propose() { const id = selectedId.value; return mutate(() => api.proposeIncidentRestart(id), '处置已生成，等待你审批。'); }
-function approve() { const target = approval.value; if (target) return mutate(() => api.approveOpsEffect(target.ticketId, target.effectId), '已批准入队，等待执行和独立验收。'); }
-function cancelEffect() { const id = selectedId.value, effectId = effect.value?.id; if (effectId) return mutate(() => api.cancelOpsEffect(id, effectId, '管理员在 AI 值守中取消'), '处置已取消。'); }
+async function refresh({ reconcile = false } = {}) {
+  const context = contextVersion, id = selectedId.value; observedNow.value = Date.now();
+  const [, current] = await Promise.all([loadList(), loadDetail()]);
+  if (reconcile && current && active && context === contextVersion && id === selectedId.value && !busy.value) { writeBlocked.value = false; actionError.value = ''; }
+}
+function select(id, fromRoute = false) {
+  if (busy.value && !fromRoute) return;
+  detailController?.abort(); detailVersion++; detailLoading.value = false;
+  selectedId.value = id; contextVersion++; detail.value = null; detailReady.value = false; detailError.value = ''; notice.value = ''; actionError.value = ''; writeBlocked.value = busy.value; approval.value = closeDraft.value = null;
+  if (!fromRoute) void router.replace({ path: '/oncall', query: id ? { incident: id } : {} });
+  void loadDetail();
+}
+watch(() => route.query.incident, id => { if (route.path === '/oncall' && (typeof id === 'string' ? id : '') !== selectedId.value) select(typeof id === 'string' ? id : '', true); });
+async function mutate(action, message, validate) {
+  if (!canWrite.value) return;
+  const context = contextVersion, id = selectedId.value;
+  const owns = () => active && !disposed && context === contextVersion && id === selectedId.value;
+  busy.value = true; notice.value = ''; actionError.value = '';
+  try {
+    const result = await action(); if (!owns()) return;
+    if (!validate(result)) throw new Error('操作回执不完整或目标不一致');
+    notice.value = message; approval.value = closeDraft.value = null;
+    await refresh();
+  } catch (cause) {
+    if (owns()) { writeBlocked.value = true; actionError.value = '操作结果未确认：' + (cause.message || '响应中断') + '。请先核对最新状态和任务记录，再决定下一步。'; approval.value = closeDraft.value = null; }
+  } finally { busy.value = false; }
+}
+const incidentReceipt = id => value => value?.incident?.id === id;
+const effectReceipt = (id, effectId) => value => value?.effect?.ticketId === id && typeof value.effect.status === 'string' && typeof value.effect.id === 'string' && (!effectId || value.effect.id === effectId);
+function closeCurrent() { const value = closeDraft.value; if (!value || value.id !== selectedId.value) return; return mutate(() => api.closeIncident(value.id, value.reason), '事件已人工关闭，未计入已验证恢复。', result => incidentReceipt(value.id)(result) && !!result.incident.closedAt); }
+function diagnose() { const id = selectedId.value; return mutate(() => api.diagnoseIncident(id), '诊断已更新，请结合证据核对。', incidentReceipt(id)); }
+function propose() { const id = selectedId.value; return mutate(() => api.proposeIncidentRestart(id), '处置已生成，等待你审批。', effectReceipt(id)); }
+function openApproval() {
+  if (!canWrite.value || effect.value?.status !== 'awaiting_approval') return;
+  const item = incident.value;
+  approval.value = { ticketId: item.id, effectId: effect.value.id, title: item.title, hostId: item.hostId, resourceId: item.resourceId, fingerprint: approvalFingerprint() };
+}
+function approve() {
+  const target = approval.value; if (!target) return;
+  if (target.fingerprint !== approvalFingerprint()) { approval.value = null; notice.value = '处置目标或状态已变化，请重新审阅。'; return; }
+  return mutate(() => api.approveOpsEffect(target.ticketId, target.effectId), '已批准入队，等待执行和独立验收。', effectReceipt(target.ticketId, target.effectId));
+}
+function cancelEffect() { const id = selectedId.value, effectId = effect.value?.id; if (effectId) return mutate(() => api.cancelOpsEffect(id, effectId, '管理员在 AI 值守中取消'), '处置已取消。', value => effectReceipt(id, effectId)(value) && value.effect.status === 'cancelled'); }
+function clearContext() {
+  contextVersion++; listController?.abort(); detailController?.abort(); listVersion++; detailVersion++;
+  loading.value = detailLoading.value = loaded.value = detailReady.value = false;
+  stats.value = {}; incidents.value = []; observer.value = {}; worker.value = {}; detail.value = null;
+  error.value = detailError.value = notice.value = actionError.value = ''; approval.value = closeDraft.value = null;
+  writeBlocked.value = busy.value;
+}
 function activate() { if (active || disposed) return; active = true; void refresh(); timer = setInterval(() => { observedNow.value = Date.now(); if (!busy.value) void refresh(); }, 15000); }
-function deactivate() { active = false; clearInterval(timer); listController?.abort(); detailController?.abort(); listVersion++; detailVersion++; loading.value = detailLoading.value = false; }
-onMounted(activate); onActivated(activate); onDeactivated(deactivate); onBeforeUnmount(() => { disposed = true; deactivate(); });
+function deactivate() { active = false; clearInterval(timer); clearContext(); }
+const stopAuth = onAuthEpochChange(() => { clearContext(); const context = contextVersion; void nextTick(() => { if (active && context === contextVersion) void refresh(); }); });
+onMounted(activate); onActivated(activate); onDeactivated(deactivate); onBeforeUnmount(() => { disposed = true; deactivate(); stopAuth(); });
 </script>
 
 <style scoped>
