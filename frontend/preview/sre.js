@@ -31,6 +31,8 @@ export function previewSreFetch(path, method, body) {
   if (!profile) return response({ message: '示例目标不存在' }, 404);
   if (path.endsWith('/autonomy') && method === 'PUT') {
     if (body.enabled && body.confirm !== 'ENABLE_AUTONOMY') return response({ message: '需要明确确认' }, 400);
+    if (body.version !== (profile.policy?.version || 0)) return response({ message: '授权版本已变化，请刷新后重新审阅' }, 409);
+    if (body.enabled && body.profileVersion !== profile.version) return response({ message: '应用目标版本已变化或未明确，请刷新后重新审阅' }, 409);
     profile.policy = { ...profile.policy, ...body, id: 'demo-policy', version: (profile.policy?.version || 0) + 1, profileVersion: profile.version };
     return response({ policy: profile.policy });
   }

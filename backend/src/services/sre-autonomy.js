@@ -21,6 +21,7 @@ export function saveAutonomyPolicy(profileId, input, actor = 'admin', now = Date
     db.prepare('UPDATE sre_autonomy_policies SET enabled=0,version=version+1,updated_at=? WHERE id=?').run(now, previous.id);
   } else {
     if (input.confirm !== 'ENABLE_AUTONOMY') throw incidentError('请明确确认应用自动重启授权', 400);
+    if (input.profileVersion !== profile.version) throw incidentError('应用目标版本已变化或未明确，请刷新后重新审阅');
     if (!profile.enabled || !getProjectPreference(profile.projectId).managed || hostRevision(getHost(profile.hostId)) !== profile.hostRevision) throw incidentError('目标未启用、未纳管或节点已变化');
     const expiresAt = Number(input.expiresAt), cooldownMs = Number(input.cooldownMs), maxDaily = Number(input.maxDaily), maintenanceUntil = Number(input.maintenanceUntil || 0);
     if (!Number.isSafeInteger(expiresAt) || expiresAt <= now || expiresAt > now + 30 * 86400000) throw incidentError('授权期限须在未来 30 天以内', 400);

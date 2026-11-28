@@ -39,7 +39,7 @@ async function fixture() {
   let writes = 0;
   const docker = { info: async () => ({ ID: 'engine' }), listContainers: async () => [{ Id: resourceId }], getContainer: () => ({ inspect: async () => item, restart: async () => { writes++; } }) };
   const worker = () => createOpsEffectWorker({ workerId: resourceId.slice(0, 12), incidentDependencies: { dockerForHost: () => docker, probe: async () => ({ outcome: 'bad' }) } });
-  const authorize = (overrides = {}) => saveAutonomyPolicy(profile.id, { version: getAutonomyPolicy(profile.id)?.version || 0, enabled: true, confirm: 'ENABLE_AUTONOMY', expiresAt: Date.now() + 3600000, cooldownMs: 300000, maxDaily: 1, ...overrides }, 'test-admin');
+  const authorize = (overrides = {}) => saveAutonomyPolicy(profile.id, { version: getAutonomyPolicy(profile.id)?.version || 0, profileVersion: profile.version, enabled: true, confirm: 'ENABLE_AUTONOMY', expiresAt: Date.now() + 3600000, cooldownMs: 300000, maxDaily: 1, ...overrides }, 'test-admin');
   return { project, profile, item, identity, snapshot, incident, docker, worker, writes: () => writes, authorize };
 }
 test('探针限制 URL、状态码与延迟；真实 HTTP 不跟随跳转且超时结束', async () => {

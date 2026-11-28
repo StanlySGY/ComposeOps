@@ -65,7 +65,7 @@ export default async function sreRoutes(fastify) {
   } } } }, async request => ({ profile: profileView(await saveSreProfile({ ...request.body, id: request.params.id }, actor(request))) }));
   fastify.post('/profiles/:id/pause', { schema: { params } }, async request => ({ profile: profileView(pauseSreProfile(request.params.id, actor(request))) }));
   fastify.put('/profiles/:id/autonomy', { schema: { params, body: { type: 'object', required: ['version', 'enabled'], properties: {
-    version: { type: 'integer', minimum: 0 }, enabled: { type: 'boolean' }, confirm: { type: 'string', maxLength: 40 },
+    version: { type: 'integer', minimum: 0 }, profileVersion: { type: 'integer', minimum: 1 }, enabled: { type: 'boolean' }, confirm: { type: 'string', maxLength: 40 },
     expiresAt: { type: 'integer' }, cooldownMs: { type: 'integer' }, maxDaily: { type: 'integer' }, maintenanceUntil: { type: 'integer' },
   } } } }, async request => ({ policy: saveAutonomyPolicy(request.params.id, request.body, actor(request)) }));
   fastify.delete('/profiles/:id', { schema: { params } }, async request => ({ profile: archiveSreProfile(request.params.id, actor(request)) }));

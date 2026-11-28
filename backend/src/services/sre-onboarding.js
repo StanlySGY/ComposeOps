@@ -138,7 +138,7 @@ export async function applyOnboarding(id, input, actor = 'admin', options = {}) 
         const matches = currentPolicy?.profileVersion === profile.version && Object.entries(intent).every(([key, value]) => currentPolicy[key] === value);
         if (!progress.autonomy && (currentPolicy?.version || 0) !== progress.baselines.autonomy && !matches) throw incidentError('自动授权在审阅后发生外部修改');
         if (progress.autonomy?.status === 'configured' && !matches) throw incidentError('已提交的自动授权已变化，请在应用目标页重新审阅');
-        if (!matches) policy = deps.saveAutonomy(profile.id, { ...intent, version: currentPolicy?.version || 0, confirm: 'ENABLE_AUTONOMY' }, actor);
+        if (!matches) policy = deps.saveAutonomy(profile.id, { ...intent, version: currentPolicy?.version || 0, profileVersion: profile.version, confirm: 'ENABLE_AUTONOMY' }, actor);
       } else if (currentPolicy?.enabled) {
         if ((currentPolicy?.version || 0) !== progress.baselines.autonomy) throw incidentError('自动授权在审阅后发生外部修改');
         policy = deps.saveAutonomy(profile.id, { enabled: false, version: currentPolicy.version }, actor);

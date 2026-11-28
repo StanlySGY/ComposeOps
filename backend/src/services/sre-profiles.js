@@ -42,11 +42,12 @@ export async function saveSreProfile(input, actor = 'admin', { scan = scanProjec
   const serviceName = previous?.serviceName || String(input.serviceName || '');
   if (previous && !archived && input.version !== previous.version) throw incidentError('目标已被其他操作更新，请刷新后重试');
   if (previous && (input.hostId && input.hostId !== hostId || input.projectId && input.projectId !== projectId || input.serviceName && input.serviceName !== serviceName)) throw incidentError('不能改变目标归属，请创建独立目标');
+  const revision = hostRevision(hostForId(hostId)), docker = dockerForHost(hostId);
   const project = (await scan(hostId)).find(item => item.id === projectId);
+  if (hostRevision(hostForId(hostId)) !== revision) throw incidentError('扫描期间节点配置已变化，请刷新后重新审阅');
   if (!project?.managed || !getProjectPreference(projectId).managed || !project.containers.some(item => item.service === serviceName)) throw incidentError('请选择已纳管项目中存在的 Compose 服务', 403);
   const config = validateProbeConfig(input.config);
-  const revision = hostRevision(hostForId(hostId));
-  const info = await withReadTimeout(dockerForHost(hostId).info());
+  const info = await withReadTimeout(docker.info());
   if (!info.ID || hostRevision(hostForId(hostId)) !== revision || !getProjectPreference(projectId).managed) throw incidentError('保存期间应用或节点身份发生变化');
   const id = previous?.id || createId || 'srep_' + randomUUID();
   const version = (previous?.version || 0) + 1;
