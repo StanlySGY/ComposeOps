@@ -66,19 +66,54 @@ export async function authenticateTelemetry(authorization, { host = getHost, doc
 }
 const fields = new Set(['service.name', 'service.version', 'db.system', 'db.system.name', 'db.operation.name', 'server.address', 'server.port', 'error.type', 'http.request.method', 'http.response.status_code', 'composeops.host.id', 'composeops.project.id']);
 function array(value, maximum, label) { if (!Array.isArray(value) || value.length > maximum) throw incidentError(`${label}格式无效或超过限额`, 400); return value; }
+function object(value, label) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw incidentError(`${label}必须为对象`, 400);
+  return value;
+}
+function integer64(value, signed, label) {
+  let integer;
+  if (typeof value === 'number' && Number.isFinite(value) && Number.isInteger(value)) integer = BigInt(value);
+  else if (typeof value === 'string' && value.length <= 128) {
+    // Expand decimal exponents with string arithmetic; Number would round int64.
+    const match = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(value);
+    if (match) {
+      let digits = (match[2] + (match[3] || '')).replace(/^0+/, '');
+      const shift = Number(match[4] || 0) - (match[3]?.length || 0);
+      if (!digits) integer = 0n;
+      else if (shift >= 0 && digits.length + shift <= 20) integer = BigInt(match[1] + digits + '0'.repeat(shift));
+      else if (shift < 0 && -shift < digits.length && /^0+$/.test(digits.slice(shift))) {
+        digits = digits.slice(0, shift); if (digits.length <= 20) integer = BigInt(match[1] + digits);
+      }
+    }
+  }
+  if (integer === undefined) throw incidentError(`${label}必须为 64 位整数或十进制字符串`, 400);
+  const minimum = signed ? -(1n << 63n) : 0n, maximum = signed ? (1n << 63n) - 1n : (1n << 64n) - 1n;
+  if (integer < minimum || integer > maximum) throw incidentError(`${label}超出 64 位整数范围`, 400);
+  return integer;
+}
 function anyValue(value, depth = 0) {
-  if (!value || typeof value !== 'object' || depth > 4) return null;
-  if (typeof value.stringValue === 'string') return value.stringValue.slice(0, 4096);
-  if (typeof value.boolValue === 'boolean') return value.boolValue;
-  if (typeof value.intValue === 'string' && /^-?\d{1,20}$/.test(value.intValue)) return value.intValue;
-  if (Number.isFinite(value.doubleValue)) return value.doubleValue;
-  if (value.arrayValue) return array(value.arrayValue.values || [], 64, '属性数组').map(item => anyValue(item, depth + 1));
-  if (value.kvlistValue) return Object.fromEntries(array(value.kvlistValue.values || [], 64, '属性对象').map(item => [String(item.key).slice(0, 100), anyValue(item.value, depth + 1)]));
+  if (value == null) return null;
+  object(value, '属性值');
+  if (depth > 4) throw incidentError('属性嵌套超过 4 层', 400);
+  if (value.stringValue != null) { if (typeof value.stringValue !== 'string') throw incidentError('字符串属性格式无效', 400); return value.stringValue.slice(0, 4096); }
+  if (value.boolValue != null) { if (typeof value.boolValue !== 'boolean') throw incidentError('布尔属性格式无效', 400); return value.boolValue; }
+  if (value.intValue != null) return integer64(value.intValue, true, '整数属性').toString();
+  if (value.doubleValue != null) {
+    if (typeof value.doubleValue === 'number' && Number.isFinite(value.doubleValue) || ['NaN', 'Infinity', '-Infinity'].includes(value.doubleValue)) return value.doubleValue;
+    if (typeof value.doubleValue === 'string' && value.doubleValue.length <= 128 && /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value.doubleValue) && Number.isFinite(Number(value.doubleValue))) return Number(value.doubleValue);
+    throw incidentError('浮点属性格式无效', 400);
+  }
+  if (value.arrayValue != null) return array(object(value.arrayValue, '属性数组').values ?? [], 64, '属性数组').map(item => { object(item, '数组项'); return anyValue(item, depth + 1); });
+  if (value.kvlistValue != null) return Object.fromEntries(array(object(value.kvlistValue, '属性对象').values ?? [], 64, '属性对象').map(item => {
+    object(item, '属性对象项'); if (typeof item.key !== 'string' || item.key.length > 120) throw incidentError('属性名称无效', 400);
+    return [item.key, anyValue(item.value, depth + 1)];
+  }));
   return null;
 }
 function attributes(input = [], all = false) {
   const output = {};
-  for (const item of array(input, 64, '属性')) {
+  for (const item of array(input ?? [], 64, '属性')) {
+    object(item, '属性项');
     if (typeof item.key !== 'string' || item.key.length > 120) throw incidentError('属性名称无效', 400);
     const value = anyValue(item.value);
     if (isSensitiveKey(item.key.replaceAll('.', '_')) && typeof value === 'string') harvestSecretValues(`${item.key.replaceAll('.', '_')}=${value}`);
@@ -92,27 +127,34 @@ function identifier(value, length, required = false) {
   return value.toLowerCase();
 }
 function timestamp(value, now, required = false) {
-  if (!required && (value == null || value === '' || value === '0')) return now;
-  if (typeof value !== 'string' || !/^\d{1,20}$/.test(value)) throw incidentError('遥测时间戳必须为纳秒十进制字符串', 400);
-  const time = Number(BigInt(value) / 1000000n);
+  if (!required && (value == null || value === '0' || value === 0)) return now;
+  const time = Number(integer64(value, false, '遥测时间戳') / 1000000n);
   if (time < now - 7 * 86400000 || time > now + 300000) throw incidentError('遥测时间超出 7 天保留窗口或超过未来 5 分钟', 400);
   return time;
 }
 export function parseOtlp(payload, signal, credential, now = Date.now()) {
-  const resources = array(payload?.[signal === 'traces' ? 'resourceSpans' : 'resourceLogs'] || [], 50, '资源批次'), records = [];
+  object(payload, '遥测请求');
+  const resources = array(payload[signal === 'traces' ? 'resourceSpans' : 'resourceLogs'] ?? [], 50, '资源批次'), records = [];
   for (const resource of resources) {
+    object(resource, '资源批次项'); if (resource.resource != null) object(resource.resource, '资源');
     const attrs = attributes(resource.resource?.attributes), service = attrs['service.name'];
     if (!credential.services.includes(service) || (attrs['composeops.host.id'] && attrs['composeops.host.id'] !== credential.hostId) || (attrs['composeops.project.id'] && attrs['composeops.project.id'] !== credential.projectId)) throw incidentError('遥测服务或资源标签不属于凭据范围', 403);
-    for (const scope of array(resource[signal === 'traces' ? 'scopeSpans' : 'scopeLogs'] || [], 50, '仪表范围')) {
-      for (const entry of array(scope[signal === 'traces' ? 'spans' : 'logRecords'] || [], 200, '记录')) {
-        if (records.length >= 200) throw incidentError('每批最多 200 条遥测记录', 413);
+    for (const scope of array(resource[signal === 'traces' ? 'scopeSpans' : 'scopeLogs'] ?? [], 50, '仪表范围')) {
+      object(scope, '仪表范围项'); if (scope.scope != null) object(scope.scope, '仪表范围');
+      const entries = array(scope[signal === 'traces' ? 'spans' : 'logRecords'] ?? [], Number.MAX_SAFE_INTEGER, '记录');
+      if (records.length + entries.length > 200) throw incidentError('每批最多 200 条遥测记录', 413);
+      for (const entry of entries) {
+        object(entry, '遥测记录');
         const traceId = identifier(entry.traceId, 32, signal === 'traces'), spanId = identifier(entry.spanId, 16, signal === 'traces');
         if (spanId && !traceId) throw incidentError('span ID 需要同时提供 trace ID', 400);
         const parentSpanId = signal === 'traces' ? identifier(entry.parentSpanId, 16) : '';
-        const observedAt = timestamp(signal === 'traces' ? entry.startTimeUnixNano : entry.timeUnixNano || entry.observedTimeUnixNano, now, signal === 'traces');
+        // Validate both supplied fields, including the fallback that is not selected.
+        const logTime = signal === 'logs' ? [entry.timeUnixNano, entry.observedTimeUnixNano].filter(value => value != null).map(value => integer64(value, false, '遥测时间戳')).find(value => value !== 0n)?.toString() : undefined;
+        const observedAt = timestamp(signal === 'traces' ? entry.startTimeUnixNano : logTime, now, signal === 'traces');
         const data = { attributes: attributes(entry.attributes), resource: attrs, trust: '客户端遥测，未经独立核验' };
         let severity;
         if (signal === 'traces') {
+          if (entry.status != null) object(entry.status, '跨度状态');
           const endAt = timestamp(entry.endTimeUnixNano, now, true);
           if (endAt < observedAt || typeof entry.name !== 'string' || !entry.name || entry.name.length > 500 || ![0, 1, 2].includes(entry.status?.code ?? 0)) throw incidentError('跨度名称、时间或状态无效', 400);
           Object.assign(data, { name: entry.name, endAt, durationMs: endAt - observedAt, statusCode: entry.status?.code ?? 0, message: String(entry.status?.message || '').slice(0, 2000) });
@@ -120,9 +162,9 @@ export function parseOtlp(payload, signal, credential, now = Date.now()) {
         } else {
           severity = entry.severityNumber ?? 0;
           if (!Number.isInteger(severity) || severity < 0 || severity > 24) throw incidentError('日志严重级别无效', 400);
-          Object.assign(data, { body: anyValue(entry.body), severityText: String(entry.severityText || '').slice(0, 40), timestampSource: entry.timeUnixNano || entry.observedTimeUnixNano ? 'client' : 'receiver' });
+          Object.assign(data, { body: anyValue(entry.body), severityText: String(entry.severityText || '').slice(0, 40), timestampSource: logTime != null ? 'client' : 'receiver' });
         }
-        const safe = safeIncidentData(data), id = digest(JSON.stringify([credential.hostId, credential.projectId, service, signal, traceId, spanId, ...(signal === 'logs' ? [entry.timeUnixNano || entry.observedTimeUnixNano || now, safe] : [])]));
+        const safe = safeIncidentData(data), id = digest(JSON.stringify([credential.hostId, credential.projectId, service, signal, traceId, spanId, ...(signal === 'logs' ? [logTime != null ? integer64(logTime, false, '遥测时间戳').toString() : String(now), safe] : [])]));
         records.push({ id, service, traceId, spanId, parentSpanId, observedAt, severity, data: safe });
       }
     }
