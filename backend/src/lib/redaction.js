@@ -47,7 +47,7 @@ export function* sensitiveAssignments(source) {
   }
 }
 
-export function redactText(value) {
+export function redactText(value, { maxLength = MAX_STRING_LENGTH } = {}) {
   const source = String(value ?? '');
   let output = '', cursor = 0;
   for (const span of sensitiveAssignments(source)) {
@@ -56,7 +56,7 @@ export function redactText(value) {
   }
   return (output + source.slice(cursor))
     .replace(/((?:authorization\s*:\s*)?bearer\s+)[^\s,;]+/gi, '$1[REDACTED]')
-    .slice(0, MAX_STRING_LENGTH);
+    .slice(0, maxLength);
 }
 
 export function redactValue(value, key = '') {

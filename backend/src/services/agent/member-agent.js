@@ -3,7 +3,7 @@ import { assertAgentAuthority } from './scope.js';
 import { scanProjects } from '../scanner.js';
 import { getDockerForHost, hostConnectionRevision } from '../docker-hosts.js';
 import { collectDockerOutput } from '../../lib/docker-streams.js';
-import { harvestSecretValues, redactSecrets } from '../../lib/secret-redactor.js';
+import { redactLogSnapshot } from '../../lib/secret-redactor.js';
 import { validateParams } from './planning.js';
 import { withProjectOperationLock } from '../project-operation-lock.js';
 import { runDurableEffect } from './run-store.js';
@@ -63,9 +63,9 @@ export class MemberAgent extends OperationsAgent {
         const bytes = Buffer.from(await container.logs({ stdout: true, stderr: true, follow: false, timestamps: true, tail: 200 }));
         assertMemberTarget(context, revision);
         const multiplexed = bytes.length >= 8 && [0,1,2].includes(bytes[0]) && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0;
-        const text = (multiplexed ? await collectDockerOutput(bytes) : bytes.toString('utf8')).slice(-16000);
-        harvestSecretValues(text); assertMemberTarget(context, revision);
-        return { logs: redactSecrets(text), truncated: bytes.length > 16000 };
+        const text = multiplexed ? await collectDockerOutput(bytes) : bytes.toString('utf8');
+        assertMemberTarget(context, revision);
+        return redactLogSnapshot(text, 16000);
       }
       // Keep the persisted effect fingerprint compatible with existing runs.
       // The original connection is already pinned in the durable run context.

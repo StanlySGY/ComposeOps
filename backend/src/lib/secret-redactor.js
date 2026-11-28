@@ -49,10 +49,7 @@ function looksLikePlaceholder(value) {
  * 从任意文本收割敏感值(键名命中 SENSITIVE_KEY 才收),去重并限制集合规模。
  * 返回本次新收割的值数量,便于测试与调试。
  */
-export function harvestSecretValues(text) {
-  const source = String(text ?? '');
-  if (!source || source.length > 2_000_000) return 0;
-  let added = 0;
+function* secretValues(source, maxValueLength = VALUE_MAX) {
   for (const span of sensitiveAssignments(source)) {
     const raw = source.slice(span.valueStart, span.valueEnd);
     const values = new Set([raw]);
@@ -62,15 +59,21 @@ export function harvestSecretValues(text) {
     if (span.authorization) values.add(raw.replace(/^(?:Basic|Bearer)\s+/i, ''));
     for (const value of values) {
       const trimmed = value.trim();
-      if (trimmed.length < VALUE_MIN || trimmed.length > VALUE_MAX) continue;
+      if (trimmed.length < VALUE_MIN || trimmed.length > maxValueLength) continue;
       if (looksLikePlaceholder(trimmed)) continue;
-      if (!harvested.has(trimmed)) {
-        // 集合超限时淘汰最早的一条,保持内存与替换成本有界
-        if (harvested.size >= MAX_VALUES) harvested.delete(harvested.values().next().value);
-        harvested.add(trimmed);
-        added += 1;
-      }
+      yield trimmed;
     }
+  }
+}
+export function harvestSecretValues(text) {
+  const source = String(text ?? '');
+  if (!source || source.length > 2_000_000) return 0;
+  let added = 0;
+  for (const value of secretValues(source)) {
+    if (harvested.has(value)) continue;
+    // 集合超限时淘汰最早的一条,保持内存与替换成本有界。
+    if (harvested.size >= MAX_VALUES) harvested.delete(harvested.values().next().value);
+    harvested.add(value); added++;
   }
   return added;
 }
@@ -185,17 +188,47 @@ export function redactSecretStreamTail(text) {
  * 对出站文本做值级脱敏:先按"最长优先"替换完整已知值，再处理静态 token
  * 和键值语法。不能先遮住已知值中的片段，否则剩余部分将失去匹配上下文。
  */
-export function redactSecrets(text) {
+export function redactSecrets(text, options) {
   let out = String(text ?? '');
   if (harvested.size) {
     const values = [...harvested].sort((a, b) => b.length - a.length);
     for (const value of values) out = out.split(value).join('[REDACTED]');
   }
+  return redactPatterns(out, options);
+}
+function redactPatterns(out, options) {
   for (const pattern of STATIC_SECRET_PATTERNS) {
     pattern.lastIndex = 0;
     out = out.replace(pattern, '[REDACTED]');
   }
-  return redactText(out);
+  return redactText(out, options);
+}
+
+/** Redact the complete bounded snapshot before selecting its newest text. A
+ * discarded prefix can contain the only key identifying a repeated secret. */
+export function redactLogSnapshot(text, maxLength) {
+  const source = String(text ?? '');
+  const tooLarge = () => Object.assign(new Error('日志快照超出安全处理范围，请减少日志输出后重试'), { statusCode: 413 });
+  if (source.length > 2_000_000) throw tooLarge();
+  const values = new Set();
+  for (const value of secretValues(source, source.length)) {
+    values.add(value);
+    if (values.size > MAX_VALUES) throw tooLarge();
+  }
+  harvestSecretValues(source);
+  // A request-local set retains all values from this snapshot even when the
+  // process-wide cache evicts older entries while discovering new ones.
+  for (const value of harvested) values.add(value);
+  // One longest-first literal matcher avoids hundreds of full snapshot copies
+  // and handles overlap between request-local and globally known secrets.
+  const alternatives = [...values].sort((a, b) => b.length - a.length).map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  if (alternatives.length > 256_000) throw tooLarge();
+  let safe = values.size ? source.replace(new RegExp(alternatives, 'g'), '[REDACTED]') : source;
+  safe = redactPatterns(safe, { maxLength: Infinity });
+  let logs = safe.slice(-maxLength);
+  // Do not leave an isolated low surrogate at a truncated Unicode boundary.
+  if (logs.length < safe.length && /^[\uDC00-\uDFFF]/.test(logs)) logs = logs.slice(1);
+  return { logs, truncated: logs.length < safe.length };
 }
 
 /**

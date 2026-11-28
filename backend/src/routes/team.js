@@ -4,7 +4,7 @@ import { listAccounts, saveAccount, grantsFor, assertProjectGrant, accountAudit 
 import { getHost, getDockerForHost, hostConnectionRevision } from '../services/docker-hosts.js';
 import { scanProjects, scanProjectInventory } from '../services/scanner.js';
 import { withProjectOperationLock } from '../services/project-operation-lock.js';
-import { redactSecrets, harvestSecretValues } from '../lib/secret-redactor.js';
+import { redactLogSnapshot } from '../lib/secret-redactor.js';
 import db, { getProjectPreference } from '../lib/db.js';
 
 const fail = (message, statusCode = 403) => Object.assign(new Error(message), { statusCode });
@@ -84,10 +84,9 @@ export default async function teamRoutes(app) {
     assertTargetCurrent(request, revision);
     const bytes = Buffer.from(buffer);
     const multiplexed = bytes.length >= 8 && [0, 1, 2].includes(bytes[0]) && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0;
-    const text = (multiplexed ? await collectDockerOutput(bytes) : bytes.toString('utf8')).slice(-128000);
-    harvestSecretValues(text);
+    const text = multiplexed ? await collectDockerOutput(bytes) : bytes.toString('utf8');
     assertTargetCurrent(request, revision);
-    return { logs: redactSecrets(text), truncated: bytes.length > 128000 };
+    return redactLogSnapshot(text, 128000);
   });
   app.post('/projects/:hostId/:projectId/containers/:containerId/action', { schema: { body: { type: 'object', additionalProperties: false, required: ['action', 'confirmContainerId'], properties: { action: { type: 'string', enum: ['start','stop','restart'] }, confirmContainerId: { type: 'string', maxLength: 128 } } } } }, async (request, reply) => {
     if (request.body.confirmContainerId !== request.params.containerId) throw fail('请确认操作的容器', 400);
