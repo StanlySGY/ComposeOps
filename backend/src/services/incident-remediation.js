@@ -63,6 +63,16 @@ export function validateIncidentEffect(effect) {
     if (JSON.stringify(effect.target) !== JSON.stringify(incidentTarget(incident))) throw incidentError('处置目标与故障身份快照不一致');
     if (JSON.stringify(effect.payload) !== JSON.stringify({ incidentId: incident.id, recipeVersion: INCIDENT_RECIPE })) throw incidentError('处置参数不符合已登记流程');
     if (effect.idempotencyKey !== INCIDENT_RECIPE || effect.startedAt) throw incidentError('故障处置不能重复派发，请人工核对');
+    if (incident.identity.probe) {
+      // Manual approval also belongs to the exact reviewed application target.
+      // The final pre-dispatch call repeats this after live probe/replica reads.
+      const profile = getSreProfile(incident.identity.probe.profileId);
+      if (!profile.enabled || profile.version !== incident.identity.probe.version
+        || profile.engineId !== incident.identity.engineId || profile.hostRevision !== incident.identity.hostRevision
+        || profile.hostId !== incident.hostId || profile.projectId !== incident.projectId || profile.serviceName !== incident.serviceName) {
+        throw incidentError('应用探针目标或版本已变化，不能执行旧处置');
+      }
+    }
     validateAutoAuthorization(effect);
     return '';
   } catch (error) { return error.message; }
@@ -75,13 +85,20 @@ export async function executeIncidentRestart(effect, { workerId, dockerForHost =
     const invalid = validateIncidentEffect(effect);
     if (invalid) throw incidentError(invalid);
     const incident = getIncident(effect.ticketId);
-    if (!getProjectPreference(incident.projectId).managed) throw incidentError('项目已取消纳管');
-    if (hostRevision(hostForId(incident.hostId)) !== incident.identity.hostRevision) throw incidentError('节点配置已变化');
+    const assertCurrentScope = () => {
+      if (!getProjectPreference(incident.projectId).managed) throw incidentError('项目已取消纳管');
+      if (hostRevision(hostForId(incident.hostId)) !== incident.identity.hostRevision) throw incidentError('节点配置已变化');
+      const changed = validateIncidentEffect(effect);
+      if (changed) throw incidentError(changed);
+    };
+    assertCurrentScope();
     const docker = dockerForHost(incident.hostId);
     const info = await withReadTimeout(docker.info());
+    assertCurrentScope();
     if (info.ID !== incident.identity.engineId) throw incidentError('Docker Engine 身份已变化');
     const container = docker.getContainer(incident.resourceId);
     const item = await withReadTimeout(container.inspect());
+    assertCurrentScope();
     if (item.Id !== incident.resourceId || item.Created !== incident.identity.createdAt || item.Config?.Labels?.[PROJECT_LABEL] !== incident.projectName) throw incidentError('容器身份或项目归属已变化');
     let fault = containerSnapshot(item).fault;
     if (incident.identity.probe) {
@@ -89,15 +106,17 @@ export async function executeIncidentRestart(effect, { workerId, dockerForHost =
       if (!profile.enabled || profile.version !== incident.identity.probe.version || profile.engineId !== info.ID || profile.hostRevision !== incident.identity.hostRevision || profile.hostId !== incident.hostId || profile.projectId !== incident.projectId
         || profile.serviceName !== item.Config?.Labels?.['com.docker.compose.service']) throw incidentError('应用探针目标或版本已变化');
       const currentProbe = await probe(profile.config);
+      assertCurrentScope();
       if (currentProbe.outcome === 'unknown') throw incidentError('无法复核应用探针，取消派发');
       if (String(effect.approvedBy).startsWith('sre-policy:')) {
         const replicas = await withReadTimeout(docker.listContainers({ all: true, filters: { label: [`${PROJECT_LABEL}=${incident.projectName}`, `com.docker.compose.service=${profile.serviceName}`] } }));
+        assertCurrentScope();
         if (replicas.length !== 1 || replicas[0].Id !== incident.resourceId || currentProbe.outcome !== 'bad') throw incidentError('自动处置只接受持续探针失败的单副本服务');
       }
       fault ||= currentProbe.outcome === 'bad' ? '应用探针失败' : '';
     }
     if (!fault) throw incidentError('目标当前没有可处置故障，取消旧处置');
-    if (hostRevision(hostForId(incident.hostId)) !== incident.identity.hostRevision || !getProjectPreference(incident.projectId).managed) throw incidentError('执行前节点或纳管范围发生变化');
+    assertCurrentScope();
     checkPolicy(incident, effect.id);
     // Recheck after async reads, then atomically transition the existing ledger before invoking Docker.
     const rechecked = validateIncidentEffect(effect);

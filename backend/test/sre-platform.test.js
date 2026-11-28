@@ -195,3 +195,30 @@ test('应用缺容器检查在暂停后收到迟到结果也不能重新创建�
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ops_incidents WHERE resource_id=? AND closed_at IS NULL').get('application:' + f.profile.id).n, 0);
   await observer.stop();
 });
+for (const mode of ['pause', 'replace']) test('人工批准后在实时探针期间' + mode + '目标，旧处置不得重启', async () => {
+  const f = await fixture();
+  const { proposeIncidentRestart } = await import('../src/services/incident-remediation.js');
+  const { approveOpsEffect } = await import('../src/services/ops-tickets.js');
+  const effect = proposeIncidentRestart(f.incident.id).effect; approveOpsEffect(f.incident.id, effect.id, 'synthetic-admin');
+  const worker = createOpsEffectWorker({ workerId: 'manual-context-' + f.project.id, incidentDependencies: { dockerForHost: () => f.docker, probe: async () => {
+    if (mode === 'pause') pauseSreProfile(f.profile.id);
+    else await saveSreProfile({ ...getSreProfile(f.profile.id), config: { ...f.profile.config, url: 'http://127.0.0.1:2/health' } }, 'synthetic-admin', { scan: async () => [f.project], dockerForHost: profileDocker });
+    return { outcome: 'bad', statusCode: 503 };
+  } } });
+  const result = await worker.runOnce();
+  assert.equal(f.writes(), 0); assert.equal(result.status, 'rejected');
+  assert.equal((await worker.runOnce()).processed, false);
+});
+for (const phase of ['info', 'inspect']) test('人工处置在 ' + phase + ' 期间撤管后不再发起业务 HTTP 探测', async () => {
+  const f = await fixture();
+  const { proposeIncidentRestart } = await import('../src/services/incident-remediation.js');
+  const { approveOpsEffect } = await import('../src/services/ops-tickets.js');
+  const effect = proposeIncidentRestart(f.incident.id).effect; approveOpsEffect(f.incident.id, effect.id, 'synthetic-admin');
+  let inspected = 0, probes = 0;
+  if (phase === 'info') f.docker.info = async () => { setProjectPreference(f.project.id, { managed: false }); return { ID: 'engine' }; };
+  const original = f.docker.getContainer;
+  f.docker.getContainer = id => ({ ...original(id), inspect: async () => { inspected++; if (phase === 'inspect') setProjectPreference(f.project.id, { managed: false }); return f.item; } });
+  const worker = createOpsEffectWorker({ workerId: 'manual-read-' + f.project.id, incidentDependencies: { dockerForHost: () => f.docker, probe: async () => { probes++; return { outcome: 'bad' }; } } });
+  assert.equal((await worker.runOnce()).status, 'rejected'); assert.equal(probes, 0); assert.equal(f.writes(), 0);
+  if (phase === 'info') assert.equal(inspected, 0);
+});
