@@ -5,7 +5,7 @@ import { getHost, getDockerForHost, hostConnectionRevision } from '../services/d
 import { scanProjects, scanProjectInventory } from '../services/scanner.js';
 import { withProjectOperationLock } from '../services/project-operation-lock.js';
 import { redactSecrets, harvestSecretValues } from '../lib/secret-redactor.js';
-import db from '../lib/db.js';
+import db, { getProjectPreference } from '../lib/db.js';
 
 const fail = (message, statusCode = 403) => Object.assign(new Error(message), { statusCode });
 const admin = request => { if (request.principal?.role !== 'admin') throw fail('仅管理员可管理成员'); };
@@ -24,9 +24,10 @@ export default async function teamRoutes(app) {
     return inventory;
   });
   app.get('/projects', async request => {
-    const grants = grantsFor(request.principal.id), projects = [], unavailable = [];
+    const grants = grantsFor(request.principal.id), projects = [], unavailable = [], revisions = new Map();
     for (const hostId of [...new Set(grants.map(g => g.hostId))]) {
       try {
+        revisions.set(hostId, hostConnectionRevision(hostId));
         const rows = await scanProjects(hostId);
         for (const project of rows) {
           if (!project.managed || !grants.some(g => g.hostId === hostId && g.projectId === project.id)) continue;
@@ -36,46 +37,79 @@ export default async function teamRoutes(app) {
         }
       } catch { unavailable.push({ hostId, message: '节点暂不可达或授权已更新，请刷新核对' }); }
     }
-    return { projects, unavailable };
+    // Earlier nodes may have completed before a later await changed management,
+    // grants or node configuration. Recheck the complete response without awaits.
+    const currentProjects = projects.filter(project => {
+      try {
+        assertProjectGrant(request.principal, project.hostId, project.id);
+        if (!getProjectPreference(project.id).managed) return false;
+        assertHostRevision(project.hostId, revisions.get(project.hostId));
+        return true;
+      } catch {
+        if (!unavailable.some(node => node.hostId === project.hostId)) unavailable.push({ hostId: project.hostId, message: '节点暂不可达或授权已更新，请刷新核对' });
+        return false;
+      }
+    });
+    const currentHosts = new Set(grantsFor(request.principal.id).map(grant => grant.hostId));
+    return { projects: currentProjects, unavailable: unavailable.filter(node => currentHosts.has(node.hostId)) };
   });
+  function assertHostRevision(hostId, revision) {
+    if (!getHost(hostId) || hostConnectionRevision(hostId) !== revision) throw fail('节点连接已变化，请刷新后重试', 409);
+  }
+  function assertTargetCurrent(request, revision, write = false) {
+    const { hostId, projectId } = request.params;
+    assertHostRevision(hostId, revision);
+    assertProjectGrant(request.principal, hostId, projectId, write);
+    if (!getProjectPreference(projectId).managed) throw fail('项目已取消纳管，请刷新后重试', 403);
+  }
+  function assertContainerIdentity(inspection, containerId, projectName) {
+    if (inspection?.Id !== containerId || inspection.Config?.Labels?.['com.docker.compose.project'] !== projectName) throw fail('容器身份已变化，请刷新后重试', 409);
+  }
   async function target(request, write = false) {
     const { hostId, projectId, containerId } = request.params;
     assertProjectGrant(request.principal, hostId, projectId, write);
-    const revision = hostConnectionRevision(hostId);
+    const revision = hostConnectionRevision(hostId), docker = getDockerForHost(hostId);
     const project = (await scanProjects(hostId)).find(p => p.id === projectId && p.managed);
     if (!project || !project.containers.some(c => c.id === containerId)) throw fail('容器不属于已授权的纳管项目', 404);
-    const docker = getDockerForHost(hostId), container = docker.getContainer(containerId);
+    assertTargetCurrent(request, revision, write);
+    const container = docker.getContainer(containerId);
     const inspection = await container.inspect();
-    if (inspection.Id !== containerId || inspection.Config?.Labels?.['com.docker.compose.project'] !== project.projectName) throw fail('容器身份已变化，请刷新后重试', 409);
-    if (revision !== hostConnectionRevision(hostId)) throw fail('节点连接已变化，请刷新后重试', 409);
-    assertProjectGrant(request.principal, hostId, projectId, write);
+    assertContainerIdentity(inspection, containerId, project.projectName);
+    assertTargetCurrent(request, revision, write);
     return { docker, container, project, revision };
   }
   app.get('/projects/:hostId/:projectId/containers/:containerId/logs', async request => {
-    const { container } = await target(request);
+    const { container, revision } = await target(request);
     const buffer = await container.logs({ stdout: true, stderr: true, tail: 200, timestamps: true, follow: false });
+    assertTargetCurrent(request, revision);
     const bytes = Buffer.from(buffer);
     const multiplexed = bytes.length >= 8 && [0, 1, 2].includes(bytes[0]) && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0;
     const text = (multiplexed ? await collectDockerOutput(bytes) : bytes.toString('utf8')).slice(-128000);
     harvestSecretValues(text);
-    assertProjectGrant(request.principal, request.params.hostId, request.params.projectId);
+    assertTargetCurrent(request, revision);
     return { logs: redactSecrets(text), truncated: bytes.length > 128000 };
   });
-  app.post('/projects/:hostId/:projectId/containers/:containerId/action', { schema: { body: { type: 'object', additionalProperties: false, required: ['action', 'confirmContainerId'], properties: { action: { type: 'string', enum: ['start','stop','restart'] }, confirmContainerId: { type: 'string', maxLength: 128 } } } } }, async request => {
+  app.post('/projects/:hostId/:projectId/containers/:containerId/action', { schema: { body: { type: 'object', additionalProperties: false, required: ['action', 'confirmContainerId'], properties: { action: { type: 'string', enum: ['start','stop','restart'] }, confirmContainerId: { type: 'string', maxLength: 128 } } } } }, async (request, reply) => {
     if (request.body.confirmContainerId !== request.params.containerId) throw fail('请确认操作的容器', 400);
     return withProjectOperationLock(request.params.projectId, async () => {
-      const { container } = await target(request, true);
-      const action = request.body.action, identity = { ...request.params, action };
+      const { container, revision, project } = await target(request, true);
+      const action = request.body.action, identity = { ...request.params, action, hostRevision: revision, projectName: project.projectName };
       accountAudit(request.principal.id, 'container_action_started', request.params.containerId, identity);
       try {
         await container[action](action === 'start' ? {} : { t: 10 });
-        const state = (await container.inspect()).State;
+        assertTargetCurrent(request, revision, true);
+        const inspection = await container.inspect();
+        assertTargetCurrent(request, revision, true);
+        assertContainerIdentity(inspection, request.params.containerId, project.projectName);
+        const state = inspection.State;
         const passed = action === 'stop' ? state.Running === false : state.Running === true;
         accountAudit(request.principal.id, 'container_action_finished', request.params.containerId, { ...identity, verified: passed, status: state.Status });
         return { ok: passed, state: state.Status, verification: passed ? '容器运行状态已核对，业务健康请另行检查' : '容器状态未达到预期，请核对日志' };
       } catch (error) {
         accountAudit(request.principal.id, 'container_action_unknown', request.params.containerId, { ...identity, error: error.message });
-        throw fail('操作结果未确认，请刷新状态并检查日志，不要连续重试', 502);
+        // Keep this handled outcome explicit; the global unexpected-error handler
+        // intentionally hides internal 5xx details behind a generic message.
+        return reply.code(502).send({ error: 'operation_outcome_unknown', message: '操作结果未确认，请刷新状态并检查日志，不要连续重试' });
       }
     });
   });
