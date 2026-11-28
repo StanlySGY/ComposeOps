@@ -1,4 +1,4 @@
-import db from '../lib/db.js';
+import db, { getProjectPreference } from '../lib/db.js';
 import { getIncidentDetail, safeIncidentData, incidentError } from './incident-store.js';
 import { scanAllProjects } from './scanner.js';
 import { captureDeploymentInputs } from './reviewed-deployment.js';
@@ -6,6 +6,7 @@ import { getHost, getDockerForHost } from './docker-hosts.js';
 import { hostRevision, withReadTimeout, PROJECT_LABEL, SERVICE_LABEL } from './incident-observer.js';
 import { readContainerLogs } from '../lib/docker-exec.js';
 import { queryTelemetry } from './sre-telemetry.js';
+import { redactLogSnapshot } from '../lib/secret-redactor.js';
 
 const milliseconds = value => typeof value === 'number' ? value : Date.parse(value);
 export function dependencyHypotheses(serviceName, edges, timeline) {
@@ -35,30 +36,41 @@ async function collect(id, { scan = scanAllProjects, capture = captureDeployment
   for (const row of detail.evidence.filter(row => row.kind !== 'diagnosis').slice(0, 40)) timeline.push({ id: 'evidence:' + row.id, kind: row.kind, at: milliseconds(row.observedAt), serviceName: incident.serviceName, summary: row.summary, data: row.data });
   timeline.push({ id: 'current-observation', kind: 'container', at: milliseconds(incident.observedAt), serviceName: incident.serviceName, summary: '故障服务最近状态', data: incident.latest });
   let project, docker;
+  const assertScope = () => {
+    if (!getProjectPreference(incident.projectId).managed) throw incidentError('应用已取消纳管，仅保留历史证据');
+    if (hostRevision(host(incident.hostId)) !== incident.identity.hostRevision) throw incidentError('故障节点配置与当前配置不同，仅保留历史证据');
+  };
   try {
+    assertScope(); docker = dockerForHost(incident.hostId);
     project = (await withReadTimeout(scan(), 10000)).find(item => item.id === incident.projectId && item.hostId === incident.hostId && item.managed);
+    assertScope();
     if (!project) throw incidentError('应用已撤管或当前节点不可用');
-    const revision = hostRevision(host(incident.hostId));
-    if (incident.identity.hostRevision !== revision) throw incidentError('故障节点配置与当前配置不同，仅保留历史证据');
-    docker = dockerForHost(incident.hostId);
-    if ((await withReadTimeout(docker.info())).ID !== incident.identity.engineId) throw incidentError('Docker Engine 身份已变化，仅保留历史证据');
+    const info = await withReadTimeout(docker.info()); assertScope();
+    if (info.ID !== incident.identity.engineId) throw incidentError('Docker Engine 身份已变化，仅保留历史证据');
+    const liveTimeline = [], liveDependencies = [];
     if (project.editable && project.mountEnabled) {
       const snapshot = await withReadTimeout(capture(project), 15000);
-      if (revision !== hostRevision(host(incident.hostId))) throw incidentError('采集期间节点配置变化');
+      assertScope();
       for (const [name, service] of Object.entries(snapshot.effective.services || {})) {
-        for (const dependency of Array.isArray(service.depends_on) ? service.depends_on : Object.keys(service.depends_on || {})) dependencies.push({ source: name, target: dependency, evidenceId: 'compose-dependencies' });
+        for (const dependency of Array.isArray(service.depends_on) ? service.depends_on : Object.keys(service.depends_on || {})) liveDependencies.push({ source: name, target: dependency, evidenceId: 'compose-dependencies' });
       }
-      timeline.push({ id: 'compose-dependencies', kind: 'dependency', at: now, serviceName: '', summary: '当前 Compose 声明的服务依赖（不代表故障发生时配置）', data: { edges: dependencies, fingerprint: snapshot.fingerprint, historical: false } });
+      liveTimeline.push({ id: 'compose-dependencies', kind: 'dependency', at: now, serviceName: '', summary: '当前 Compose 声明的服务依赖（不代表故障发生时配置）', data: { edges: liveDependencies, fingerprint: snapshot.fingerprint, historical: false } });
     } else gaps.push('当前节点无法读取完整 Compose；缺少声明式依赖，仍保留日志与遥测证据。');
-    const services = new Set([incident.serviceName, ...dependencies.filter(edge => edge.source === incident.serviceName).map(edge => edge.target)]);
+    const services = new Set([incident.serviceName, ...liveDependencies.filter(edge => edge.source === incident.serviceName).map(edge => edge.target)]);
     for (const container of project.containers.filter(row => services.has(row.service)).slice(0, 4)) {
+      assertScope();
       try {
         const target = docker.getContainer(container.id), inspected = await withReadTimeout(target.inspect());
+        assertScope();
         if (inspected.Id !== container.id || inspected.Config?.Labels?.[PROJECT_LABEL] !== incident.projectName || inspected.Config?.Labels?.[SERVICE_LABEL] !== container.service) throw incidentError('容器身份不一致');
         const content = await withReadTimeout(logs(target, 50));
-        timeline.push({ id: 'live-logs:' + container.id, kind: 'logs_snapshot', at: now, serviceName: container.service, summary: '当前日志快照；时间为采集时间', data: { logs: String(safeIncidentData(content)).slice(-8000), containerId: container.id, timestampMeaning: 'collected_at' } });
+        assertScope();
+        liveTimeline.push({ id: 'live-logs:' + container.id, kind: 'logs_snapshot', at: now, serviceName: container.service, summary: '当前日志快照；时间为采集时间', data: { ...redactLogSnapshot(content, 8000), containerId: container.id, timestampMeaning: 'collected_at' } });
       } catch { gaps.push(`${container.service} 当前日志无法读取。`); }
+      assertScope();
     }
+    // Publish current snapshots only when the entire live collection kept its scope.
+    assertScope(); dependencies.push(...liveDependencies); timeline.push(...liveTimeline);
   } catch (error) { gaps.push(String(safeIncidentData(error.message))); project = null; }
   const containerIds = [...new Set([...(incident.resourceId.startsWith('application:') ? [] : [incident.resourceId]), ...(project?.containers.map(row => row.id) || [])])].slice(0, 20);
   if (containerIds.length) {
