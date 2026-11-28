@@ -11,7 +11,7 @@ export function previewSreTelemetry(path, method, body) {
   if (path.startsWith('/sre/telemetry/credentials/') && method === 'DELETE') {
     const credential = credentials.find(row => row.id === path.split('/').at(-1));
     if (credential) credential.enabled = false;
-    return response({ credential });
+    return response({ revoked: true });
   }
   return null;
 }
