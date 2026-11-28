@@ -199,13 +199,13 @@ export const api = {
   diagnoseIncident: (id) => request('/incidents/' + encodeURIComponent(id) + '/diagnose', { method: 'POST', body: '{}' }),
   proposeIncidentRestart: (id) => request('/incidents/' + encodeURIComponent(id) + '/propose-restart', { method: 'POST', body: '{}' }),
   recordCostSnapshot: () => request('/cost-analysis/snapshot', { method: 'POST' }),
-  getDataLifecycle: () => request('/personal/maintenance/data-lifecycle'),
+  getDataLifecycle: (signal) => request('/personal/maintenance/data-lifecycle', { signal }),
   saveDataLifecycle: enabled => request('/personal/maintenance/data-lifecycle', { method: 'PUT', body: JSON.stringify({ enabled }) }),
   archiveRunEvents: () => request('/personal/maintenance/data-lifecycle/archive', { method: 'POST' }),
-  getAiRetention: () => request('/personal/maintenance/ai-retention'),
+  getAiRetention: (signal) => request('/personal/maintenance/ai-retention', { signal }),
   saveAiRetention: (days) => request('/personal/maintenance/ai-retention', { method: 'PUT', body: JSON.stringify({ days }) }),
   pruneAiRetention: (days) => request('/personal/maintenance/ai-retention/prune', { method: 'POST', body: JSON.stringify({ days }) }),
-  previewRetentionPolicy: () => request('/metrics/retention-policy'),
+  previewRetentionPolicy: (signal) => request('/metrics/retention-policy', { signal }),
   listInspectionReports: (limit = 100) => request(`/ops/inspection/reports?limit=${limit}`),
   setHostGroup: (id, group) => request(`/hosts/${encodeURIComponent(id)}/group`, { method: 'PATCH', body: JSON.stringify({ group }) }),
   getAuthStatus: (signal) => request('/auth/status', { signal }),
@@ -615,8 +615,8 @@ export const metricsApi = {
       body: JSON.stringify({ containerId, metricType, hours, startTime, endTime, algorithms })
     }),
   
-  evaluateAlerts: (containerId) => 
-    request(`/metrics/evaluate-alerts/${containerId}`),
+  evaluateAlerts: (containerId, signal) =>
+    request(`/metrics/evaluate-alerts/${encodeURIComponent(containerId)}`, { signal }),
   
   applyRetentionPolicy: () => 
     request('/metrics/retention-policy', { method: 'POST' }),
