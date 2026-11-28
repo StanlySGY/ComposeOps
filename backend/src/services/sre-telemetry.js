@@ -13,14 +13,17 @@ const mapCredential = row => ({ id: row.id, name: row.name, hostId: row.host_id,
 export const listTelemetryCredentials = () => db.prepare('SELECT * FROM sre_telemetry_credentials ORDER BY created_at DESC LIMIT 100').all().map(mapCredential);
 export async function createTelemetryCredential(input, actor = 'admin', { scan = scanAllProjects, host = getHost, dockerForHost = getDockerForHost } = {}) {
   if (typeof input.name !== 'string' || !input.name.trim() || input.name.length > 100 || !Array.isArray(input.services) || !input.services.length || input.services.length > 20) throw incidentError('请填写凭据名称和 1–20 个服务范围', 400);
+  const revision = hostRevision(host(input.hostId)), docker = dockerForHost(input.hostId);
   const project = (await scan()).find(p => p.id === input.projectId && p.hostId === input.hostId && p.managed);
+  if (revision !== hostRevision(host(input.hostId))) throw incidentError('创建凭据期间节点配置已变化');
   if (!project || !getProjectPreference(project.id).managed) throw incidentError('仅能为已纳管应用创建遥测凭据');
   const names = new Set(project.containers.map(c => c.service));
   if (input.services.some(name => typeof name !== 'string' || !names.has(name))) throw incidentError('凭据服务必须属于该应用', 400);
-  const revision = hostRevision(host(input.hostId)), info = await withReadTimeout(dockerForHost(input.hostId).info());
+  const info = await withReadTimeout(docker.info());
   if (!info.ID || revision !== hostRevision(host(input.hostId))) throw incidentError('节点身份无法确认');
   const token = randomBytes(32).toString('hex'), id = 'otel_' + randomUUID();
   db.transaction(() => {
+    if (!getProjectPreference(project.id).managed) throw incidentError('应用已取消纳管，不能创建遥测凭据');
     if (db.prepare('SELECT COUNT(*) AS n FROM sre_telemetry_credentials WHERE enabled=1').get().n >= 20) throw incidentError('最多启用 20 个遥测凭据');
     db.prepare('INSERT INTO sre_telemetry_credentials(id,name,token_hash,host_id,project_id,services_json,host_revision,engine_id,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)')
       .run(id, String(safeIncidentData(input.name.trim())), digest(token), input.hostId, input.projectId, JSON.stringify([...new Set(input.services)]), revision, info.ID, Date.now(), actor);
@@ -34,6 +37,14 @@ export function revokeTelemetryCredential(id, actor = 'admin') {
   return { revoked: true };
 }
 const engineCache = new Map();
+// The transport authenticates before reading the body. Preserve a private,
+// synchronous scope check for the later persistence boundary; no token is kept.
+const authenticatedScopes = new WeakMap();
+function assertCredentialCurrent(row, host) {
+  const live = db.prepare('SELECT * FROM sre_telemetry_credentials WHERE id=? AND enabled=1').get(row.id);
+  if (!live || !getProjectPreference(row.project_id).managed) throw incidentError('遥测凭据已失效或撤销', 401);
+  if (live.host_id !== row.host_id || live.project_id !== row.project_id || live.host_revision !== row.host_revision || live.engine_id !== row.engine_id || live.services_json !== row.services_json || hostRevision(host(row.host_id)) !== row.host_revision) throw incidentError('遥测节点或范围已变化，请重新创建凭据', 403);
+}
 export async function authenticateTelemetry(authorization, { host = getHost, dockerForHost = getDockerForHost, now = Date.now() } = {}) {
   const token = /^Bearer ([a-f0-9]{64})$/.exec(String(authorization || ''))?.[1];
   if (!token) throw incidentError('遥测凭据无效', 401);
@@ -44,10 +55,14 @@ export async function authenticateTelemetry(authorization, { host = getHost, doc
   const cached = engineCache.get(row.host_id);
   if (!cached || cached.revision !== revision || now - cached.at > 30000) {
     const info = await withReadTimeout(dockerForHost(row.host_id).info(), 5000);
+    assertCredentialCurrent(row, host);
     engineCache.set(row.host_id, { id: info.ID, revision, at: now });
   }
+  assertCredentialCurrent(row, host);
   if (engineCache.get(row.host_id).id !== row.engine_id) throw incidentError('Docker Engine 身份已变化', 403);
-  return { ...mapCredential(row), hostRevision: revision, engineId: row.engine_id };
+  const credential = { ...mapCredential(row), hostRevision: revision, engineId: row.engine_id };
+  authenticatedScopes.set(credential, () => assertCredentialCurrent(row, host));
+  return credential;
 }
 const fields = new Set(['service.name', 'service.version', 'db.system', 'db.system.name', 'db.operation.name', 'server.address', 'server.port', 'error.type', 'http.request.method', 'http.response.status_code', 'composeops.host.id', 'composeops.project.id']);
 function array(value, maximum, label) { if (!Array.isArray(value) || value.length > maximum) throw incidentError(`${label}格式无效或超过限额`, 400); return value; }
@@ -116,8 +131,10 @@ export function parseOtlp(payload, signal, credential, now = Date.now()) {
   return safeIncidentData(records);
 }
 export function ingestOtlp(payload, signal, credential, now = Date.now()) {
+  authenticatedScopes.get(credential)?.();
   const records = parseOtlp(payload, signal, credential, now), bytes = Buffer.byteLength(JSON.stringify(payload));
   return db.transaction(() => {
+    authenticatedScopes.get(credential)?.();
     const live = db.prepare('SELECT enabled FROM sre_telemetry_credentials WHERE id=?').get(credential.id);
     if (!live?.enabled || !getProjectPreference(credential.projectId).managed) throw incidentError('遥测凭据已撤销', 401);
     const minute = Math.floor(now / 60000) * 60000, quota = db.prepare('SELECT * FROM sre_telemetry_quotas WHERE credential_id=?').get(credential.id);
