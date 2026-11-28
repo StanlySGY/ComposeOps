@@ -63,7 +63,7 @@ async function collect(id, { scan = scanAllProjects, capture = captureDeployment
         const target = docker.getContainer(container.id), inspected = await withReadTimeout(target.inspect());
         assertScope();
         if (inspected.Id !== container.id || inspected.Config?.Labels?.[PROJECT_LABEL] !== incident.projectName || inspected.Config?.Labels?.[SERVICE_LABEL] !== container.service) throw incidentError('容器身份不一致');
-        const content = await withReadTimeout(logs(target, 50));
+        const content = await withReadTimeout(logs(target, 50, { inspection: inspected, strict: true }));
         assertScope();
         liveTimeline.push({ id: 'live-logs:' + container.id, kind: 'logs_snapshot', at: now, serviceName: container.service, summary: '当前日志快照；时间为采集时间', data: { ...redactLogSnapshot(content, 8000), containerId: container.id, timestampMeaning: 'collected_at' } });
       } catch { gaps.push(`${container.service} 当前日志无法读取。`); }

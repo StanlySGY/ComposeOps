@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assertReadonlyExecutable } from '../src/lib/docker-exec.js';
+import { Readable } from 'node:stream';
+import { assertReadonlyExecutable, readContainerLogs } from '../src/lib/docker-exec.js';
 
 test('只读白名单允许系统信息类命令', () => {
   for (const cmd of [
@@ -41,4 +42,27 @@ test('只读白名单拒绝 env 子进程逃逸、shell 控制符和危险参数
   assert.doesNotThrow(() => assertReadonlyExecutable('env'));
   assert.doesNotThrow(() => assertReadonlyExecutable('top -b -n 1'));
   assert.doesNotThrow(() => assertReadonlyExecutable('ip addr'));
+});
+
+function logFrame(text, type = 1) {
+  const payload = Buffer.from(text), header = Buffer.alloc(8); header[0] = type; header.writeUInt32BE(payload.length, 4);
+  return Buffer.concat([header, payload]);
+}
+for (const tty of [true, false]) for (const stream of [true, false]) test(`日志读取支持 TTY=${tty} Readable=${stream} 且复用已核验身份`, async () => {
+  const content = '中文日志 😀\n', bytes = tty ? Buffer.from(content) : logFrame(content);
+  const container = { inspect: async () => { throw new Error('不应重复 inspect'); }, logs: async () => stream ? Readable.from([bytes.subarray(0, 9), bytes.subarray(9)]) : bytes };
+  assert.equal(await readContainerLogs(container, 50, { inspection: { Config: { Tty: tty } }, strict: true }), content);
+});
+for (const tty of [true, false]) test(`日志流失败不能当作成功证据：TTY=${tty}`, { timeout: 2000 }, async () => {
+  const container = { logs: async () => Readable.from((async function* () { yield tty ? Buffer.from('prefix') : logFrame('prefix'); throw new Error('synthetic transport failure'); })()) };
+  await assert.rejects(readContainerLogs(container, 50, { inspection: { Config: { Tty: tty } }, strict: true }), /synthetic transport failure/);
+});
+for (const size of [6, 10]) test('严格日志读取拒绝截断帧：' + size, { timeout: 2000 }, async () => {
+  const container = { logs: async () => logFrame('payload').subarray(0, size) };
+  await assert.rejects(readContainerLogs(container, 50, { inspection: { Config: { Tty: false } }, strict: true }), /提前结束/);
+});
+test('严格模式保留读取失败，旧调用仍返回兼容错误描述', async () => {
+  const container = { inspect: async () => ({ Config: { Tty: true } }), logs: async () => { throw new Error('synthetic denied'); } };
+  await assert.rejects(readContainerLogs(container, 50, { strict: true }), /synthetic denied/);
+  assert.equal(await readContainerLogs(container), '读取日志失败: synthetic denied');
 });

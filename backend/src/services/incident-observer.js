@@ -12,6 +12,7 @@ import { listSreProfiles, getSreProfile } from './sre-profiles.js';
 import { createProbeRunner, probeSnapshot } from './sre-probes.js';
 import { considerAutomaticRecovery } from './sre-autonomy.js';
 import { workerHeartbeat } from './sre-heartbeats.js';
+import { redactLogSnapshot } from '../lib/secret-redactor.js';
 let activeDiagnoses = 0;
 
 export const PROJECT_LABEL = 'com.docker.compose.project';
@@ -66,6 +67,16 @@ export function createIncidentObserver({ scan = scanProjectInventory, dockerForH
         project: { id: incident.projectId, projectName: incident.projectName, hostId: incident.hostId } });
     }
     const infos = new Map();
+    const assertScope = (projectId, hostId, revision) => {
+      if (currentGeneration !== generation) throw incidentError('采集已停止');
+      if (!getProjectPreference(projectId).managed) throw incidentError('应用已取消纳管，停止实时采集');
+      if (hostRevision(hostForId(hostId)) !== revision) throw incidentError('采集期间节点配置已变化');
+    };
+    const engineInfo = (hostId, revision, docker) => {
+      const key = JSON.stringify([hostId, revision]);
+      if (!infos.has(key)) infos.set(key, withReadTimeout(docker.info()));
+      return infos.get(key);
+    };
     let observed = 0, failures = inventory.nodeErrors?.length || 0;
     // Bound Docker pressure while ensuring one unreachable node cannot stall all others.
     const queue = [...targets.values()];
@@ -75,13 +86,13 @@ export function createIncidentObserver({ scan = scanProjectInventory, dockerForH
         const { project, resourceId, incident } = queue.shift();
         try {
           const revision = hostRevision(hostForId(project.hostId));
+          assertScope(project.id, project.hostId, revision);
           const docker = dockerForHost(project.hostId);
-          if (!infos.has(project.hostId)) infos.set(project.hostId, withReadTimeout(docker.info()));
-          const info = await infos.get(project.hostId);
+          const info = await engineInfo(project.hostId, revision, docker);
+          assertScope(project.id, project.hostId, revision);
           if (!info?.ID) throw incidentError('无法核对 Docker Engine 身份');
           const item = await withReadTimeout(docker.getContainer(resourceId).inspect());
-          if (currentGeneration !== generation) break;
-          if (hostRevision(hostForId(project.hostId)) !== revision) throw incidentError('采集期间节点配置已变化');
+          assertScope(project.id, project.hostId, revision);
           if (item.Id !== resourceId || item.Config?.Labels?.[PROJECT_LABEL] !== project.projectName) throw incidentError('容器身份或项目归属发生变化');
           const identity = { hostRevision: revision, engineId: info.ID, containerId: item.Id, createdAt: item.Created, composeProject: project.projectName };
           let snapshot = containerSnapshot(item);
@@ -97,11 +108,13 @@ export function createIncidentObserver({ scan = scanProjectInventory, dockerForH
           observed += 1;
           if (result && !result.resolvedAt && !incident) {
             try {
-              const logs = await withReadTimeout(readContainerLogs(docker.getContainer(resourceId), 100));
-              if (currentGeneration !== generation) break;
-              addIncidentEvidence(result.id, 'logs', '发现故障时的最近日志（已脱敏）', { logs: String(safeIncidentData(logs)).slice(-16000) });
+              const logs = await withReadTimeout(readContainerLogs(docker.getContainer(resourceId), 100, { inspection: item, strict: true }));
+              assertScope(project.id, project.hostId, revision);
+              addIncidentEvidence(result.id, 'logs', '发现故障时的最近日志（已脱敏）', redactLogSnapshot(logs, 12000));
             } catch (error) { if (currentGeneration === generation) addIncidentEvidence(result.id, 'logs_unavailable', '日志采集失败', { error: error.message }); }
           }
+          assertScope(project.id, project.hostId, revision);
+          if (profile && getSreProfile(profile.id).version !== profile.version) continue;
           if (result && !result.resolvedAt && !result.diagnosis && isGuardianEnabled() && activeDiagnoses < 2) {
             void diagnose(result.id).catch(error => logger.warn?.({ error: String(safeIncidentData(error.message)) }, 'AI 值守诊断暂未完成'));
           }
@@ -128,14 +141,20 @@ export function createIncidentObserver({ scan = scanProjectInventory, dockerForH
       if (!previous && discovered?.containers?.some(item => item.service === profile.serviceName)) continue;
       try {
         const revision = hostRevision(hostForId(profile.hostId)), docker = dockerForHost(profile.hostId);
-        if (!infos.has(profile.hostId)) infos.set(profile.hostId, withReadTimeout(docker.info()));
-        const info = await infos.get(profile.hostId);
+        const profileCurrent = () => { const latest = getSreProfile(profile.id); return latest.version === profile.version && latest.enabled; };
+        assertScope(profile.projectId, profile.hostId, revision);
+        if (!profileCurrent()) continue;
+        const info = await engineInfo(profile.hostId, revision, docker);
+        assertScope(profile.projectId, profile.hostId, revision);
+        if (!profileCurrent()) continue;
         if (info.ID !== profile.engineId || revision !== profile.hostRevision) throw incidentError('应用目标的节点身份已变化');
         const listed = await withReadTimeout(docker.listContainers({ all: true, filters: { label: [`${PROJECT_LABEL}=${profile.projectName}`, `${SERVICE_LABEL}=${profile.serviceName}`] } }));
+        assertScope(profile.projectId, profile.hostId, revision);
+        if (!profileCurrent()) continue;
         const items = await Promise.all(listed.map(row => withReadTimeout(docker.getContainer(row.Id).inspect())));
-        if (currentGeneration !== generation) break;
-        if (getSreProfile(profile.id).version !== profile.version || !getSreProfile(profile.id).enabled) continue;
-        if (hostRevision(hostForId(profile.hostId)) !== revision) throw incidentError('采集期间节点已变化');
+        assertScope(profile.projectId, profile.hostId, revision);
+        if (!profileCurrent()) continue;
+        if (items.some((item, index) => item.Id !== listed[index].Id || item.Config?.Labels?.[PROJECT_LABEL] !== profile.projectName || item.Config?.Labels?.[SERVICE_LABEL] !== profile.serviceName)) throw incidentError('容器身份或应用归属发生变化');
         const identity = { hostRevision: revision, engineId: info.ID, applicationId: profile.id, probe: { profileId: profile.id, version: profile.version } };
         const snapshot = probeSnapshot(profile, { id: resourceId, name: profile.serviceName, service: profile.serviceName,
           state: items.length ? '服务已出现' : '服务容器不存在', healthy: items.length > 0 && items.every(item => containerSnapshot(item).healthy),
@@ -145,6 +164,7 @@ export function createIncidentObserver({ scan = scanProjectInventory, dockerForH
         if (result && !previous) addIncidentEvidence(result.id, 'application_target', '应用无可重启容器，保留人工调查；不会自动创建或重启替代容器', { profileId: profile.id });
         observed++;
       } catch (error) {
+        if (currentGeneration !== generation) break;
         failures++;
         if (previous && currentGeneration === generation) updateIncidentObservation(previous.id, { ...previous.latest, healthy: false, error: String(safeIncidentData(error.message)) }, previous.identity, new Date(now()).toISOString());
       }

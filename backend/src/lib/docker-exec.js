@@ -60,30 +60,26 @@ export async function execReadonly(container, cmdString) {
 }
 
 /**
- * 读取容器最近 tail 行日志(自动处理 TTY 单流与多路复用流)。失败时返回错误描述字符串,绝不抛出。
+ * 读取容器最近 tail 行日志(自动处理 TTY 单流与多路复用流)。默认兼容旧调用的错误描述；
+ * 证据采集使用 strict 抛出错误，避免把失败描述误记为成功日志。inspection 可复用已核验的容器信息。
  * @param {object} container - dockerode Container 实例
  * @param {number} tail - 读取的行数
  */
-export async function readContainerLogs(container, tail = 200) {
+export async function readContainerLogs(container, tail = 200, { inspection: suppliedInspection, strict = false } = {}) {
   try {
-    const inspection = await container.inspect().catch(() => null);
+    const inspection = suppliedInspection ?? await container.inspect().catch(error => { if (strict) throw error; return null; });
     const logStream = await container.logs({ follow: false, stdout: true, stderr: true, tail, timestamps: false });
     if (inspection?.Config?.Tty) {
-      return Buffer.isBuffer(logStream) ? logStream.toString('utf8') : '';
+      if (Buffer.isBuffer(logStream) || logStream instanceof Uint8Array) return Buffer.from(logStream).toString('utf8');
+      if (!logStream || typeof logStream[Symbol.asyncIterator] !== 'function') throw new TypeError('Docker 日志响应不是 Buffer 或 Readable');
+      const chunks = [];
+      for await (const chunk of logStream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      return Buffer.concat(chunks).toString('utf8');
     }
-    const { demuxStream } = await import('./docker-streams.js');
-    const demux = demuxStream();
-    const chunks = [];
-    demux.stdout.on('data', (b) => chunks.push(b));
-    demux.stderr.on('data', (b) => chunks.push(b));
-    if (Buffer.isBuffer(logStream)) demux.end(logStream);
-    else logStream.pipe(demux);
-    await Promise.all([
-      new Promise((resolve) => demux.stdout.on('end', resolve)),
-      new Promise((resolve) => demux.stderr.on('end', resolve)),
-    ]);
-    return Buffer.concat(chunks).toString('utf8');
+    const { collectDockerOutput } = await import('./docker-streams.js');
+    return await collectDockerOutput(logStream, { strict });
   } catch (error) {
+    if (strict) throw error;
     return `读取日志失败: ${error.message}`;
   }
 }

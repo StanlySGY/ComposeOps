@@ -70,9 +70,9 @@ export function demuxStream({ strict = false } = {}) {
 }
 
 /** Dockerode 非 follow 日志返回 Buffer,部分传输实现返回 Readable;完整消费两种形式。 */
-export function collectDockerOutput(logs) {
+export function collectDockerOutput(logs, { strict = false } = {}) {
   return new Promise((resolve, reject) => {
-    const demux = demuxStream();
+    const demux = demuxStream({ strict });
     let output = '';
     let ended = 0;
     function fail(error) {
