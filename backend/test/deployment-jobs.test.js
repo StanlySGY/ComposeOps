@@ -86,3 +86,26 @@ test('SSE 保留未知退出状态和真实非零退出码，观察不能制造�
     assert.deepEqual(frames.find(frame => frame.type === 'result').data.warnings, result.warnings);
   }
 });
+
+test('抛出异常的执行器仍将真实退出码或未知状态传到任务和 SSE', async () => {
+  for (const [metadata, expected, recorded] of [
+    [{ exitCode: 17, outcomeUnknown: false }, 17, 17],
+    [{ exitCode: 137, outcomeUnknown: true }, null, 137],
+    [{ exitCode: null, outcomeUnknown: false }, null, null],
+    [{ outcomeUnknown: true }, null, null],
+    [{ code: 'SOURCE_DEPLOY_STEP_FAILED', outcomeUnknown: false }, null, null],
+    [{ exitCode: 0, outcomeUnknown: false }, null, null],
+    [{ exitCode: '17', outcomeUnknown: false }, null, null],
+  ]) {
+    const job = createDeploymentJob({ action: 'source.deploy', project, hostId: 'local', execute: async () => {
+      throw Object.assign(new Error('fixture command failure'), metadata);
+    } });
+    const persisted = await finished(job.id), frames = [];
+    const raw = Object.assign(new EventEmitter(), { writeHead() {}, write(frame) { frames.push(JSON.parse(frame.slice(6))); }, end() {} });
+    streamDeploymentJob({ raw }, job.id);
+    assert.equal(persisted.items[0].exitCode, expected, JSON.stringify(metadata));
+    assert.equal(persisted.result.code, recorded, JSON.stringify(metadata));
+    assert.equal(frames.find(frame => frame.type === 'exit').data.code, expected);
+    assert.equal(frames.find(frame => frame.type === 'result').data.code, recorded);
+  }
+});

@@ -537,7 +537,9 @@ function applyJob(job, open = true) {
   if (open) output.open = true; output.action = job.action; output.name = job.context?.projectName || `${job.total} 个项目`;
   output.projectId = job.type === 'project.deploy' ? job.context?.projectId || '' : '';
   output.failureReason = job.result?.ok === false ? job.result.message || job.persistenceWarning || '' : job.persistenceWarning || '';
-  output.exitCode = ['queued', 'running'].includes(job.status) || job.result?.outcomeUnknown ? null : job.status === 'success' ? 0 : 1;
+  const commandExit = job.type === 'project.deploy' ? job.items[0]?.exitCode : undefined;
+  output.exitCode = ['queued', 'running'].includes(job.status) || job.result?.outcomeUnknown || commandExit === null ? null
+    : Number.isInteger(commandExit) ? commandExit : job.status === 'success' ? 0 : 1;
   batchTasks.value = job.items.map((item) => ({ id: item.id, name: item.projectName, status: job.result?.notExecutedProjectIds?.includes(item.projectId) ? 'skipped' : item.status }));
   output.text = job.items.map((item) => `\n\n===== ${item.projectName} =====\n${item.output || ''}`).join('');
   busy.value = ['queued', 'running'].includes(job.status);

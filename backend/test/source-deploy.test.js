@@ -70,7 +70,7 @@ test('source deploy: refuses detached HEAD and missing upstream', async () => {
   assert.equal(detached.calls.some(call => call.args.includes('pull')), false);
 
   const noUpstream = commandHarness({ upstream: '', upstreamCode: 128 });
-  await assert.rejects(executeSourceDeployment(project, { runCommand: noUpstream.runCommand }), { code: 'SOURCE_DEPLOY_NO_UPSTREAM' });
+  await assert.rejects(executeSourceDeployment(project, { runCommand: noUpstream.runCommand }), { code: 'SOURCE_DEPLOY_NO_UPSTREAM', exitCode: 128 });
   assert.equal(noUpstream.calls.some(call => call.args.includes('pull')), false);
 });
 
@@ -94,7 +94,11 @@ test('source deploy: invalid Compose config never builds or starts containers', 
 
 test('source deploy: build failure is reported and does not retry automatically', async () => {
   const { calls, runCommand } = commandHarness({ buildCode: 17 });
-  await assert.rejects(executeSourceDeployment(project, { runCommand }), /构建并启动服务 .*失败/);
+  await assert.rejects(executeSourceDeployment(project, { runCommand }), error => {
+    assert.match(error.message, /构建并启动服务 .*失败/);
+    assert.equal(error.exitCode, 17);
+    return true;
+  });
   assert.equal(calls.filter(call => call.args.includes('up')).length, 1);
 });
 
@@ -109,6 +113,7 @@ test('source deploy: uncertain mutation completion requires reconciliation and n
       };
       await assert.rejects(executeSourceDeployment(project, { runCommand }), error => {
         assert.equal(error.outcomeUnknown, true, command + ':' + code);
+        assert.equal(error.exitCode, code ?? null);
         assert.match(error.message, /核对/);
         return true;
       });
@@ -116,6 +121,18 @@ test('source deploy: uncertain mutation completion requires reconciliation and n
       assert.equal(harness.calls.filter(call => call.args.includes(command)).length, 1);
     }
   }
+});
+
+test('source deploy: missing read-only command status remains null without claiming a mutation', async () => {
+  const harness = commandHarness();
+  await assert.rejects(executeSourceDeployment(project, {
+    runCommand: async (args, options) => ({ ...await harness.runCommand(args, options), code: null }),
+  }), error => {
+    assert.equal(error.exitCode, null);
+    assert.equal(error.outcomeUnknown, false);
+    return true;
+  });
+  assert.equal(harness.calls.length, 1);
 });
 
 test('source deploy: transport loss distinguishes read-only preflight from mutations', async () => {

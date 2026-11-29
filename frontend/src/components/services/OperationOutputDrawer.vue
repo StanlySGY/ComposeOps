@@ -31,7 +31,7 @@
       <p v-else-if="checking" class="verification-loading"><LoaderCircle :size="15" class="animate-spin" />正在读取最新容器状态…</p>
       <template v-else-if="verification"><strong>{{ verification.title }}</strong><p>{{ verification.detail }}</p><ul v-if="verification.containers.length" class="verification-containers"><li v-for="container in verification.containers" :key="container.id"><span>{{ container.name || container.id.slice(0, 12) }}</span><StatusBadge :status="container.state" :health="container.health" /></li></ul><small v-if="verification.checkedAt">核对于 {{ verification.checkedAt }} · 当前扫描结果</small></template>
     </section>
-    <div class="output-toolbar"><span><TerminalSquare :size="13" />命令输出</span><div class="flex items-center gap-1"><button class="btn-ghost btn-sm" :aria-pressed="followOutput" @click="resumeFollow"><ArrowDownToLine :size="13" />{{ followOutput ? '跟随输出' : '回到最新' }}</button><button class="btn-ghost btn-sm" :disabled="!text" @click="downloadOutput"><Download :size="13" />下载输出</button></div></div>
+    <div class="output-toolbar"><span><TerminalSquare :size="13" />命令输出<small v-if="!running && projectId && exitCode != null" aria-label="命令退出状态">· 退出码 {{ exitCode }}</small></span><div class="flex items-center gap-1"><button class="btn-ghost btn-sm" :aria-pressed="followOutput" @click="resumeFollow"><ArrowDownToLine :size="13" />{{ followOutput ? '跟随输出' : '回到最新' }}</button><button class="btn-ghost btn-sm" :disabled="!text" @click="downloadOutput"><Download :size="13" />下载输出</button></div></div>
     <pre ref="outputRef" class="terminal-output flex-1" role="region" aria-label="操作执行输出" aria-live="off" tabindex="0" @scroll.passive="onOutputScroll">{{ text || '等待操作输出…' }}</pre>
     <div v-if="!running && projectId" class="ai-diagnose-bar">
       <template v-if="failed">
@@ -135,7 +135,7 @@ function statusLabel(status) { return ({ pending: '等待', running: '执行中'
 .verification-containers { margin-top: 12px; max-height: 140px; overflow: auto; }
 .verification-containers li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line-subtle); font-size: 11px; }.verification-containers li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .operation-verification small { display: block; font-size: 10px; color: var(--color-surface-500); margin-top: 10px; }
-.output-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 0 16px 6px; }
+.output-toolbar { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: space-between; align-items: center; padding: 0 16px 6px; }
 .operation-followups { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 @keyframes operation-reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 639px) { .operation-drawer { right: 8px; bottom: 8px; height: calc(100dvh - 88px); max-width: calc(100vw - 16px); }.operation-verification { margin: 10px; padding: 12px; }.operation-followups { width: 100%; }.operation-followups button { flex: 1; min-height: 40px; }.operation-drawer .ai-diagnose-bar { padding: 12px; }.operation-drawer .modal-header { min-height: 48px; } }

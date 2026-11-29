@@ -31,7 +31,9 @@ async function runChecked(runCommand, onOutput, label, args, timeoutMs, mutation
     throw Object.assign(
       new Error(label + (outcomeUnknown ? '执行结果需核对，远端命令可能仍在执行；请勿直接重复部署' : '失败') +
         ' (exit ' + (result?.code ?? 'unknown') + ')' + (detail ? '：\n' + detail : '')),
-      { statusCode: 422, code: outcomeUnknown ? 'SOURCE_DEPLOY_OUTCOME_UNKNOWN' : 'SOURCE_DEPLOY_STEP_FAILED', stage: label, outcomeUnknown },
+      { statusCode: 422, code: outcomeUnknown ? 'SOURCE_DEPLOY_OUTCOME_UNKNOWN' : 'SOURCE_DEPLOY_STEP_FAILED',
+        exitCode: Number.isInteger(result?.code) && result.code > 0 && result.code <= 255 ? result.code : null,
+        stage: label, outcomeUnknown },
     );
   }
   return result;
@@ -68,7 +70,10 @@ export async function executeSourceDeployment(project, { runCommand: executeComm
   catch (error) { error.outcomeUnknown = false; error.stage = '检查远端跟踪分支'; throw error; }
   const upstream = String(upstreamResult.stdout || '').trim();
   if (upstreamResult.code !== 0 || !upstream) {
-    throw Object.assign(new Error('当前分支没有可用的 upstream，无法执行 git pull'), { statusCode: 409, code: 'SOURCE_DEPLOY_NO_UPSTREAM' });
+    throw Object.assign(new Error('当前分支没有可用的 upstream，无法执行 git pull'), {
+      statusCode: 409, code: 'SOURCE_DEPLOY_NO_UPSTREAM',
+      exitCode: Number.isInteger(upstreamResult.code) && upstreamResult.code > 0 && upstreamResult.code <= 255 ? upstreamResult.code : null,
+    });
   }
   onOutput('stdout', '当前分支：' + branch + ' → ' + upstream + '\n');
 
