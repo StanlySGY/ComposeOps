@@ -19,7 +19,7 @@
 - `readonly-probe-baseline.log`：7 项新行为断言在原实现全部失败，覆盖帧解码、字节上限、未知退出状态和截断帧。
 - `readonly-probe-args-baseline.log`：原实现 16 通过、24 失败，真实证实危险参数仍被接受。
 - `readonly-probe-related-final.log`：83 项通过，包括真实 Dockerode HTTP 路径、四阶段期限、提前/中途取消、迟到响应、精确字节边界和跨通道长秘密。
-- `readonly-probe-real-docker.log`：隔离容器验证正常 stdout、stderr 与非零退出码，`cat /dev/zero` 超限、FIFO 读取超时与取消。容器无宿主挂载、无网络、只读根文件系统、非 root、丢弃 capabilities，并限制内存/CPU/PID。验证结束后确认删除，已有 83 个容器保留。
+- `readonly-probe-real-docker-final.log`：隔离容器验证正常 stdout、stderr 与非零退出码，`cat /dev/zero` 超限、FIFO 读取超时与取消。容器无宿主挂载、无网络、只读根文件系统、非 root、丢弃 capabilities，并限制内存/CPU/PID。超时与取消都要求真实 exec 流先返回，避免把创建阶段慢连接误判为阻塞读取验收。验证结束后确认删除，已有 83 个容器保留。
 - 真实脚本 `scripts/readonly-probe-acceptance.mjs` 加入 AMD64 镜像 CI，使用该 job 构建的固定镜像 ID。
 - `readonly-probe-full-backend.log`：后端全量 1785 通过、1 跳过、0 失败，约 497 秒。后端 lint、脚本语法、actionlint 与 diff 检查通过。最终 CI 结果仍待推送后核对。
 

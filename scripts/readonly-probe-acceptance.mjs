@@ -24,13 +24,27 @@ try {
   const failure = await execReadonly(container, 'cat /tmp/no-such-diagnostic-file');
   assert.notEqual(failure.exitCode, 0); assert.equal(failure.stdout, ''); assert.match(failure.stderr, /no-such-diagnostic-file/);
   await assert.rejects(execReadonly(container, 'cat /dev/zero', { maxBytes: 8192 }), { code: 'PROBE_OUTPUT_TOO_LARGE' });
-  await assert.rejects(execReadonly(container, 'cat /tmp/probe-pipe', { timeoutMs: 300 }), error => {
+  // Verify these failures happen after Docker returned the actual exec stream,
+  // rather than accidentally passing because create/start itself was slow.
+  const observeStart = onStart => ({ exec: async options => {
+    const execution = await container.exec(options);
+    return {
+      start: async options => { const stream = await execution.start(options); onStart(); return stream; },
+      inspect: options => execution.inspect(options),
+    };
+  } });
+  let timeoutReading = false;
+  await assert.rejects(execReadonly(observeStart(() => { timeoutReading = true; }), 'cat /tmp/probe-pipe', { timeoutMs: 1000 }), error => {
     assert.equal(error.code, 'PROBE_TIMEOUT'); assert.match(error.message, /不代表容器内命令已结束/); return true;
   });
+  assert.equal(timeoutReading, true, '超时必须发生在实际 exec 流返回之后');
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 300);
-  try { await assert.rejects(execReadonly(container, 'cat /tmp/probe-pipe', { signal: controller.signal }), { code: 'PROBE_ABORTED' }); }
-  finally { clearTimeout(timer); }
+  let timer, cancellationReading = false;
+  try {
+    const observed = observeStart(() => { cancellationReading = true; timer = setTimeout(() => controller.abort(), 100); });
+    await assert.rejects(execReadonly(observed, 'cat /tmp/probe-pipe', { signal: controller.signal }), { code: 'PROBE_ABORTED' });
+    assert.equal(cancellationReading, true);
+  } finally { clearTimeout(timer); }
   assert.equal((await container.inspect()).State.Running, true);
   const remaining = new Set((await docker.listContainers({ all: true })).map(item => item.Id));
   assert.ok(existing.every(id => remaining.has(id)), '已有容器必须保留');
