@@ -78,9 +78,9 @@ async function loadFile() {
   }
 }
 
-async function persist() {
+function persist(nextJobs = jobs, nextHistory = history) {
   db.prepare('INSERT INTO cron_state(id, payload) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload')
-    .run(JSON.stringify({ jobs, history }));
+    .run(JSON.stringify({ jobs: nextJobs, history: nextHistory }));
 }
 
 export async function listJobs() {
@@ -155,8 +155,9 @@ export async function createJob(input = {}) {
     lastStatus: null,
     lastError: null,
   };
-  jobs.push(job);
-  await persist();
+  const nextJobs = [...jobs, job];
+  persist(nextJobs);
+  jobs = nextJobs;
   return enrich(job);
 }
 
@@ -182,8 +183,9 @@ export async function updateJob(id, patch = {}) {
     if (patch.type !== undefined) next.type = patch.type;
     if (patch.enabled !== undefined) next.enabled = !!patch.enabled;
     if (next.target) next.targetRequired = false;
+    // Do not expose uncommitted intent to the scheduler or another concurrent writer.
+    persist(jobs.map(item => item === job ? next : item));
     Object.assign(job, next);
-    await persist();
     return enrich(job);
   } finally { editingJobs.delete(id); }
 }
@@ -193,8 +195,9 @@ export async function deleteJob(id) {
   if (running.has(id) || editingJobs.has(id)) throw Object.assign(new Error('任务正在执行或修改，请稍后再删除'), { statusCode: 409 });
   const index = jobs.findIndex((job) => job.id === id);
   if (index < 0) throw Object.assign(new Error('任务不存在'), { statusCode: 404 });
-  jobs.splice(index, 1);
-  await persist();
+  const nextJobs = jobs.filter((_, position) => position !== index);
+  persist(nextJobs);
+  jobs = nextJobs;
   return { ok: true };
 }
 
