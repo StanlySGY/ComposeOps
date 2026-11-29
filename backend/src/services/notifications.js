@@ -1,5 +1,6 @@
 import { getSetting, setSetting } from '../lib/db.js';
 import { verifyNotificationReceipt } from '../lib/notification-receipts.js';
+import { sendEmailNotification } from '../lib/smtp-notification.js';
 
 const CHANNEL_TYPES = ['bark', 'telegram', 'wecom', 'dingtalk', 'feishu', 'email', 'webhook'];
 
@@ -284,19 +285,7 @@ async function deliver(type, config, title, body) {
     if (!config.endpoint) throw new Error('未配置 Webhook');
     await postJson(config.endpoint, { title, body, source: 'ComposeOps', timestamp: new Date().toISOString() });
   } else if (type === 'email') {
-    const nodemailer = (await import('nodemailer')).default;
-    const transporter = nodemailer.createTransport({
-      host: config.smtpHost,
-      port: config.smtpPort,
-      secure: !!config.smtpSecure,
-      auth: config.smtpUser ? { user: config.smtpUser, pass: config.smtpPassword } : undefined,
-    });
-    await transporter.sendMail({
-      from: config.emailFrom || config.smtpUser,
-      to: config.emailTo,
-      subject: title,
-      text: body,
-    });
+    return sendEmailNotification(config, title, body);
   } else {
     throw new Error('不支持的通知类型');
   }
@@ -324,14 +313,15 @@ export async function sendNotification(title, body, override = null) {
   const results = [];
   for (const channel of enabled) {
     try {
-      await deliver(channel.type, { ...config, ...channel }, title, body);
-      results.push({ type: channel.type, ok: true });
+      const receipt = await deliver(channel.type, { ...config, ...channel }, title, body);
+      results.push({ type: channel.type, ok: true, ...receipt });
     } catch (error) {
       results.push({ type: channel.type, ok: false, error: error.message, outcomeUnknown: !!error.outcomeUnknown, retryable: error.retryable !== false,
+        ...(error.partial ? { partial: true, acceptedCount: error.acceptedCount, rejectedCount: error.rejectedCount } : {}),
         ...(Number.isFinite(error.retryAfterMs) ? { retryAfterMs: error.retryAfterMs } : {}) });
     }
   }
-  if (!results.some((item) => item.ok)) {
+  if (!results.some((item) => item.ok || item.partial)) {
     throw Object.assign(new Error(results.map((item) => `${item.type}: ${item.error}`).join('; ')), {
       results, outcomeUnknown: results.some(item => item.outcomeUnknown), retryable: results.some(item => item.retryable),
       retryAfterMs: Math.max(0, ...results.filter(item => item.retryable).map(item => item.retryAfterMs || 0)),

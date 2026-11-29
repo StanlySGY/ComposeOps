@@ -171,3 +171,34 @@ test('多渠道通知测试保留部分成功与未知回执，编辑后清除�
   await expect(result).toHaveAttribute('role', 'status');
   await expect(result).toContainText('2 / 2');
 });
+
+test('邮件部分接收与服务器全体接受有不同反馈，窄屏保留手动核对提示', async ({ page }, testInfo) => {
+  await installSettingsFixture(page);
+  await page.evaluate(() => {
+    const original = window.fetch; window.smtpAllAccepted = false; window.smtpTests = 0;
+    window.fetch = async (input, init = {}) => {
+      const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
+      if (path === '/api/v1/personal/notifications' && (!init.method || init.method === 'GET')) return Response.json({ enabled: true, channels: [
+        { type: 'email', enabled: true, smtpHost: 'fixture.invalid', smtpPort: 465, smtpSecure: true, emailFrom: 'fixture@localhost.test', emailTo: 'first@localhost.test,second@localhost.test' },
+      ] });
+      if (path === '/api/v1/personal/notifications/test') {
+        window.smtpTests++;
+        return Response.json({ ok: true, results: [window.smtpAllAccepted
+          ? { type: 'email', ok: true, acknowledgement: 'smtp', acceptedCount: 2, rejectedCount: 0 }
+          : { type: 'email', ok: false, partial: true, acceptedCount: 1, rejectedCount: 1, error: '邮件服务器接受 1 个收件人，拒绝 1 个；请核对收件配置，不会自动重发' }] });
+      }
+      return original(input, init);
+    };
+  });
+  await page.setViewportSize({ width: 320, height: 780 }); await page.goto('./#/settings?tab=notifications');
+  await page.getByRole('button', { name: '发送测试', exact: true }).click();
+  const result = page.locator('[data-notification-test]');
+  await expect(result).toHaveAttribute('role', 'alert'); await expect(result).toContainText('部分接收');
+  await expect(result).toContainText('不会自动重发'); await expect(result).toContainText('0 / 1');
+  await result.scrollIntoViewIfNeeded(); expect(await result.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('smtp-partial-320.png') });
+  expect(await page.evaluate(() => window.smtpTests)).toBe(1);
+  await page.evaluate(() => { window.smtpAllAccepted = true; });
+  await page.getByRole('button', { name: '发送测试', exact: true }).click();
+  await expect(result).toHaveAttribute('role', 'status'); await expect(result).toContainText('邮件服务器已接收，最终投递请核对收件箱');
+});

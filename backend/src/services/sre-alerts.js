@@ -100,10 +100,12 @@ export function deliverSreAlerts({ send = sendNotification, now = Date.now, conf
       if (!claimed.changes) continue;
       try {
         const result = await send(row.title, row.body, { enabled: true, channels: [channel] });
+        const partial = result?.results?.find(item => item.partial);
+        if (partial) throw Object.assign(new Error(partial.error || '邮件部分收件人已接受，请核对接收端；不会自动重发'), { partial: true, retryable: false });
         if (!result?.ok || result.results?.some(item => !item.ok)) throw new Error('接收渠道未确认发送成功');
       } catch (error) {
         const attempts = row.attempts + 1;
-        const status = error.outcomeUnknown ? 'outcome_unknown' : error.retryable === false || attempts >= 5 ? 'failed' : 'retry';
+        const status = error.partial ? 'partial' : error.outcomeUnknown ? 'outcome_unknown' : error.retryable === false || attempts >= 5 ? 'failed' : 'retry';
         const retryAfterMs = Number.isFinite(error.retryAfterMs) && error.retryAfterMs >= 0 ? error.retryAfterMs : 0;
         db.prepare('UPDATE sre_alert_deliveries SET status=?,next_at=?,updated_at=?,error=? WHERE id=?')
           .run(status, now() + Math.max(retryAfterMs, Math.min(3600000, 30000 * 2 ** attempts)), now(), String(redactSecretValue(error.message)).slice(0, 500), row.id);

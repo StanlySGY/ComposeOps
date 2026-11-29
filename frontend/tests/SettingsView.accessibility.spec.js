@@ -76,9 +76,9 @@ async function mountSettings() {
 
 describe('通知测试结果', () => {
   const channels = [{ type: 'webhook', enabled: true, endpoint: 'http://fixture.test' }, { type: 'telegram', enabled: true, token: 'configured', chatId: 'fixture' }];
-  async function render() {
+  async function render(enabledChannels = channels) {
     mocks.route.query = { tab: 'notifications' };
-    mocks.api.getNotifications.mockResolvedValue({ enabled: true, channels });
+    mocks.api.getNotifications.mockResolvedValue({ enabled: true, channels: enabledChannels });
     await mountSettings();
   }
   const send = async () => { await wrapper.findAll('button').find(button => button.text().trim() === '发送测试').trigger('click'); await flushPromises(); };
@@ -98,6 +98,18 @@ describe('通知测试结果', () => {
     mocks.api.testNotifications.mockResolvedValue({ ok: true, results: [{ type: 'webhook', ok: true }] });
     await render(); await send();
     expect(wrapper.get('[data-notification-test]').text()).toContain('Telegram：结果未知');
+  });
+  it('邮件部分接收不能当作全部失败或全部确认，提示不会自动重发', async () => {
+    mocks.api.testNotifications.mockResolvedValue({ ok: true, results: [{ type: 'email', ok: false, partial: true, acceptedCount: 1, rejectedCount: 1, error: '邮件服务器接受 1 个收件人，拒绝 1 个；不会自动重发' }] });
+    await render([{ type: 'email', enabled: true }]); await send();
+    const result = wrapper.get('[data-notification-test]'); expect(result.attributes('role')).toBe('alert');
+    expect(result.text()).toContain('部分接收'); expect(result.text()).toContain('不会自动重发');
+    expect(result.text()).not.toContain('发送失败'); expect(result.text()).toContain('0 / 1');
+  });
+  it('邮件全体接收说明是服务器确认，不声称最终送达收件箱', async () => {
+    mocks.api.testNotifications.mockResolvedValue({ ok: true, results: [{ type: 'email', ok: true, acknowledgement: 'smtp', acceptedCount: 2 }] });
+    await render([{ type: 'email', enabled: true }]); await send();
+    expect(wrapper.get('[data-notification-test]').text()).toContain('邮件服务器已接收，最终投递请核对收件箱');
   });
   it('全部确认显示成功，编辑配置清除旧测试结果且不自动重发', async () => {
     mocks.api.testNotifications.mockResolvedValue({ ok: true, results: channels.map(channel => ({ type: channel.type, ok: true })) });

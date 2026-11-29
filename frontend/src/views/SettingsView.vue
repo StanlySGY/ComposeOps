@@ -133,7 +133,7 @@
       </fieldset>
       <div v-if="notificationTest" data-notification-test :class="notificationTest.complete ? 'alert-success' : 'alert-warning'" :role="notificationTest.complete ? 'status' : 'alert'" aria-live="polite">
         <p class="font-medium">测试回执：{{ notificationTest.confirmed }} / {{ notificationTest.rows.length }} 个渠道已确认</p>
-        <ul class="mt-2 space-y-1 text-sm"><li v-for="row in notificationTest.rows" :key="row.type" class="break-words">{{ channelLabel(row.type) }}：{{ row.ok ? '已确认' : row.unknown ? '结果未知' : '发送失败' }}<span v-if="row.error"> · {{ row.error }}</span></li></ul>
+        <ul class="mt-2 space-y-1 text-sm"><li v-for="row in notificationTest.rows" :key="row.type" class="break-words">{{ channelLabel(row.type) }}：{{ row.ok ? '已确认' : row.partial ? '部分接收' : row.unknown ? '结果未知' : '发送失败' }}<span v-if="row.error || row.note"> · {{ row.error || row.note }}</span></li></ul>
         <p v-if="!notificationTest.complete" class="mt-2 text-xs">先核对接收端和失败渠道；再次测试会重新发送给所有已启用渠道。</p>
       </div>
     </section>
@@ -683,8 +683,9 @@ async function testNotifications() {
     const rows = expected.map(type => {
       const matches = receipts.filter(item => item?.type === type);
       const receipt = matches.length === 1 ? matches[0] : null;
-      const confirmed = receipt?.ok === true && !receipt.outcomeUnknown;
-      return { type, ok: confirmed, unknown: !confirmed && (receipt?.ok !== false || !!receipt?.outcomeUnknown),
+      const confirmed = receipt?.ok === true && !receipt.outcomeUnknown && !receipt.partial;
+      return { type, ok: confirmed, partial: !!receipt?.partial, unknown: !confirmed && (receipt?.ok !== false || !!receipt?.outcomeUnknown),
+        note: confirmed && receipt?.acknowledgement === 'smtp' ? '邮件服务器已接收，最终投递请核对收件箱' : '',
         error: typeof receipt?.error === 'string' ? receipt.error : '' };
     });
     const confirmed = rows.filter(row => row.ok).length;
