@@ -37,3 +37,9 @@
 ## 云端精确提交验收
 
 `059d986` 的 CI `46255648284` 全部成功，随后 Pages `46257135550` 也成功。真实服务日志显示，上传产物 `15308840474` 经同一 artifact backend 一次只读查询确认可见，然后仅创建一次 Pages deployment。证据为 `daytime-20261129/pages-059d986-success.log`。本次没有遇到真实可见性延迟，空列表重试及失败边界仍由此前 SDK 契约和单元测试覆盖，不能据一次发布断言外部平台永不再出错。
+
+## Pages 初始化 action 的运行时更新
+
+成功发布日志仍提示 `actions/configure-pages@v5` 使用已经弃用的 Node 20 action 运行时。2026-11-29 实时查询官方 GitHub releases，最新为 `v6.0.0`（2026-03-25 发布），官方说明升级 Node 24。已对比官方 `action.yml`：输入输出契约相同，运行时由 node20 改为 node24；本工作流固定到 v6.0.0，actionlint 通过。精确新版工作流的云端发布结果尚待下一次提交验收，不能把上面的 v5 成功记成 v6 成功。
+
+官方来源：https://github.com/actions/configure-pages/releases/tag/v6.0.0 ，原响应与两版 action.yml 保存在本轮证据目录。

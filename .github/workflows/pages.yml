@@ -32,7 +32,7 @@ jobs:
           path: preview
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6.0.0
       # Match deploy-pages v5.0.1's locked SDK/backend. This temporary tool is
       # isolated from the application workspaces and never changes their lockfile.
       - name: Prepare artifact visibility client
