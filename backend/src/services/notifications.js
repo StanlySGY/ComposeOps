@@ -175,16 +175,17 @@ function notificationRetryDelay(error, attempt, baseDelayMs) {
 function isRetryableNotificationError(error) {
   if (error?.retryable === false) return false;
   if (error?.status) return [408, 425, 429].includes(Number(error.status)) || Number(error.status) >= 500;
-  return error?.code === 'NOTIFICATION_TIMEOUT' || error?.name === 'TypeError';
+  return false;
 }
 
-/** Retry transient network failures, rate limiting and 5xx responses with a strict bounded budget. */
+/** Retry explicit transient rejections only. A lost POST receipt is not proof of non-delivery. */
 export async function postJson(url, body, headers = {}, options = {}) {
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const attempts = Math.max(1, Math.min(Number(options.attempts) || NOTIFICATION_ATTEMPTS, 5));
   const timeoutMs = Math.max(1, Math.min(Number(options.timeoutMs) || NOTIFICATION_TIMEOUT_MS, 60000));
   const baseDelayMs = Math.max(0, Math.min(Number(options.baseDelayMs ?? NOTIFICATION_RETRY_BASE_MS), 5000));
   const sleep = options.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const payload = JSON.stringify(body);
   let lastError;
 
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -195,13 +196,18 @@ export async function postJson(url, body, headers = {}, options = {}) {
     }, timeoutMs);
     timer.unref?.();
     const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+    let response;
     try {
-      const response = await fetchImpl(url, {
+      response = await fetchImpl(url, {
         method: 'POST',
+        redirect: 'manual',
         headers: { 'Content-Type': 'application/json', ...headers },
-        body: JSON.stringify(body),
+        body: payload,
         signal,
       });
+      // HTTP headers provide the receipt used by this generic transport. Release
+      // every response without buffering untrusted bodies or waiting for GC.
+      try { await response.body?.cancel(); } catch { /* Cleanup cannot invalidate a received acknowledgement. */ }
       if (!response.ok) {
         const retryAfter = response.headers?.get?.('retry-after');
         const seconds = retryAfter != null ? Number(retryAfter) : NaN;
@@ -216,6 +222,11 @@ export async function postJson(url, body, headers = {}, options = {}) {
       }
       return;
     } catch (error) {
+      if (!response) {
+        throw Object.assign(new Error(controller.signal.aborted ? '通知请求超时，结果未知，请核对接收端' : '未收到通知回执，结果未知，请核对接收端', { cause: error }), {
+          code: 'NOTIFICATION_OUTCOME_UNKNOWN', outcomeUnknown: true, retryable: false,
+        });
+      }
       if (options.signal?.aborted) throw options.signal.reason || error;
       lastError = controller.signal.aborted ? controller.signal.reason || error : error;
       if (attempt + 1 >= attempts || !isRetryableNotificationError(lastError)) throw lastError;
@@ -293,11 +304,13 @@ export async function sendNotification(title, body, override = null) {
       await deliver(channel.type, { ...config, ...channel }, title, body);
       results.push({ type: channel.type, ok: true });
     } catch (error) {
-      results.push({ type: channel.type, ok: false, error: error.message });
+      results.push({ type: channel.type, ok: false, error: error.message, outcomeUnknown: !!error.outcomeUnknown, retryable: error.retryable !== false });
     }
   }
   if (!results.some((item) => item.ok)) {
-    throw new Error(results.map((item) => `${item.type}: ${item.error}`).join('; '));
+    throw Object.assign(new Error(results.map((item) => `${item.type}: ${item.error}`).join('; ')), {
+      results, outcomeUnknown: results.some(item => item.outcomeUnknown), retryable: results.some(item => item.retryable),
+    });
   }
   return { ok: true, results };
 }

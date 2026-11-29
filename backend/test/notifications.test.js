@@ -8,7 +8,7 @@ import test from 'node:test';
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composeops-notifications-'));
 process.env.DB_PATH = path.join(tempDir, 'test.db');
 
-const { enabledAlertEvents, getNotificationConfig, saveNotificationConfig, postJson } = await import('../src/services/notifications.js');
+const { enabledAlertEvents, getNotificationConfig, saveNotificationConfig, postJson, sendNotification } = await import('../src/services/notifications.js');
 
 test('notifications: 旧版 bark 配置只落到 bark 渠道', () => {
   saveNotificationConfig({ enabled: true, type: 'bark', endpoint: 'https://bark.example/push' });
@@ -70,7 +70,7 @@ test('notifications: 钉钉与飞书渠道保存且互不串扰', () => {
   assert.equal(config.channels.find((channel) => channel.type === 'bark').endpoint, 'https://bark.example/a');
 });
 
-test('notifications: 临时 503 与网络错误会有界重试,成功后停止', async () => {
+test('notifications: 明确的临时 503 拒绝会有界重试,成功后停止', async () => {
   let calls = 0;
   await postJson('http://notification.test/hook', { title: 'test' }, {}, {
     attempts: 3,
@@ -78,7 +78,7 @@ test('notifications: 临时 503 与网络错误会有界重试,成功后停止',
     fetchImpl: async () => {
       calls++;
       if (calls === 1) return new Response('temporary failure', { status: 503 });
-      if (calls === 2) throw new TypeError('connection reset');
+      if (calls === 2) return new Response('temporary failure', { status: 503 });
       return new Response(null, { status: 204 });
     },
   });
@@ -134,6 +134,58 @@ test('notifications: 鉴权类 4xx 不重试,避免无效凭据重复投递', as
     baseDelayMs: 0,
     fetchImpl: async () => { calls++; return new Response('unauthorized', { status: 401 }); },
   }), /通知服务返回 401/);
+  assert.equal(calls, 1);
+});
+
+test('notifications: 接收端收取完整请求后断开，结果未知且不再次发送', async (t) => {
+  let calls = 0;
+  const server = createServer((request, response) => {
+    request.resume();
+    request.on('end', () => { calls++; response.destroy(); });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
+  await assert.rejects(sendNotification('测试告警', '本地回执丢失测试', {
+    enabled: true,
+    channels: [{ type: 'webhook', enabled: true, endpoint: `http://127.0.0.1:${server.address().port}/notify` }],
+  }), error => error.outcomeUnknown === true && /结果未知/.test(error.message));
+  assert.equal(calls, 1);
+});
+
+test('notifications: 每次 HTTP 回执都释放响应体，释放失败不重发已确认通知', async () => {
+  let calls = 0, released = 0;
+  await postJson('http://notification.test/hook', {}, {}, {
+    baseDelayMs: 0,
+    sleep: async () => { assert.equal(released, 1); },
+    fetchImpl: async () => {
+      calls++;
+      return new Response(new ReadableStream({ cancel() { released++; if (calls === 2) throw new Error('cleanup failure'); } }), { status: calls === 1 ? 503 : 200 });
+    },
+  });
+  assert.equal(calls, 2);
+  assert.equal(released, 2);
+});
+
+test('notifications: HTTP 重定向不会转发通知内容或鉴权头', async (t) => {
+  let forwarded = 0;
+  const server = createServer((request, response) => {
+    if (request.url === '/redirect') response.writeHead(307, { Location: '/unexpected' }).end();
+    else { forwarded++; response.writeHead(204).end(); }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
+  await assert.rejects(postJson(`http://127.0.0.1:${server.address().port}/redirect`, { private: 'fixture' }, { Authorization: 'Bearer fixture' }),
+    error => error.status === 307 && error.retryable === false);
+  assert.equal(forwarded, 0);
+});
+
+test('notifications: 接收后超时不重试，明确保留未知结果', async (t) => {
+  let calls = 0;
+  const server = createServer(request => { request.resume(); request.on('end', () => { calls++; }); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
+  await assert.rejects(postJson(`http://127.0.0.1:${server.address().port}/slow`, {}, {}, { timeoutMs: 100 }),
+    error => error.outcomeUnknown === true && error.retryable === false && /超时/.test(error.message));
   assert.equal(calls, 1);
 });
 

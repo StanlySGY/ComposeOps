@@ -93,8 +93,9 @@ export function deliverSreAlerts({ send = sendNotification, now = Date.now, conf
         if (!result?.ok || result.results?.some(item => !item.ok)) throw new Error('接收渠道未确认发送成功');
       } catch (error) {
         const attempts = row.attempts + 1;
+        const status = error.outcomeUnknown ? 'outcome_unknown' : error.retryable === false || attempts >= 5 ? 'failed' : 'retry';
         db.prepare('UPDATE sre_alert_deliveries SET status=?,next_at=?,updated_at=?,error=? WHERE id=?')
-          .run(attempts >= 5 ? 'failed' : 'retry', now() + Math.min(3600000, 30000 * 2 ** attempts), now(), String(redactSecretValue(error.message)).slice(0, 500), row.id);
+          .run(status, now() + Math.min(3600000, 30000 * 2 ** attempts), now(), String(redactSecretValue(error.message)).slice(0, 500), row.id);
         continue;
       }
       // Delivery and recording its receipt are separate outcomes. A database

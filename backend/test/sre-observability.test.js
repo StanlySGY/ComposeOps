@@ -100,6 +100,39 @@ test('成功和未知结果都无法落库时保留已领取记录，重启恢�
   assert.equal(listAlertDeliveries()[0].status, 'outcome_unknown');
   assert.equal(calls, 1);
 });
+test('丢失通知回执和永久拒绝不会进入持久重试队列', async () => {
+  for (const [key, failure, expected] of [
+    ['lost-receipt', { outcomeUnknown: true, retryable: false }, 'outcome_unknown'],
+    ['unauthorized', { retryable: false }, 'failed'],
+  ]) {
+    observe(key, 'bad', base); observe(key, 'bad', base + 30000);
+    let calls = 0, clock = base + 60000;
+    const options = { config: () => notifications, now: () => clock, send: async () => { calls++; throw Object.assign(new Error('测试回执'), failure); } };
+    await deliverSreAlerts(options);
+    assert.equal(listAlertDeliveries().find(row => row.alertKey === key).status, expected);
+    clock += 600000;
+    await deliverSreAlerts(options);
+    assert.equal(calls, 1);
+  }
+});
+test('真实 HTTP 接收后断连只投递一次，持久轮询和恢复保持结果未知', async (t) => {
+  observe('http-receipt-lost', 'bad', base); observe('http-receipt-lost', 'bad', base + 30000);
+  let calls = 0, clock = base + 60000;
+  const server = http.createServer((request, response) => {
+    request.resume(); request.on('end', () => { calls++; response.destroy(); });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
+  const options = { now: () => clock, config: () => ({ enabled: true, channels: [{ type: 'webhook', enabled: true, endpoint: `http://127.0.0.1:${server.address().port}/notify` }] }) };
+  await deliverSreAlerts(options);
+  assert.equal(calls, 1);
+  assert.equal(listAlertDeliveries()[0].status, 'outcome_unknown');
+  clock += 600000;
+  await deliverSreAlerts(options);
+  recoverAlertDeliveries(clock);
+  await deliverSreAlerts(options);
+  assert.equal(calls, 1);
+});
 test('错误预算按时间积分，短故障不会单凭瞬时失败触发长窗口；缺测不算成功', () => {
   const samples = Array.from({ length: 120 }, (_, i) => ({ sampled_at: base + i * 30000, outcome: i === 119 ? 'bad' : 'good' }));
   const result = burnWindow(samples, { now: base + 3600000, windowMs: 3600000, targetPercent: 99.9 });
