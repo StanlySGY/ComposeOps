@@ -136,7 +136,7 @@ import CustomComposeProjectModal from '../components/services/CustomComposeProje
 import EmptyState from '../components/common/EmptyState.vue';
 import Skeleton from '../components/common/Skeleton.vue';
 import ConfirmDialog from '../components/common/ConfirmDialog.vue';
-import { applyOperationFrame, operationSucceeded } from '../lib/operation-feedback.js';
+import { appendOperationOutput, applyOperationFrame, operationSucceeded } from '../lib/operation-feedback.js';
 import { useBatchReceipt } from '../composables/useBatchReceipt.js';
 import { useSourceDeploymentReceipt } from '../composables/useSourceDeploymentReceipt.js';
 import { getAuthEpoch, onAuthEpochChange } from '../lib/auth-context.js';
@@ -323,18 +323,43 @@ function actionLabel(action) { return ({ up: '启动', restart: '重启', stop: 
 async function run(project, action) {
   if (operationLocked.value || !project.managed || (['pull', 'source-deploy'].includes(action) && !project.editable)) return;
   if (action === 'source-deploy') return runSourceProject(project);
+  return runObservedControl(project, action, (onFrame, signal) => streamComposeControl(project.id, action, onFrame, null, null, signal));
+}
+function stopControlObservation() {
+  const controller = controlController;
+  controlController = null;
+  controller?.abort();
+  runningAction.value = { id: '', action: '' };
+  busy.value = false; output.running = false;
+}
+async function runObservedControl(project, action, execute, { successMessage, requireResult = false } = {}) {
   stopJobPolling(); jobReadError.value = '';
+  stopControlObservation();
+  const controller = new AbortController(), hostId = hosts.activeHostId, authEpoch = getAuthEpoch();
+  controlController = controller;
+  const current = () => controlController === controller && pageActive && route.name === 'services'
+    && hosts.activeHostId === hostId && getAuthEpoch() === authEpoch;
   runningAction.value = { id: project.id, action };
-  controlController?.abort();
-  controlController = new AbortController();
-  busy.value = true; batchTasks.value = []; output.open = true; output.text = ''; output.action = action; output.name = project.projectName; output.projectId = project.id; output.exitCode = null; output.failureReason = ''; output.resultConfirmed = false; output.running = true;
+  busy.value = true; batchTasks.value = [];
+  Object.assign(output, { open: true, text: '', action, name: project.projectName, projectId: project.id,
+    hostId, exitCode: null, failureReason: '', resultConfirmed: false, running: true });
   try {
-    await streamComposeControl(project.id, action, frame => applyOperationFrame(output, frame), null, null, controlController.signal);
+    await execute(frame => { if (current()) applyOperationFrame(output, frame); }, controller.signal);
+    if (!current()) return;
+    if (successMessage) {
+      if (operationSucceeded(output, { requireResult })) useToastStore().success(successMessage);
+      else useToastStore().error(output.failureReason || '尚未确认操作成功，请检查操作输出');
+    }
     await refresh(true);
-  } catch (error) { if (error.name !== 'AbortError') { output.text += `\n[请求失败] ${error.message}`; output.exitCode = 1; }
+  } catch (error) {
+    if (current() && error.name !== 'AbortError') {
+      output.text = appendOperationOutput(output.text, `\n[请求失败] ${error.message}\n未能完整接收操作结果，请核对服务实际状态。连接中断不代表命令失败或已停止。`);
+    }
   } finally {
-    controlController = null; runningAction.value = { id: '', action: '' };
-    busy.value = false; output.running = false;
+    if (controlController === controller) {
+      controlController = null; runningAction.value = { id: '', action: '' };
+      busy.value = false; output.running = false;
+    }
   }
 }
 async function runSourceProject(project) {
@@ -379,43 +404,16 @@ async function runSourceProject(project) {
 
 async function handleEnvApply({ project }) {
   if (operationLocked.value) return;
-  stopJobPolling(); jobReadError.value = '';
   envProject.value = null;
-  batchTasks.value = [];
-  output.open = true; output.text = ''; output.action = 'env.apply'; output.name = project.projectName; output.projectId = project.id; output.exitCode = null; output.failureReason = ''; output.resultConfirmed = false; output.running = true;
-  busy.value = true;
-  controlController?.abort();
-  controlController = new AbortController();
-  try {
-    await streamComposeControl(project.id, null, (frame) => {
-      applyOperationFrame(output, frame);
-    }, `/projects/${project.id}/env/apply`, { restart: true }, controlController.signal);
-    if (operationSucceeded(output)) useToastStore().success('环境变量应用命令已完成，请确认容器状态');
-    else useToastStore().error(output.failureReason || '尚未确认应用成功，请检查操作输出');
-    await refresh(true);
-  } catch (error) {
-    if (error.name !== 'AbortError') { output.text += `\n[请求失败] ${error.message}`; output.exitCode = 1; }
-  } finally { controlController = null; busy.value = false; output.running = false; }
+  return runObservedControl(project, 'env.apply', (onFrame, signal) =>
+    streamComposeControl(project.id, null, onFrame, `/projects/${project.id}/env/apply`, { restart: true }, signal),
+  { successMessage: '环境变量应用命令已完成，请确认容器状态' });
 }
 async function handleUpgrade({ project, services }) {
   if (operationLocked.value) return;
-  stopJobPolling(); jobReadError.value = '';
   upgradeProject.value = null;
-  batchTasks.value = [];
-  output.open = true; output.text = ''; output.action = 'images.upgrade'; output.name = project.projectName; output.projectId = project.id; output.exitCode = null; output.failureReason = ''; output.resultConfirmed = false; output.running = true;
-  busy.value = true;
-  controlController?.abort();
-  controlController = new AbortController();
-  try {
-    await api.streamUpgrade(project.id, services, (frame) => {
-      applyOperationFrame(output, frame);
-    }, controlController.signal);
-    if (operationSucceeded(output, { requireResult: true })) useToastStore().success('镜像升级并通过健康检查');
-    else useToastStore().error(output.failureReason || '尚未确认升级成功，请检查操作输出');
-    await refresh(true);
-  } catch (error) {
-    if (error.name !== 'AbortError') { output.text += `\n[请求失败] ${error.message}`; output.exitCode = 1; }
-  } finally { controlController = null; busy.value = false; output.running = false; }
+  return runObservedControl(project, 'images.upgrade', (onFrame, signal) => api.streamUpgrade(project.id, services, onFrame, signal),
+    { successMessage: '镜像升级并通过健康检查', requireResult: true });
 }
 function openDiagnosisForOutput() {
   if (output.hostId !== hosts.activeHostId) return;
@@ -630,13 +628,25 @@ async function openEnvFromQuery() {
   envProject.value = project;
 }
 watch(() => route.query.env, openEnvFromQuery);
-watch([() => route.query.upgrade, () => store.projects], ([id]) => {
+let pendingUpgradeLink = null;
+watch([() => route.query.upgrade, () => store.projects], async ([id]) => {
   if (route.name !== 'services' || !id) return;
   const project = store.projects.find(item => item.id === id);
-  if (!project) return;
-  upgradeProject.value = project;
+  if (!project || pendingUpgradeLink?.sourcePath === route.fullPath) return;
+  const request = { sourcePath: route.fullPath, hostId: hosts.activeHostId, authEpoch: getAuthEpoch() };
+  pendingUpgradeLink = request;
   const query = { ...route.query }; delete query.upgrade;
-  void router.replace({ query });
+  const destination = { path: route.path, query, hash: route.hash };
+  const targetPath = router.resolve(destination).fullPath;
+  try {
+    if (await router.replace(destination)) return;
+    // Consume the link before mounting: modal route cleanup would otherwise
+    // close the just-opened upgrade dialog on this query-only navigation.
+    await nextTick();
+    if (pendingUpgradeLink !== request || !pageActive || route.fullPath !== targetPath
+      || hosts.activeHostId !== request.hostId || getAuthEpoch() !== request.authEpoch) return;
+    upgradeProject.value = store.projects.find(item => item.id === id) || null;
+  } finally { if (pendingUpgradeLink === request) pendingUpgradeLink = null; }
 }, { immediate: true });
 
 // WebSocket 实例只在 setup 顶层创建一次;autoRefresh 切换仅负责连接/断开。
@@ -750,17 +760,16 @@ function pausePage() {
   batchSubmitGeneration++; batchSubmitting.value = false; sourceSubmitting.value = false; receiptClosing.value = false; closeReceiptConfirmation.value = false; batchConfirmation.show = false;
   output.open = false;
   stopJobPolling();
-  controlController?.abort();
-  controlController = null;
+  stopControlObservation();
   stopRealtime();
 }
 watch(() => hosts.activeHostId, () => {
   batchSubmitGeneration++; batchSubmitting.value = false; sourceSubmitting.value = false; receiptClosing.value = false; closeReceiptConfirmation.value = false; batchConfirmation.show = false;
-  stopJobPolling(); output.open = false; busy.value = false; selectedIds.value = [];
-});
+  stopControlObservation(); stopJobPolling(); output.open = false; selectedIds.value = [];
+}, { flush: 'sync' });
 const stopAuthListener = onAuthEpochChange((_epoch, { identityChanged }) => {
   batchSubmitGeneration++; batchSubmitting.value = false; sourceSubmitting.value = false; receiptClosing.value = false;
-  closeReceiptConfirmation.value = false; batchConfirmation.show = false; stopJobPolling(); output.open = false; busy.value = false;
+  closeReceiptConfirmation.value = false; batchConfirmation.show = false; stopControlObservation(); stopJobPolling(); output.open = false;
   // A new login remounts this page. Do not let the old account's URL recreate
   // its query drawer after the in-memory and session-storage receipts are gone.
   if (identityChanged && route.name === 'services' && route.query.job) {

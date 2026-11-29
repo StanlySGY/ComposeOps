@@ -33,3 +33,7 @@
 - 真实官方 SDK + 本地 HTTP 契约验证通过：实际发送三次 ArtifactService/ListArtifacts，只读前两次为空、第三次返回目标，未调用部署接口。首次测试错误地把协议 JSON 字段期望为 camelCase，SDK 实际使用 snake_case，纠正测试后通过；原失败 `pages-artifact-sdk-contract.log` 保留，最终为 `pages-artifact-sdk-contract-final.log`。
 - actionlint v1.7.12 官方二进制经发布校验和核验，Pages 与 Quality 工作流语法通过。
 - 后端中间版本全量 1733 通过、1 跳过、0 失败，包括这 5 项测试；本改动的云端流程待推送后核对。
+
+## 云端精确提交验收
+
+`059d986` 的 CI `46255648284` 全部成功，随后 Pages `46257135550` 也成功。真实服务日志显示，上传产物 `15308840474` 经同一 artifact backend 一次只读查询确认可见，然后仅创建一次 Pages deployment。证据为 `daytime-20261129/pages-059d986-success.log`。本次没有遇到真实可见性延迟，空列表重试及失败边界仍由此前 SDK 契约和单元测试覆盖，不能据一次发布断言外部平台永不再出错。
