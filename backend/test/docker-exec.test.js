@@ -73,3 +73,19 @@ for (const tty of [true, false]) test(`日志读取在原始字节上限停止�
   await assert.rejects(readContainerLogs(container, 20, { inspection: { Config: { Tty: tty } }, strict: true, maxBytes: 1024 }), { statusCode: 413 });
   assert.equal(stream.destroyed, true);
 });
+
+for (const command of [
+  'hostname compromised', 'hostname -F /tmp/name', 'hostname --file=/tmp/name',
+  'date -s 20300101', 'date --set=20300101', 'date --s=20300101', 'date 112920302026',
+  'ss -K dst 127.0.0.1', 'ss -tK', 'ss --kill', 'ss --ki', 'ss -D /tmp/output', 'ss --diag=/tmp/output',
+  'ss -E', 'ss --events', 'tail -f /tmp/file', 'tail -F /tmp/file', 'tail --follow=name /tmp/file', 'tail --fol /tmp/file',
+  'free -s 1', 'free -ms1', 'free --seconds=1', 'netstat -tc', 'netstat --continuous',
+]) test('只读诊断禁止修改或持续采样参数：' + command, () => {
+  assert.throws(() => assertReadonlyExecutable(command));
+});
+
+test('只读诊断仍允许常用格式与有限快照', () => {
+  for (const command of ['hostname -f', 'hostname --short', 'date -u +%s', 'date --iso-8601=seconds', 'ss -tulpen', 'ss --tcp --listening', 'ss -tn state established', 'free -mh', 'free --si', 'tail -n 40 /tmp/log', 'netstat -an']) {
+    assert.doesNotThrow(() => assertReadonlyExecutable(command), command);
+  }
+});

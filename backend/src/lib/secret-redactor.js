@@ -207,7 +207,13 @@ function redactPatterns(out, options) {
 /** Redact the complete bounded snapshot before selecting its newest text. A
  * discarded prefix can contain the only key identifying a repeated secret. */
 export function redactLogSnapshot(text, maxLength) {
-  const source = String(text ?? '');
+  return redactLogSnapshots([text], maxLength)[0];
+}
+
+/** Discover secrets across related channels before redacting and truncating each. */
+export function redactLogSnapshots(texts, maxLength) {
+  const sources = texts.map(text => String(text ?? ''));
+  const source = sources.join('\n');
   const tooLarge = () => Object.assign(new Error('日志快照超出安全处理范围，请减少日志输出后重试'), { statusCode: 413 });
   if (source.length > 2_000_000) throw tooLarge();
   const values = new Set();
@@ -216,19 +222,20 @@ export function redactLogSnapshot(text, maxLength) {
     if (values.size > MAX_VALUES) throw tooLarge();
   }
   harvestSecretValues(source);
-  // A request-local set retains all values from this snapshot even when the
-  // process-wide cache evicts older entries while discovering new ones.
+  // A request-local set retains all values even when the process-wide cache
+  // evicts older entries; channels share discoveries, including long secrets.
   for (const value of harvested) values.add(value);
-  // One longest-first literal matcher avoids hundreds of full snapshot copies
-  // and handles overlap between request-local and globally known secrets.
   const alternatives = [...values].sort((a, b) => b.length - a.length).map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   if (alternatives.length > 256_000) throw tooLarge();
-  let safe = values.size ? source.replace(new RegExp(alternatives, 'g'), '[REDACTED]') : source;
-  safe = redactPatterns(safe, { maxLength: Infinity });
-  let logs = safe.slice(-maxLength);
-  // Do not leave an isolated low surrogate at a truncated Unicode boundary.
-  if (logs.length < safe.length && /^[\uDC00-\uDFFF]/.test(logs)) logs = logs.slice(1);
-  return { logs, truncated: logs.length < safe.length };
+  const matcher = values.size ? new RegExp(alternatives, 'g') : null;
+  return sources.map(part => {
+    let safe = matcher ? part.replace(matcher, '[REDACTED]') : part;
+    safe = redactPatterns(safe, { maxLength: Infinity });
+    let logs = safe.slice(-maxLength);
+    // Do not leave an isolated low surrogate at a truncated Unicode boundary.
+    if (logs.length < safe.length && /^[\uDC00-\uDFFF]/.test(logs)) logs = logs.slice(1);
+    return { logs, truncated: logs.length < safe.length };
+  });
 }
 
 /**

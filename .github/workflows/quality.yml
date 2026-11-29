@@ -116,6 +116,7 @@ jobs:
           node scripts/reviewed-deployment-integration.mjs
           COMPOSEOPS_DOCKER_ACCEPTANCE=1 COMPOSEOPS_RUNNER_IMAGE=composeops:ci-test node scripts/source-deployment-integration.mjs
           node scripts/member-log-acceptance.mjs "$(docker image inspect composeops:ci-test --format '{{.Id}}')"
+          node scripts/readonly-probe-acceptance.mjs "$(docker image inspect composeops:ci-test --format '{{.Id}}')"
           node scripts/terminal-search-browser.mjs composeops:ci-test
       - name: Fresh installation, online backup and encrypted restore
         run: node scripts/image-smoke.mjs composeops:ci-test

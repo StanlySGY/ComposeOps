@@ -430,7 +430,7 @@ export function registerConfigTools(agent) {
       },
     })
     .registerTool('diagnostic.probe', {
-      description: '在容器内执行只读探测命令(env/ps/netstat/curl/cat/tail 等)',
+      description: '在容器内执行有限只读探测命令(env/ps/netstat/cat/tail 等，默认 15 秒，输出最多 1 MiB)',
       category: 'diagnostic',
       requiredPermission: 'managed',
       confirmationRequired: false,
@@ -449,7 +449,7 @@ export function registerConfigTools(agent) {
         // 输出侧护栏:LLM 生成的探测命令也过灾难模式静态检查(白名单之外的纵深防御)
         assertCommandAllowed(params.command);
         const container = getActivityDocker().getContainer(context.container.id);
-        return execReadonly(container, params.command);
+        return execReadonly(container, params.command, { signal: context.signal });
       },
     })
     .registerTool('diagnostic.analyze', {

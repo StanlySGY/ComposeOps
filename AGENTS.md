@@ -58,6 +58,12 @@
 - 独立监测脚本 `scripts/platform-checker.mjs` 不读 DB、不访问 Docker；生产应由单实例 systemd 管理，凭据/状态位于仓库外。同宿主检查不能覆盖整机断电。诊断评测低分或失败必须保留，不要修改故障标准来美化通过率。
 - 可复现验收：`scripts/business-recovery-drill.mjs`、`scripts/release-acceptance.mjs`、`scripts/platform-checker-acceptance.mjs`；模型评测需显式调用且仅发送脱敏测试数据。详细边界见 `docs/public/AI_SRE.md` 链接的各模块文档。
 
+## 有界诊断与日志
+
+- `diagnostic.probe` 的命令与参数都必须经过 `assertReadonlyExecutable`；禁止把命令名白名单视为参数安全保证。hostname/date 只开放查询，ss 不得 kill/dump/events，tail/free/netstat 不开放持续模式。
+- 只读 exec 默认 15 秒、原始输出最多 1 MiB，期限覆盖 create/start/stream/inspect；未知退出状态不能冒充成功。取消或超时只关闭读取，不能声称已经终止容器内进程，也不得自动重放。
+- 非 TTY 输出严格分离 stdout/stderr；完整双通道先共用秘密发现，再各自脱敏截断。Docker 日志快照最多 8 MiB，有限 follow=false，错误 HTTP 正文同样有界；超限不返回部分证据。真实隔离验收见 `scripts/readonly-probe-acceptance.mjs` 与 `scripts/member-log-acceptance.mjs`。
+
 ## 常用命令
 - 仓库已迁移 npm workspaces:**安装只在根目录 `npm install`**,lockfile 只有根上一份(`package-lock.json`),workspace 包内不再有独立 lockfile——别再生成,否则 CI/Docker 构建又会错位
 - 前端构建: `npm run build`(根执行;零 Warning;`chunkSizeWarningLimit: 3000`)

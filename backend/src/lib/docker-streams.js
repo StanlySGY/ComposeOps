@@ -70,10 +70,11 @@ export function demuxStream({ strict = false } = {}) {
 }
 
 /** Dockerode 非 follow 日志返回 Buffer,部分传输实现返回 Readable;完整消费两种形式。 */
-export function collectDockerOutput(logs, { strict = false } = {}) {
+export function collectDockerOutput(logs, { strict = false, separate = false } = {}) {
   return new Promise((resolve, reject) => {
     const demux = demuxStream({ strict });
     let output = '';
+    const channels = { stdout: '', stderr: '' };
     let ended = 0;
     function fail(error) {
       demux.destroy();
@@ -82,11 +83,11 @@ export function collectDockerOutput(logs, { strict = false } = {}) {
       logs?.destroy?.();
       reject(error);
     }
-    for (const stream of [demux.stdout, demux.stderr]) {
+    for (const [name, stream] of Object.entries({ stdout: demux.stdout, stderr: demux.stderr })) {
       stream.setEncoding('utf8');
-      stream.on('data', text => { output += text; });
+      stream.on('data', text => { if (separate) channels[name] += text; else output += text; });
       stream.on('error', fail);
-      stream.on('end', () => { if (++ended === 2) resolve(output); });
+      stream.on('end', () => { if (++ended === 2) resolve(separate ? channels : output); });
     }
     demux.on('error', fail);
     if (Buffer.isBuffer(logs) || logs instanceof Uint8Array) demux.end(logs);

@@ -43,3 +43,5 @@
 成功发布日志仍提示 `actions/configure-pages@v5` 使用已经弃用的 Node 20 action 运行时。2026-11-29 实时查询官方 GitHub releases，最新为 `v6.0.0`（2026-03-25 发布），官方说明升级 Node 24。已对比官方 `action.yml`：输入输出契约相同，运行时由 node20 改为 node24；本工作流固定到 v6.0.0，actionlint 通过。精确新版工作流的云端发布结果尚待下一次提交验收，不能把上面的 v5 成功记成 v6 成功。
 
 官方来源：https://github.com/actions/configure-pages/releases/tag/v6.0.0 ，原响应与两版 action.yml 保存在本轮证据目录。
+
+2026-11-29 20:11（Asia/Shanghai），包含 v6.0.0 的精确提交 `4e72551` 已完成 CI `46259300119` 与 Pages `46260907389`，均为 success。云端日志明确执行 `actions/configure-pages@v6.0.0`，上传产物 `15310250630` 后创建一次部署并收到成功状态。证据 `daytime-20261129/pages-4e72551-success.log`；不再仅依赖旧 v5 发布作为验收依据。
