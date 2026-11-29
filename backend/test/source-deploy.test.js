@@ -184,3 +184,22 @@ test('source deploy: completed steps keep normal history without warnings', asyn
   assert.equal(recorded.status, 'success');
   assert.equal(recorded.detail, 'built fixture');
 });
+
+
+test('source deploy: node connection change after config prevents the next mutation command', async () => {
+  const harness = commandHarness(); let changed = false;
+  await assert.rejects(executeSourceDeployment(project, {
+    runCommand: async (args, options) => {
+      const result = await harness.runCommand(args, options);
+      if (args.includes('config')) changed = true;
+      return result;
+    },
+    beforeCommand: () => { if (changed) throw Object.assign(new Error('node changed'), { code: 'SOURCE_HOST_CHANGED', executionStarted: false }); },
+  }), error => {
+    assert.equal(error.code, 'SOURCE_HOST_CHANGED');
+    assert.equal(error.outcomeUnknown, false);
+    return true;
+  });
+  assert.equal(harness.calls.some(call => call.args.includes('up')), false);
+  assert.equal(harness.calls.filter(call => call.args.includes('pull')).length, 1);
+});

@@ -10,10 +10,10 @@ export { getObservedBackgroundJob, listObservedBackgroundJobs } from './job-obse
 const UNKNOWN_MESSAGE = '部署记录保存失败，执行结果需核对。请先检查项目与容器状态，不要重复提交。';
 
 /** 只持久化身份、阶段与结果；Compose/env 明文留在执行闭包中，不进入任务 DB。 */
-export function createDeploymentJob({ action, project, hostId, hostName, execute }) {
+export function createDeploymentJob({ id = randomUUID(), action, project, hostId, hostName, context = {}, execute }) {
   reserveCapacity();
-  const job = createBackgroundJob({ id: randomUUID(), type: 'project.deploy', action, projects: [project],
-    context: { hostId, hostName, projectId: project.id, projectName: project.projectName, workingDir: project.workingDir } });
+  const job = createBackgroundJob({ id, type: 'project.deploy', action, projects: [project],
+    context: { ...context, hostId, hostName, projectId: project.id, projectName: project.projectName, workingDir: project.workingDir } });
   observations.set(job.id, { job, started: false, finished: false });
   emitJobUpdate(job.id, { event: 'created' });
   setImmediate(() => {

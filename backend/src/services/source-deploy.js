@@ -41,8 +41,9 @@ async function runChecked(runCommand, onOutput, label, args, timeoutMs, mutation
  * 执行源码更新闭环的确定性步骤。runCommand 注入点使 Git/Compose 顺序可在
  * 不连接 Docker daemon、不触碰真实仓库的情况下验证。
  */
-export async function executeSourceDeployment(project, { runCommand, onOutput = () => {} } = {}) {
-  if (typeof runCommand !== 'function') throw new TypeError('runCommand 必须是函数');
+export async function executeSourceDeployment(project, { runCommand: executeCommand, onOutput = () => {}, beforeCommand = () => {} } = {}) {
+  if (typeof executeCommand !== 'function') throw new TypeError('runCommand 必须是函数');
+  const runCommand = async (args, options) => { await beforeCommand(); return executeCommand(args, options); };
   const root = String(project?.workingDir || '');
   if (!root.startsWith('/')) throw Object.assign(new Error('项目工作目录不是安全的绝对路径'), { statusCode: 409 });
   if (!Array.isArray(project.composeFiles) || project.composeFiles.length === 0) {
@@ -111,11 +112,13 @@ export async function executeSourceDeployment(project, { runCommand, onOutput = 
 }
 
 /** 在项目互斥锁和对应 Docker 节点的安全工作区中执行 Git + Compose。 */
-export async function runSourceDeployment(project, { onOutput = () => {}, onExec } = {}) {
+export async function runSourceDeployment(project, { onOutput = () => {}, onExec, beforeCommand = () => {} } = {}) {
   return withProjectOperationLock(project.id, async () => {
     assertProjectHostUnchanged(project);
+    await beforeCommand();
     return withRunner(project, async (runner) => {
       const result = await executeSourceDeployment(project, {
+        beforeCommand,
         onOutput: (stream, chunk) => onOutput(stream, redactSecrets(String(chunk ?? ''))),
         runCommand: (args, options) => execInRunner(runner, args, {
           timeoutMs: options.timeoutMs,

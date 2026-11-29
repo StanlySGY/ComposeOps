@@ -326,6 +326,35 @@ export async function previewFetch(input, options = {}) {
   if (path === '/ai/channels/order' && method === 'POST') { const ordered = body.ids.map(id => channels.find(c => c.id === id)).filter(Boolean); channels.splice(0, channels.length, ...ordered); return json({ ok: true }); }
   if (path === '/ai/fetch-models' && method === 'POST') return json({ models: ['demo-tool-model', 'demo-backup-model'] });
   if (path === '/ai/config' && method === 'POST') return json(aiConfig());
+  const sourcePath = path.match(/^\/projects\/([^/]+)\/source-deploy(\/receipt\/close)?$/);
+  if (sourcePath && method === 'POST') {
+    const projectId = decodeURIComponent(sourcePath[1]), closing = !!sourcePath[2];
+    if (body.confirmed !== true || typeof body.expectedHostId !== 'string' || !body.expectedHostId
+      || (closing && !body.requestId) || (body.requestId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId))) {
+      return json({ error: 'SOURCE_REQUEST_INVALID', message: '需要有效的原请求标识、节点与明确确认' }, 400);
+    }
+    const requestId = body.requestId?.toLowerCase(), id = requestId ? 'source-' + requestId : 'demo-source-' + serial++;
+    let job = jobs.get(id);
+    if (job && (job.action !== 'source.deploy' || job.context.projectId !== projectId || job.context.hostId !== body.expectedHostId)) {
+      return json({ error: 'SOURCE_REQUEST_REUSED', message: '请求标识已用于不同的源码部署' }, 422);
+    }
+    if (!job) {
+      const sourceProject = projects.find(item => item.id === projectId);
+      if (!closing) {
+        if (body.expectedHostId !== 'local') return json({ error: 'SOURCE_HOST_CHANGED', message: '示例目标节点已变化' }, 409);
+        if (!sourceProject) return json({ error: 'SOURCE_PROJECT_NOT_FOUND', message: '未发现该示例项目' }, 404);
+        if (!sourceProject.managed || !sourceProject.editable) return json({ error: 'SOURCE_DEPLOY_FORBIDDEN', message: '示例项目未开放源码部署' }, 403);
+      }
+      const message = closing ? '该请求已关闭，所选项目均未执行。迟到的同标识请求不会启动任务。' : '离线模拟源码部署完成，未连接 Git 或 Docker。';
+      const status = closing ? 'interrupted' : 'success';
+      job = { id, type: 'project.deploy', action: 'source.deploy', status, total: 1, completed: closing ? 0 : 1,
+        context: { requestId, hostId: body.expectedHostId, projectId, projectName: sourceProject?.projectName || projectId },
+        result: closing ? { ok: false, requestClosed: true, executionStarted: false, outcomeUnknown: false, notExecutedProjectIds: [projectId], message } : { ok: true, message },
+        items: [{ projectId, projectName: sourceProject?.projectName || projectId, status, output: message, exitCode: closing ? null : 0 }] };
+      jobs.set(id, job);
+    }
+    return closing ? json(job) : eventStream([{ type: 'job', data: { jobId: id, ...job.context } }, { type: 'result', data: job.result }, { type: 'exit', data: { code: job.items[0].exitCode } }]);
+  }
   if (path === '/jobs/receipts/close' && method === 'POST') {
     const id = 'batch-' + body.requestId;
     if (!body.confirmed || !body.requestId) return json({ message: '需要原请求标识和明确确认' }, 400);

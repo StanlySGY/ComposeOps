@@ -38,6 +38,7 @@
 - 新批量请求使用 UUID requestId + expectedHostId，固定任务 ID 为 batch-UUID。有序去重项目列表、动作、节点共同绑定请求指纹；同请求只返回原任务，参数冲突拒绝。不得因为 queued、interrupted 或节点已切换而再次派发。
 - 前端在派发前保存会话内查询信息，网络失败和 404 只能查询原任务。页面失活、节点/账号变化和用户关闭抽屉后，迟到响应不得重开抽屉或覆盖新操作。
 - 手工关闭未接收请求必须走 POST /jobs/receipts/close，原请求参数 + confirmed=true；已有任务只读返回，缺失任务原子保存未执行终态。原请求扫描后必须再查询关闭记录，阻止迟到执行。不能靠删除本地提示、删库或重发新 UUID 解锁；关闭记录与请求指纹不得随日志留存清理。
+- 源码部署同样使用固定 `source-UUID`、项目/节点指纹与派发前会话存储；入口 `POST /projects/:id/source-deploy`，关闭入口 `POST /projects/:id/source-deploy/receipt/close`。已有 queued/interrupted 记录只返回不重放；扫描前后、排队后与每条 Git/Compose 命令前复核节点连接版本。前端必须核对任务类型、项目/节点/请求标识及单项目条目后才解除未知状态；普通代理 404/5xx 不能当作未执行证据。关闭入口仅管理员可用，不给 Agent 自动核对能力。
 
 ## 定时任务恢复
 

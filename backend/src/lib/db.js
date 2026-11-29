@@ -1845,7 +1845,9 @@ export function listProjectOperations(projectId, limit = 50) {
 }
 
 export function createBackgroundJob({ id, type, action, projects, context, unreceived = false }) {
-  if (unreceived && type !== 'project.batch') throw new Error('只有未接收的批量请求可以创建关闭记录');
+  if (unreceived && type !== 'project.batch' && !(type === 'project.deploy' && action === 'source.deploy' && projects.length === 1)) {
+    throw new Error('只有未接收的批量或源码部署请求可以创建关闭记录');
+  }
   const insert = db.transaction(() => {
     db.prepare('INSERT INTO background_jobs(id, type, action, status, total) VALUES(?, ?, ?, ?, ?)')
       .run(id, type, action, 'queued', projects.length);

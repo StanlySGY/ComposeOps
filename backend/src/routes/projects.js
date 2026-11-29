@@ -5,7 +5,7 @@ import { buildMountPlan } from '../services/mount-plan.js';
 import { readCompose, saveCompose } from '../services/compose-runner.js';
 import { browseHostDirectories, pruneWorkspaceRunners, readWorkspaceCompose, saveWorkspaceCompose } from '../services/compose-workspace.js';
 import { prepareProjectAction } from '../services/project-action-runner.js';
-import { runRecordedSourceDeployment } from '../services/source-deploy.js';
+import { createSourceDeploymentJob, closeUnreceivedSourceDeployment } from '../services/source-deployment-jobs.js';
 import path from 'node:path';
 import { composeProjectId } from '../services/project-id.js';
 import { normalizeHostDirectory } from '../services/host-directory-paths.js';
@@ -727,26 +727,28 @@ export default async function projectRoutes(fastify, { imageUpgrade = upgradePro
         required: ['confirmed', 'expectedHostId'],
         properties: {
           confirmed: { type: 'boolean', const: true },
+          requestId: { type: 'string', format: 'uuid' },
           expectedHostId: { type: 'string', minLength: 1, maxLength: 128 },
         },
       },
     },
   }, async (request, reply) => {
-    const found = await projectOr404(request.params.id, reply);
-    if (!found) return;
-    const host = getActiveHost();
-    if (host.type === 'tcp') {
-      return reply.code(409).send({ error: 'source_deploy_unsupported', message: 'TCP 节点只有 Docker API，不能在远端运行 Git 与 Compose 构建命令；请改用 SSH 节点' });
+    try {
+      const job = await createSourceDeploymentJob(request.params.id, request.body);
+      streamDeploymentJob(reply, job.id);
+    } catch (error) {
+      return reply.code(error.statusCode || 500).send({ error: error.code || 'source_deploy_failed', message: redactSecrets(error.message) });
     }
-    if (!requireEditable(found, reply)) return;
-    if (request.body.expectedHostId !== host.id) {
-      return reply.code(409).send({ error: 'host_changed', message: 'Docker 节点已变化，请在目标节点重新发起源码部署' });
-    }
-    const project = { ...found, host };
-    const job = createDeploymentJob({ action: 'source.deploy', project, hostId: host.id, hostName: host.name,
-      execute: options => runRecordedSourceDeployment(project, options),
-    });
-    streamDeploymentJob(reply, job.id);
+  });
+  fastify.post('/:id/source-deploy/receipt/close', {
+    schema: { params: idParams, body: { type: 'object', additionalProperties: false,
+      required: ['requestId', 'expectedHostId', 'confirmed'], properties: {
+        requestId: { type: 'string', format: 'uuid' }, expectedHostId: { type: 'string', minLength: 1, maxLength: 128 },
+        confirmed: { type: 'boolean', const: true },
+      } } },
+  }, async (request, reply) => {
+    try { return closeUnreceivedSourceDeployment(request.params.id, request.body); }
+    catch (error) { return reply.code(error.statusCode || 500).send({ error: error.code || 'source_receipt_close_failed', message: redactSecrets(error.message) }); }
   });
   // ---- 镜像更新雷达 ----
   // force 收 string:处理函数按 `=== '1'` 比较,见文件头第 4 条。
