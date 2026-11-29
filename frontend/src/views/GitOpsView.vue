@@ -251,7 +251,7 @@ import { computed, ref, nextTick, watch, onActivated, onDeactivated, onMounted, 
 import { useRoute } from 'vue-router';
 import { GitBranch, History, Plus, RefreshCw, Search, ArrowUpRight } from 'lucide-vue-next';
 import { api } from '../api/client.js';
-import { gitopsNotificationWarning } from '../lib/gitops-result.js';
+import { gitopsResultWarning } from '../lib/gitops-result.js';
 import { deepLink } from '../lib/deep-links.js';
 import { useToastStore } from '../stores/toast.js';
 import { usePullRefresh } from '../composables/usePullRefresh.js';
@@ -419,7 +419,7 @@ async function saveRepo(editing) {
     const repo = editing ? await api.updateGitOpsRepo(id, payload) : await api.addGitOpsRepo(payload);
     if (!currentMutation(token)) return;
     patchRepo(repo); showAddModal.value = false; showEditModal.value = false; search.value = '';
-    await announce(editing ? '仓库配置已保存；下次同步使用新配置。' : '仓库已添加，可执行首次同步拉取工作区文件。');
+    await announce(editing ? '仓库配置已保存；下次同步使用新配置。' : '仓库已添加，可执行首次同步拉取工作区文件。', '', false, gitopsResultWarning(repo));
     if (currentMutation(token)) refreshAfterMutation(token);
   } catch (error) {
     if (currentMutation(token)) {
@@ -441,11 +441,11 @@ async function confirmDelete() {
   if (!repo?.id || operationBusy.value || !active) return;
   const token = beginMutation(); deleting.value = true; deleteError.value = '';
   try {
-    await api.deleteGitOpsRepo(repo.id);
+    const data = await api.deleteGitOpsRepo(repo.id);
     if (!currentMutation(token)) return;
     repos.value = repos.value.filter(item => item.id !== repo.id); deleteTarget.value = null;
     if (currentRepo.value?.id === repo.id) closeHistory();
-    await announce(`仓库 ${repo.name} 的 GitOps 配置已删除，本地文件保留。`);
+    await announce(`仓库 ${repo.name} 的 GitOps 配置已删除，本地文件保留。`, '', false, gitopsResultWarning(data));
     if (currentMutation(token)) refreshAfterMutation(token);
   } catch (error) { if (currentMutation(token)) deleteError.value = error.message || '删除失败，请重试'; }
   finally { if (currentMutation(token)) deleting.value = false; }
@@ -459,7 +459,7 @@ async function syncRepo(id) {
     const data = await api.syncGitOpsRepo(id);
     if (!currentMutation(token)) return;
     patchRepo({ id, lastCommit: data.commit, lastSync: data.syncedAt, status: 'synced', lastError: null });
-    await announce(`${repo.name} 工作区已同步${data.hasChanges ? '到新提交' : ''}，尚未应用到容器。`, repo.projectId);
+    await announce(`${repo.name} 工作区已同步${data.hasChanges ? '到新提交' : ''} ${data.commit.slice(0, 7)}，尚未应用到容器。`, repo.projectId, false, gitopsResultWarning(data));
     if (currentMutation(token)) refreshAfterMutation(token);
   } catch (error) {
     if (currentMutation(token)) { await announce(`同步失败：${error.message}。可检查仓库后重新同步。`, '', true); if (currentMutation(token)) refreshAfterMutation(token); }
@@ -496,7 +496,7 @@ async function confirmRollback() {
     if (!currentMutation(token)) return;
     patchRepo({ id: target.repo.id, lastCommit: data.commit, status: 'rolled_back', lastError: null });
     rollbackTarget.value = null; showHistoryModal.value = false;
-    await announce(`${target.repo.name} 工作区已回滚到 ${data.commit.slice(0, 7)}，尚未应用到容器。`, target.repo.projectId, false, gitopsNotificationWarning(data.notification));
+    await announce(`${target.repo.name} 工作区已回滚到 ${data.commit.slice(0, 7)}，尚未应用到容器。`, target.repo.projectId, false, gitopsResultWarning(data));
     if (currentMutation(token)) refreshAfterMutation(token);
   } catch (error) { if (currentMutation(token)) rollbackError.value = error.message || '回滚失败，请重试'; }
   finally { if (currentMutation(token)) rollingBack.value = false; }

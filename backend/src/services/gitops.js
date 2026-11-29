@@ -4,7 +4,7 @@ import { recordEvent } from './event-center.js';
  * 
  * 功能：
  * - Git 仓库自动同步（docker-compose.yml、.env 文件）
- * - 变更自动部署（检测到提交后自动拉取并重启服务）
+ * - 定时同步工作区（容器部署需从服务页另行确认）
  * - 版本回滚（通过 Git 历史快速回退到任意版本）
  * - 多环境配置（dev/staging/prod 分支映射）
  */
@@ -15,6 +15,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import path, { join } from 'node:path';
 import { getSetting, setSetting } from '../lib/db.js';
 import { sendNotification } from './notifications.js';
+import { withGitOpsWarning } from './gitops-outcomes.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -119,12 +120,21 @@ function withRepoOperation(repoId, operation, fn) {
   return Promise.resolve()
     .then(fn)
     .then((result) => {
-      recordEvent({ eventType: 'gitops', source: 'gitops', title: `GitOps ${operation}完成`, detail: result.message || '', status: 'resolved',
-        severity: ['failed', 'partial', 'outcome_unknown'].includes(result.notification?.status) ? 'warning' : 'info',
-        payload: { repoId, commit: result.commit, ...(result.notification ? { notification: result.notification } : {}), to: `/gitops?repo=${encodeURIComponent(repoId)}&from=ops-center` } });
-      return result;
+      try {
+        recordEvent({ eventType: 'gitops', source: 'gitops', title: `GitOps ${operation}完成`, detail: result.message || '', status: 'resolved',
+          severity: result.warnings?.length || ['failed', 'partial', 'outcome_unknown'].includes(result.notification?.status) ? 'warning' : 'info',
+          payload: { repoId, commit: result.commit, ...(result.notification ? { notification: result.notification } : {}),
+            ...(result.warnings?.length ? { warnings: result.warnings } : {}), to: `/gitops?repo=${encodeURIComponent(repoId)}&from=ops-center` } });
+        return result;
+      } catch (error) {
+        return withGitOpsWarning(result, 'event_not_recorded', error);
+      }
     }, (error) => {
-      recordEvent({ eventType: 'gitops', source: 'gitops', title: `GitOps ${operation}失败`, detail: error.message, severity: 'warning', payload: { repoId, to: `/gitops?repo=${encodeURIComponent(repoId)}&from=ops-center` } });
+      try {
+        recordEvent({ eventType: 'gitops', source: 'gitops', title: `GitOps ${operation}失败`, detail: error.message, severity: 'warning', payload: { repoId, to: `/gitops?repo=${encodeURIComponent(repoId)}&from=ops-center` } });
+      } catch {
+        console.warn('[GitOps] 文件操作失败，失败事件记录也未确认；保留原始操作错误。');
+      }
       throw error;
     })
     .finally(() => {
@@ -302,7 +312,7 @@ async function syncGitOpsRepoUnlocked(id) {
   const env = gitEnv(sshKey);
 
   try {
-    let previousCommit = repo.lastCommit || null;
+    let previousCommit = null;
     // 如果本地仓库不存在，执行 clone
     if (!existsSync(gitDir)) {
       mkdirSync(localPath, { recursive: true });
@@ -311,9 +321,8 @@ async function syncGitOpsRepoUnlocked(id) {
       // 已存在的目录必须确实是配置的仓库，且不能覆盖工作区内的未提交改动。
       // reset --hard 会永久丢弃已跟踪文件的本地修改；路径配置错误时还可能误操作其他仓库。
       await assertRepoSafeForDestructiveOperation(localPath, url, env);
-      if (!previousCommit) {
-        previousCommit = (await runGit(['-C', localPath, 'rev-parse', 'HEAD'], { encoding: 'utf-8', env })).trim();
-      }
+      // 数据库状态可能因上轮写入失败而滞后，以工作区实际 HEAD 判断是否变更。
+      previousCommit = (await runGit(['-C', localPath, 'rev-parse', 'HEAD'], { encoding: 'utf-8', env })).trim();
       await runGit(['-C', localPath, 'fetch', 'origin', branch], { env });
       // reset --hard 只移动当前 HEAD/分支指针,不会从 detached HEAD 重新挂回分支;
       // 配置分支变更时也可能把旧分支指针移到新分支提交上。同步必须显式切到配置分支。
@@ -326,15 +335,19 @@ async function syncGitOpsRepoUnlocked(id) {
 
     // 从最新配置快照局部更新，保留同步期间新增的其他仓库配置。
     const syncedAt = new Date().toISOString();
-    patchRepoState(id, { lastSync: syncedAt, lastCommit: commit, status: 'synced', lastError: null });
-
-    return {
+    const result = {
       ok: true,
       commit,
       message: commitMsg,
       syncedAt,
       hasChanges: Boolean(previousCommit && previousCommit !== commit),
     };
+    try {
+      patchRepoState(id, { lastSync: syncedAt, lastCommit: commit, status: 'synced', lastError: null });
+      return result;
+    } catch (error) {
+      return withGitOpsWarning(result, 'state_not_saved', error);
+    }
   } catch (error) {
     try { patchRepoState(id, { status: 'error', lastError: error.message }); } catch { /* 配置可能已被外部移除 */ }
     throw Object.assign(new Error(`Git 同步失败: ${error.message}`), { statusCode: 502 });
@@ -405,9 +418,15 @@ async function rollbackGitOpsRepoUnlocked(id, commitHash) {
     await assertRepoSafeForDestructiveOperation(localPath, configuredUrl, env);
     await runGit(['-C', localPath, 'checkout', '--detach', commit], { env });
 
+    const resolvedCommit = (await runGit(['-C', localPath, 'rev-parse', 'HEAD'], { encoding: 'utf-8', env })).trim();
     const commitMsg = (await runGit(['-C', localPath, 'log', '-1', '--pretty=%B'], { encoding: 'utf-8', env })).trim();
 
-    patchRepoState(id, { lastSync: new Date().toISOString(), lastCommit: commit, status: 'rolled_back', lastError: null });
+    let result = { ok: true, commit: resolvedCommit, message: commitMsg };
+    try {
+      patchRepoState(id, { lastSync: new Date().toISOString(), lastCommit: resolvedCommit, status: 'rolled_back', lastError: null });
+    } catch (error) {
+      result = withGitOpsWarning(result, 'state_not_saved', error);
+    }
 
     // The file operation is already complete. Delivery is a separate outcome:
     // surfacing it as rollback failure would invite a destructive repeat.
@@ -422,7 +441,7 @@ async function rollbackGitOpsRepoUnlocked(id, commitHash) {
     } catch (error) {
       notification = { status: error.outcomeUnknown ? 'outcome_unknown' : 'failed' };
     }
-    return { ok: true, commit, message: commitMsg, notification };
+    return { ...result, notification };
   } catch (error) {
     throw Object.assign(new Error(`版本回滚失败: ${error.message}`), { statusCode: 502 });
   }

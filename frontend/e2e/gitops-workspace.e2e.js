@@ -32,8 +32,8 @@ async function install(page, query = '') {
       const payload = init.body ? JSON.parse(init.body) : {};
       if (method === 'PATCH') { Object.assign(f.repos[0], payload); return json(f.repos[0]); }
       if (method === 'DELETE') { f.repos = []; return json({ ok: true }); }
-      if (path.endsWith('/sync')) { Object.assign(f.repos[0], { lastCommit: 'cccccccc', status: 'synced', lastSync: '2026-11-09T00:00:00Z' }); return json({ ok: true, commit: 'cccccccc', hasChanges: true, syncedAt: '2026-11-09T00:00:00Z' }); }
-      if (path.endsWith('/rollback')) { Object.assign(f.repos[0], { lastCommit: payload.commitHash, status: 'rolled_back' }); return json({ ok: true, commit: payload.commitHash, notification: f.notification }); }
+      if (path.endsWith('/sync')) { if (!f.warnings?.some(item => item.code === 'state_not_saved')) Object.assign(f.repos[0], { lastCommit: 'cccccccc', status: 'synced', lastSync: '2026-11-09T00:00:00Z' }); return json({ ok: true, commit: 'cccccccc', hasChanges: true, syncedAt: '2026-11-09T00:00:00Z', warnings: f.warnings }); }
+      if (path.endsWith('/rollback')) { Object.assign(f.repos[0], { lastCommit: payload.commitHash, status: 'rolled_back' }); return json({ ok: true, commit: payload.commitHash, notification: f.notification, warnings: f.warnings }); }
       if (method === 'POST') { const repo = { ...payload, id: 'repo-new', status: 'pending' }; f.repos.push(repo); return json(repo); }
       return json({});
     };
@@ -45,6 +45,24 @@ async function install(page, query = '') {
 }
 const card = page => page.locator('.gitops-repo').filter({ hasText: '缓存基础设施' });
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
+
+test('同步完成而记录失败时保留真实提交和警告，旧列表不会隐藏操作证据', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 780 }); const errors = await install(page);
+  await page.evaluate(() => { window.gitopsFixture.warnings = [{ code: 'state_not_saved' }, { code: 'event_not_recorded' }, { code: 'operation_not_recorded' }]; });
+  await card(page).getByRole('button', { name: '同步', exact: true }).click();
+  const feedback = page.locator('.gitops-feedback');
+  await expect(feedback).toContainText('工作区已同步到新提交 ccccccc');
+  await expect(feedback).toContainText('仓库状态未保存');
+  await expect(feedback).toContainText('事件中心记录未确认');
+  await expect(feedback).toContainText('操作历史记录未确认');
+  await expect(feedback).toContainText('无需重复执行');
+  await expect(feedback).not.toContainText('同步失败');
+  await expect(card(page)).toContainText('aaaaaaa');
+  await feedback.scrollIntoViewIfNeeded(); await noOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('gitops-recording-warning-320.png') });
+  expect(await page.evaluate(() => window.gitopsFixture.calls.filter(item => item.path.endsWith('/sync')).length)).toBe(1);
+  expect(errors).toEqual([]);
+});
 
 test('通知回执丢失时仍确认文件回滚，窄屏提示不会引导重复执行', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 320, height: 780 }); const errors = await install(page);

@@ -12,7 +12,8 @@ import {
   rollbackGitOpsRepo,
 } from '../services/gitops.js';
 import { planAllRepoDrift } from '../services/gitops-drift.js';
-import { addOperation, getSetting } from '../lib/db.js';
+import { getSetting } from '../lib/db.js';
+import { recordGitOpsOperation } from '../services/gitops-outcomes.js';
 import { timingSafeEqual } from 'node:crypto';
 
 /** 常数时间比较:长度不同直接不等,同长度走 timingSafeEqual 防侧信道逐字节猜 token。 */
@@ -82,8 +83,7 @@ export default async function gitopsRoutes(fastify) {
   fastify.post('/', { schema: { body: addRepoBody } }, async (request, reply) => {
     try {
       const repo = addGitOpsRepo(request.body);
-      addOperation({ action: 'gitops.add', status: 'success', detail: repo.name });
-      return repo;
+      return recordGitOpsOperation(repo, { action: 'gitops.add', status: 'success', detail: repo.name });
     } catch (error) {
       return reply.code(error.statusCode || 500).send({
         error: 'gitops_add_failed',
@@ -98,8 +98,7 @@ export default async function gitopsRoutes(fastify) {
   }, async (request, reply) => {
     try {
       const repo = updateGitOpsRepo(request.params.id, request.body);
-      addOperation({ action: 'gitops.update', status: 'success', detail: repo.name });
-      return repo;
+      return recordGitOpsOperation(repo, { action: 'gitops.update', status: 'success', detail: repo.name });
     } catch (error) {
       return reply.code(error.statusCode || 500).send({
         error: 'gitops_update_failed',
@@ -112,8 +111,7 @@ export default async function gitopsRoutes(fastify) {
   fastify.delete('/:id', { schema: { params: repoIdParam } }, async (request, reply) => {
     try {
       const result = deleteGitOpsRepo(request.params.id);
-      addOperation({ action: 'gitops.delete', status: 'success', detail: request.params.id });
-      return result;
+      return recordGitOpsOperation(result, { action: 'gitops.delete', status: 'success', detail: request.params.id });
     } catch (error) {
       return reply.code(error.statusCode || 500).send({
         error: 'gitops_delete_failed',
@@ -133,12 +131,11 @@ export default async function gitopsRoutes(fastify) {
     if (!safeTokenCompare(provided, expected)) return reply.code(401).send({ error: 'invalid_token', message: 'webhook token 不匹配' });
     try {
       const result = await syncGitOpsRepo(request.params.id);
-      addOperation({
+      return recordGitOpsOperation(result, {
         action: 'gitops.webhook',
         status: 'success',
         detail: `${request.params.id}: ${result.commit?.slice(0, 7) || ''}`,
       });
-      return result;
     } catch (error) {
       return reply.code(error.statusCode || 500).send({ error: 'gitops_webhook_failed', message: error.message });
     }
@@ -148,12 +145,11 @@ export default async function gitopsRoutes(fastify) {
   fastify.post('/:id/sync', { schema: { params: repoIdParam } }, async (request, reply) => {
     try {
       const result = await syncGitOpsRepo(request.params.id);
-      addOperation({
+      return recordGitOpsOperation(result, {
         action: 'gitops.sync',
         status: 'success',
         detail: `${request.params.id}: ${result.commit.slice(0, 7)}`,
       });
-      return result;
     } catch (error) {
       return reply.code(error.statusCode || 500).send({
         error: 'gitops_sync_failed',
@@ -188,12 +184,11 @@ export default async function gitopsRoutes(fastify) {
   }, async (request, reply) => {
     try {
       const result = await rollbackGitOpsRepo(request.params.id, request.body.commitHash);
-      addOperation({
+      return recordGitOpsOperation(result, {
         action: 'gitops.rollback',
         status: 'success',
         detail: `${request.params.id}: ${result.commit.slice(0, 7)}`,
       });
-      return result;
     } catch (error) {
       return reply.code(error.statusCode || 500).send({
         error: 'gitops_rollback_failed',

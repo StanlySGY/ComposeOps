@@ -7,3 +7,15 @@ export function gitopsNotificationWarning(notification) {
   };
   return messages[notification?.status] || '';
 }
+
+export function gitopsResultWarning(result) {
+  const messages = {
+    state_not_saved: '仓库状态未保存，列表可能显示旧值',
+    event_not_recorded: '事件中心记录未确认',
+    operation_not_recorded: '操作历史记录未确认',
+  };
+  const warnings = Array.isArray(result?.warnings) ? result.warnings : [];
+  const issues = [...new Set(warnings.map(item => messages[item?.code]).filter(Boolean))];
+  const recording = issues.length ? issues.join('；') + '。请核对工作区提交并检查平台数据库与日志，无需重复执行。' : '';
+  return [gitopsNotificationWarning(result?.notification), recording].filter(Boolean).join('\n');
+}

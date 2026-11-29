@@ -28,6 +28,17 @@ beforeEach(() => {
 afterEach(() => { wrapper?.unmount(); wrapper = null; });
 
 describe('GitOps 连续操作、失败恢复与上下文隔离', () => {
+  it('文件同步完成但状态记录失败时保留提交证据，不提示重复同步', async () => {
+    mocks.api.syncGitOpsRepo.mockResolvedValue({ ok: true, commit: 'ccccccc3', hasChanges: true, warnings: [{ code: 'state_not_saved' }, { code: 'event_not_recorded' }] });
+    const vm = await mountView(); await vm.syncRepo(a.id); await flushPromises();
+    const feedback = wrapper.get('.gitops-feedback');
+    expect(feedback.text()).toContain('工作区已同步');
+    expect(feedback.text()).toContain('ccccccc');
+    expect(feedback.text()).toContain('仓库状态未保存');
+    expect(feedback.text()).toContain('事件中心');
+    expect(feedback.text()).toContain('无需重复');
+    expect(feedback.text()).not.toContain('同步失败');
+  });
   it('历史请求符合真实 API 的 100 条上限', async () => {
     const vm = await mountView(); await vm.loadHistory(a.id);
     expect(mocks.api.getGitOpsHistory).toHaveBeenCalledWith(a.id, 100);
