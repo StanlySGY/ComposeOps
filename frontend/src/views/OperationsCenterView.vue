@@ -78,22 +78,22 @@
       </div>
       <p v-if="agentTaskError" class="alert-error" role="alert">{{ agentTaskError }}</p>
       <EmptyState v-if="!agentTasks.length && !agentTaskError" compact title="暂无后台任务" description="从 AI 助手发起后台操作，可在这里跟踪进度。"><router-link to="/agent?from=maintenance-plan" class="btn-secondary btn-sm">打开 AI 助手</router-link></EmptyState>
-      <div v-else-if="agentTasks.length" class="table-wrap">
+      <div v-else-if="agentTasks.length" class="table-wrap agent-background-table-wrap">
         <table class="data-table">
           <thead><tr><th>任务</th><th>项目</th><th>状态</th><th>开始时间</th><th>操作</th></tr></thead>
           <tbody>
             <template v-for="task in agentTasks" :key="task.id">
-              <tr class="hover:bg-surface-800/25">
-                <td><div class="font-medium text-surface-100">{{ task.label }}</div><div class="mt-0.5 font-mono text-[10px] text-surface-400">{{ task.id }}</div></td>
-                <td class="max-w-48 truncate text-xs text-surface-400" :title="task.projectId || ''">{{ task.projectId || '全局任务' }}</td>
-                <td><span class="status-badge" :class="agentTaskTone(task.status)">{{ agentTaskStatusLabel(task.status) }}</span><p v-if="task.error" class="mt-1 max-w-64 text-xs text-status-warn">{{ task.error }}</p></td>
-                <td class="whitespace-nowrap font-mono text-xs text-surface-400">{{ formatTime(task.startedAt || task.createdAt) }}</td>
-                <td><div class="flex gap-1">
-                  <button class="btn-secondary btn-sm" @click="toggleTaskOutput(task)"><FileText class="h-3.5 w-3.5" />{{ expandedTaskId === task.id ? '收起' : '输出' }}</button>
+              <tr class="hover:bg-surface-800/25" :class="{ 'is-expanded': expandedTaskId === task.id }">
+                <td data-label="任务"><div class="font-medium text-surface-100">{{ task.label }}</div><div class="mt-0.5 font-mono text-[10px] text-surface-400">{{ task.id }}</div></td>
+                <td data-label="项目" class="max-w-48 truncate text-xs text-surface-400" :title="task.projectId || ''">{{ task.projectId || '全局任务' }}</td>
+                <td data-label="状态"><span class="status-badge" :class="agentTaskTone(task.status)">{{ agentTaskStatusLabel(task.status) }}</span><p v-if="task.error" class="mt-1 max-w-64 text-xs text-status-warn">{{ task.error }}</p></td>
+                <td data-label="开始时间" class="whitespace-nowrap font-mono text-xs text-surface-400">{{ formatTime(task.startedAt || task.createdAt) }}</td>
+                <td data-label="操作"><div class="flex flex-wrap gap-1">
+                  <button class="btn-secondary btn-sm" :aria-expanded="expandedTaskId === task.id" :aria-controls="`task-output-${task.id}`" @click="toggleTaskOutput(task)"><FileText class="h-3.5 w-3.5" />{{ expandedTaskId === task.id ? '收起' : '输出' }}</button>
                   <button v-if="['queued', 'running'].includes(task.status)" class="btn-secondary btn-sm" @click="stopTarget = task"><Square class="h-3.5 w-3.5" />停止</button>
                 </div></td>
               </tr>
-              <tr v-if="expandedTaskId === task.id" :key="task.id + '-output'">
+              <tr v-if="expandedTaskId === task.id" :key="task.id + '-output'" :id="`task-output-${task.id}`" class="task-output-row">
                 <td colspan="5" class="bg-surface-950/40">
                   <p v-if="taskDetails[task.id]?.error" class="mb-2 text-xs text-status-warn">{{ taskDetails[task.id].error }}</p>
                   <pre class="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-surface-800 bg-black/20 p-3 font-mono text-xs text-surface-300">{{ taskDetails[task.id]?.output || '暂无任务输出' }}</pre>
@@ -353,3 +353,19 @@ onActivated(startPolling);
 onDeactivated(stopPolling);
 onBeforeUnmount(() => { disposed = true; stopPolling(); });
 </script>
+
+<style scoped>
+@media (max-width: 639px) {
+  .agent-background-table-wrap { border: 0; background: transparent; box-shadow: none; overflow: visible; }
+  .agent-background-table-wrap table, .agent-background-table-wrap tbody { display: block; width: 100%; min-width: 0; }
+  .agent-background-table-wrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .agent-background-table-wrap tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 12px; margin-top: 12px; border: 1px solid var(--color-surface-700); border-radius: 12px; background: var(--color-surface-900); }
+  .agent-background-table-wrap td { display: block; min-width: 0; max-width: none; height: auto; padding: 0; border: 0; white-space: normal; overflow: visible; }
+  .agent-background-table-wrap td:nth-child(-n+3) { grid-column: 1 / -1; }
+  .agent-background-table-wrap td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--color-surface-400); font-size: 11px; }
+  .agent-background-table-wrap td p { max-width: none; white-space: normal; overflow-wrap: anywhere; }
+  .agent-background-table-wrap tr.is-expanded { border-bottom: 0; border-radius: 12px 12px 0 0; }
+  .agent-background-table-wrap tr.task-output-row { display: block; margin-top: 0; border-top: 0; border-radius: 0 0 12px 12px; }
+  .agent-background-table-wrap pre { max-width: 100%; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+</style>

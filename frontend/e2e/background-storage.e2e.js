@@ -26,5 +26,13 @@ test('结束记录未保存的后台任务展示待核对与输出，不提供�
   await expect(section).toContainText('不要直接重放原操作');
   await section.locator('pre').scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await section.locator('.table-wrap').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  expect(await section.locator('pre').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('background-storage-unknown.png') });
+  if (testInfo.project.name.includes('mobile')) {
+    await page.setViewportSize({ width: 320, height: 740 });
+    expect(await section.locator('.table-wrap').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    expect(await section.locator('pre').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    await section.locator('.table-wrap').screenshot({ path: testInfo.outputPath('background-storage-320.png') });
+  }
 });
