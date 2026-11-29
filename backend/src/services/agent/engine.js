@@ -438,7 +438,8 @@ export class OperationsAgent {
     }
     if (properties.hostId && !effectiveParams.hostId) effectiveParams.hostId = _context.hostId;
     validateParams(tool.parameters, effectiveParams);
-    const resolved = { ..._context, ...await resolveToolContext(effectiveParams, tool) };
+    const resolved = { ..._context, ...await resolveToolContext(effectiveParams, tool),
+      ...(executionContext?.signal ? { signal: executionContext.signal } : {}) };
     const policy = evaluateAgentPolicy({ toolName, params: effectiveParams, projectId: resolved.projectId || '' });
     if (policy.decision === 'deny') throw Object.assign(new Error('持久化策略拒绝执行：' + policy.reason), { statusCode: 403 });
     // 前置条件检查
@@ -671,7 +672,7 @@ export class OperationsAgent {
       // 避免落进共享 'default' 桶导致"不再询问"授权跨流泄漏。
       const approvalSessionId = context.gateKey || context.sessionId;
       // 宏展开的逐步审计与死循环检测属于本次执行,显式传递以隔离并发会话。
-      const executionContext = { planId, runawayGuard };
+      const executionContext = { planId, runawayGuard, signal: abortController.signal };
       const budget = createRunBudget(context, onEvent);
       const maxLoops = budget.limits.rounds; // 与管理员设置一致；请求尝试仍由预算逐次计数。
       onEvent({ type: 'approval_mode', mode: approvalGate.getMode(approvalSessionId) });

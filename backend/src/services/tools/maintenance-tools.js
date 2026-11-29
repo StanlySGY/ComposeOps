@@ -2,7 +2,7 @@
  * 维护 / 告警 / 指标域工具注册(maintenance.* alert.* metrics.query backup.trigger …)。
  * 由 agent-tools.js 拆分 —— 工具注册链与 helper 逐字节搬运。
  */
-import { addComposeBackup, addPerformanceBaseline } from '../../lib/db.js';
+import { addComposeBackup } from '../../lib/db.js';
 import { createAlertRule, deleteAlertRule, listAlertRules } from '../alert-rules.js';
 import { queryContainerMetrics } from '../agent-metrics.js';
 import { readCompose } from '../compose-runner.js';
@@ -12,8 +12,8 @@ import { inspectServer, runServerDiagnostic } from '../server-diagnostics.js';
 import { getProjectUpdates } from '../image-updater.js';
 import { checkImageUpdates } from '../maintenance.js';
 import { getNotificationConfig, sendNotification } from '../notifications.js';
-import { findProject, scanProjects } from '../scanner.js';
-import { readContainerStat } from '../stats.js';
+import { findProject } from '../scanner.js';
+import { capturePerformanceBaseline } from '../performance-baseline.js';
 
 /** 读取指定 Compose 文件当前内容(兼容 mounted / workspace)。 */
 async function currentComposeContent(project, fileIndex = 0) {
@@ -300,31 +300,16 @@ export function registerMaintenanceTools(agent) {
       execute: async () => listJobs(),
     })
     .registerTool('performance.baseline', {
-      description: '记录当前纳管项目资源使用基线(CPU/内存/IO)',
+      description: '记录性能基线：固定节点上纳管项目的 CPU/内存/累计 I/O 快照；最多 200 容器，15 秒采样预算，明确保留缺失与失败，不代表健康判定',
       category: 'maintenance',
-      requiredPermission: 'managed',
+      requiredPermission: 'admin',
       confirmationRequired: false,
       requiresProject: false,
       parameters: {
         type: 'object',
-        properties: { label: { type: 'string', description: '基线标签(可选)' } },
+        properties: { label: { type: 'string', maxLength: 160, description: '基线标签(可选)' } },
       },
-      execute: async (params) => {
-        const projects = (await scanProjects()).filter((project) => project.managed);
-        const snapshot = [];
-        for (const project of projects) {
-          for (const container of project.containers.filter((item) => item.state === 'running')) {
-            try {
-              snapshot.push({ project: project.projectName, container: container.name, ...(await readContainerStat(container.id)) });
-            } catch {
-              snapshot.push({ project: project.projectName, container: container.name, error: '无法读取统计' });
-            }
-          }
-        }
-        const baseline = { label: String(params.label || ''), capturedAt: new Date().toISOString(), snapshot };
-        const id = addPerformanceBaseline(baseline.label, baseline);
-        return { id, ...baseline };
-      },
+      execute: capturePerformanceBaseline,
     });
   return agent;
 }
