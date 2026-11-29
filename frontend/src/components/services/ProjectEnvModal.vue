@@ -11,8 +11,8 @@
     <template #header-actions>
       <KeyRound class="h-4 w-4 shrink-0 text-status-info" />
       <span class="hidden font-mono text-[11px] text-surface-400 sm:inline">{{ data.path || '.env' }}</span>
-      <select v-if="envFiles.length > 1 || activeFile !== '.env'" aria-label="选择环境变量文件" class="input w-auto input-sm" :value="activeFile" :disabled="saving" @change="switchEnvFile($event.target.value)"><option v-for="item in envFiles" :key="item.name" :value="item.name">{{ item.name }}{{ item.exists ? '' : '（待创建）' }}</option></select>
-      <button class="icon-btn" title="重置为磁盘当前内容" aria-label="重置" :disabled="saving" @click="reload"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" /></button>
+      <select v-if="envFiles.length > 1 || activeFile !== '.env'" aria-label="选择环境变量文件" class="input w-auto input-sm" :value="activeFile" :disabled="saving || !active || !!contextError || needsReload" @change="switchEnvFile($event.target.value)"><option v-for="item in envFiles" :key="item.name" :value="item.name">{{ item.name }}{{ item.exists ? '' : '（待创建）' }}</option></select>
+      <button class="icon-btn" title="重置为磁盘当前内容" aria-label="重置" :disabled="saving || !active || !!contextError" @click="reload"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" /></button>
     </template>
 
     <!-- 模式切换 Tab -->
@@ -21,12 +21,12 @@
         <button :class="{ active: mode === 'raw' }" :disabled="editorDisabled" @click="switchMode('raw')"><FileCode2 class="h-4 w-4" />原始文本</button>
       </div>
 
-      <div v-if="loadError || saveError" class="mx-4 mt-3 rounded-lg border border-status-error/30 bg-status-error/5 p-3 text-sm" role="alert">
-        <p>{{ loadError || saveError }}</p>
+      <div v-if="contextError || loadError || saveError" class="mx-4 mt-3 rounded-lg border border-status-error/30 bg-status-error/5 p-3 text-sm" role="alert">
+        <p>{{ contextError || loadError || saveError }}</p>
         <div class="mt-2 flex flex-wrap gap-2">
-          <button v-if="loadError" class="btn-secondary btn-sm" :disabled="loading" @click="reload">重试读取</button>
-          <template v-if="versionConflict">
-            <button class="btn-secondary btn-sm" @click="copyDraft">复制当前草稿</button>
+          <button v-if="loadError && !contextError" class="btn-secondary btn-sm" :disabled="loading" @click="reload">重试读取</button>
+          <button v-if="versionConflict || needsReload || contextError" class="btn-secondary btn-sm" @click="copyDraft">复制当前草稿</button>
+          <template v-if="(versionConflict || needsReload) && !contextError">
             <button class="btn-secondary btn-sm" @click="reload">重新读取磁盘内容</button>
           </template>
         </div>
@@ -134,13 +134,14 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import { ChevronDown, ChevronUp, Copy, Eye, EyeOff, FileCode2, History, KeyRound, ListOrdered, Play, Plus, RefreshCw, Save, Search, Trash2 } from 'lucide-vue-next';
 import { api } from '../../api/client.js';
 import { parseDotenvDocument, editDotenvDocument, validateDotenv, isSecretKey } from '../../lib/dotenv.js';
 import { useToastStore } from '../../stores/toast.js';
 import BaseModal from '../common/BaseModal.vue';
 import ConfirmDialog from '../common/ConfirmDialog.vue';
+import { getAuthEpoch, onAuthEpochChange } from '../../lib/auth-context.js';
 
 const props = defineProps({
   project: { type: Object, required: true },
@@ -167,9 +168,12 @@ const loaded = ref(false), loadError = ref(''), saveError = ref(''), versionConf
 const tableSource = ref(''), tableBaseline = ref('');
 const tableDocument = ref(parseDotenvDocument(''));
 const tableNotice = computed(() => tableDocument.value.tableSafe ? '' : '此文件包含多行值、转义或复杂语法，请使用原始文本编辑以保留原意。');
-const editorDisabled = computed(() => !loaded.value || loading.value || saving.value);
+const active = ref(true), contextError = ref(''), needsReload = ref(false);
+const editorDisabled = computed(() => !active.value || !!contextError.value || needsReload.value || !loaded.value || loading.value || saving.value);
 let alive = true, request = 0, fileRequest = 0, backupRequest = 0;
-const current = version => alive && version === request;
+const authEpoch = getAuthEpoch();
+const inContext = () => alive && active.value && !contextError.value && getAuthEpoch() === authEpoch;
+const current = version => inContext() && version === request;
 const pendingConfirm = ref(null);
 let uidSeq = 0;
 
@@ -201,8 +205,9 @@ function switchMode(next) {
   mode.value = next;
 }
 async function load() {
+  if (!inContext()) return;
   const version = ++request, projectId = props.project.id, file = activeFile.value;
-  loading.value = true; loaded.value = false; loadError.value = ''; saveError.value = ''; versionConflict.value = false;
+  loading.value = true; loaded.value = false; loadError.value = ''; saveError.value = ''; versionConflict.value = false; needsReload.value = false;
   envBackups.value = []; ++backupRequest; backupLoading.value = false; backupError.value = '';
   try {
     const result = await api.getProjectEnv(projectId, file);
@@ -217,24 +222,26 @@ async function load() {
   } finally { if (current(version)) loading.value = false; }
 }
 async function loadEnvFiles() {
+  if (!inContext()) return;
   const version = ++fileRequest, projectId = props.project.id;
   try {
     const result = await api.getProjectEnvFiles(projectId);
-    if (!alive || version !== fileRequest || projectId !== props.project.id) return;
+    if (!inContext() || version !== fileRequest || projectId !== props.project.id) return;
     envFiles.value = result.files || [];
     filesError.value = '';
     if (!envFiles.value.some(item => item.name === activeFile.value)) envFiles.value.unshift({ name: activeFile.value, exists: false });
-  } catch (error) { if (alive && version === fileRequest) filesError.value = '文件列表读取失败：' + error.message; }
+  } catch (error) { if (inContext() && version === fileRequest) filesError.value = '文件列表读取失败：' + error.message; }
 }
 async function loadEnvBackups() {
+  if (!inContext()) return;
   const version = ++backupRequest, projectId = props.project.id, file = activeFile.value;
   backupLoading.value = true;
   try {
     const result = await api.getProjectEnvBackups(projectId, file);
-    if (alive && version === backupRequest) { envBackups.value = result.backups || []; backupError.value = ''; }
+    if (inContext() && version === backupRequest) { envBackups.value = result.backups || []; backupError.value = ''; }
   } catch (error) {
-    if (alive && version === backupRequest) { envBackups.value = []; backupError.value = '读取历史备份失败：' + error.message; }
-  } finally { if (alive && version === backupRequest) backupLoading.value = false; }
+    if (inContext() && version === backupRequest) { envBackups.value = []; backupError.value = '读取历史备份失败：' + error.message; }
+  } finally { if (inContext() && version === backupRequest) backupLoading.value = false; }
 }
 
 function formatBackupDate(timestamp) {
@@ -266,19 +273,19 @@ async function confirmRestore() {
     toast.success('已恢复历史备份，并将恢复前内容另存为 ' + result.backup);
     saving.value = false;
     await load();
-    if (alive) emit('refresh');
+    if (inContext()) emit('refresh');
   } catch (error) {
     if (current(version)) { saveError.value = '恢复失败：' + error.message; versionConflict.value = error.code === 'ENV_VERSION_CONFLICT'; }
   } finally { if (current(version)) saving.value = false; }
 }
 
 function switchEnvFile(name) {
-  if (saving.value || name === activeFile.value) return;
+  if (!inContext() || saving.value || needsReload.value || name === activeFile.value) return;
   if (dirty.value) { pendingConfirm.value = { type: 'switch', name, message: '当前有未保存修改,切换文件会丢失这些内容。继续?' }; return; }
   activeFile.value = name;
   load();
 }
-function reload() { if (saving.value) return; if (dirty.value) { pendingConfirm.value = { type: 'reload', message: '当前有未保存修改,重置会丢失这些内容。继续?' }; return; } load(); }
+function reload() { if (!inContext() || saving.value) return; if (dirty.value) { pendingConfirm.value = { type: 'reload', message: '当前有未保存修改,重置会丢失这些内容。继续?' }; return; } load(); }
 function addRow() {
   if (editorDisabled.value) return;
   if (mode.value === 'raw') switchMode('table');
@@ -323,6 +330,7 @@ function close() {
   emit('close');
 }
 function confirmPending() {
+  if (!inContext()) return;
   const action = pendingConfirm.value;
   pendingConfirm.value = null;
   if (!action) return;
@@ -353,9 +361,41 @@ async function doSave(apply) {
 }
 function beforeUnload(event) { if (dirty.value || saving.value) { event.preventDefault(); event.returnValue = ''; } }
 window.addEventListener('beforeunload', beforeUnload);
-onBeforeUnmount(() => { alive = false; request++; fileRequest++; backupRequest++; window.removeEventListener('beforeunload', beforeUnload); });
-watch(() => props.project.id, () => {
+function pauseRequests() {
+  request++; fileRequest++; backupRequest++;
+  if (saving.value) {
+    needsReload.value = true;
+    saveError.value = '尚未确认上次保存或恢复结果。请复制草稿后重新读取磁盘内容，再继续操作；不会自动重建项目。';
+  }
+  loading.value = false; saving.value = false; backupLoading.value = false;
+  confirm.value = false; restorePending.value = null; pendingConfirm.value = null;
+}
+function hostChanged() {
+  pauseRequests();
+  contextError.value = '节点已切换，这份草稿仍属于原项目。请复制所需内容后关闭，并在目标节点重新打开。';
+}
+const stopAuthListener = onAuthEpochChange(() => {
+  pauseRequests(); contextError.value = '登录状态已变化，请重新打开目标项目。';
+  loaded.value = false; data.value = { raw: '', version: '' }; setEditor('');
+  envFiles.value = []; envBackups.value = []; emit('close');
+});
+window.addEventListener('composeops:host-changed', hostChanged);
+onDeactivated(() => { active.value = false; pauseRequests(); });
+onActivated(() => {
+  if (active.value) return;
+  active.value = true;
+  if (!inContext()) return;
+  if (!loaded.value && !needsReload.value) void load();
+  void loadEnvFiles();
+});
+onBeforeUnmount(() => {
+  alive = false; pauseRequests(); stopAuthListener();
+  window.removeEventListener('beforeunload', beforeUnload);
+  window.removeEventListener('composeops:host-changed', hostChanged);
+});
+watch([() => props.project.id, () => props.project.hostId], () => {
   if (!props.project.id) return;
+  contextError.value = ''; needsReload.value = false;
   saving.value = false; confirm.value = false;
   restorePending.value = null; pendingConfirm.value = null; activeFile.value = '.env'; envFiles.value = []; filesError.value = '';
   void load(); void loadEnvFiles();

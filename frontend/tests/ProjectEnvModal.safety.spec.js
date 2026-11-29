@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { defineComponent, h, KeepAlive, ref } from 'vue';
+import { advanceAuthEpoch } from '../src/lib/auth-context.js';
 import ProjectEnvModal from '../src/components/services/ProjectEnvModal.vue';
 const { api } = vi.hoisted(() => ({ api: Object.fromEntries(['getProjectEnv', 'getProjectEnvFiles', 'getProjectEnvBackups', 'saveProjectEnv', 'restoreProjectEnvBackup'].map(k => [k, vi.fn()])) }));
 vi.mock('../src/api/client.js', () => ({ api }));
@@ -126,6 +128,62 @@ describe('环境变量草稿与版本保护', () => {
     expect(api.saveProjectEnv).not.toHaveBeenCalled();
     expect(wrapper.get('[role="alert"]').text()).toContain('引号未闭合');
     expect(wrapper.get('[role="alert"]').text()).not.toContain('private-sentinel');
+  });
+
+  for (const context of ['host', 'auth']) it(`${context} 切换后旧保存回执不能继续重建项目`, async () => {
+    const save = deferred(); api.saveProjectEnv.mockReturnValueOnce(save.promise);
+    await start();
+    await button('保存并应用').trigger('click');
+    await button('确认保存并重建').trigger('click');
+    expect(api.saveProjectEnv).toHaveBeenCalledTimes(1);
+    if (context === 'host') window.dispatchEvent(new Event('composeops:host-changed'));
+    else advanceAuthEpoch();
+    save.resolve({ version: 'old-result' }); await flushPromises();
+    expect(wrapper.emitted('apply')).toBeUndefined();
+    expect(wrapper.emitted('refresh')).toBeUndefined();
+    expect(api.getProjectEnvBackups).toHaveBeenCalledTimes(1);
+  });
+
+  it('节点切换后保留可复制草稿并禁止向原项目继续保存', async () => {
+    await start(); await wrapper.get('[aria-label="MODE 变量值"]').setValue('retained-draft');
+    window.dispatchEvent(new Event('composeops:host-changed')); await flushPromises();
+    expect(wrapper.get('[aria-label="MODE 变量值"]').element.value).toBe('retained-draft');
+    expect(wrapper.text()).toContain('节点已切换');
+    expect(button('复制当前草稿')).toBeDefined();
+    expect(button('仅保存文件').attributes('disabled')).toBeDefined();
+    await button('仅保存文件').trigger('click'); expect(api.saveProjectEnv).not.toHaveBeenCalled();
+  });
+
+  it('节点切换后迟到读取不能重新启用编辑，身份变化会清空草稿', async () => {
+    const read = deferred(); api.getProjectEnv.mockReturnValueOnce(read.promise);
+    await start(); window.dispatchEvent(new Event('composeops:host-changed'));
+    read.resolve(payload('PRIVATE_TOKEN=synthetic-private-value\n')); await flushPromises();
+    expect(wrapper.find('[aria-label="PRIVATE_TOKEN 变量值"]').exists()).toBe(false);
+    expect(button('仅保存文件').attributes('disabled')).toBeDefined();
+    expect(api.getProjectEnvBackups).not.toHaveBeenCalled();
+    wrapper.unmount(); wrapper = null;
+    await start(); await wrapper.get('[aria-label="MODE 变量值"]').setValue('private-draft');
+    advanceAuthEpoch(); await flushPromises();
+    expect(wrapper.emitted('close')).toHaveLength(1);
+    expect(wrapper.find('[aria-label="MODE 变量值"]').exists()).toBe(false);
+  });
+
+  it('保存期间离开再返回仍保留草稿，迟到回执不触发应用，重新读取前禁止重试', async () => {
+    const save = deferred(); api.saveProjectEnv.mockReturnValueOnce(save.promise);
+    const shown = ref(true), applied = vi.fn();
+    wrapper = mount(defineComponent({ setup: () => () => h(KeepAlive, () => shown.value
+      ? h(ProjectEnvModal, { project: { id: 'p', projectName: '项目' }, onApply: applied }) : h('div')) }), {
+      global: { stubs: { BaseModal: { props: ['show'], template: '<div v-if="show"><slot name="header-actions"/><slot/></div>' }, ConfirmDialog: true } },
+    });
+    await flushPromises(); await wrapper.get('[aria-label="MODE 变量值"]').setValue('retained-draft');
+    await button('保存并应用').trigger('click'); await button('确认保存并重建').trigger('click');
+    shown.value = false; await flushPromises(); shown.value = true; await flushPromises();
+    save.resolve({ version: 'late-result' }); await flushPromises();
+    expect(applied).not.toHaveBeenCalled();
+    expect(wrapper.get('[aria-label="MODE 变量值"]').element.value).toBe('retained-draft');
+    expect(wrapper.text()).toContain('尚未确认');
+    expect(button('仅保存文件').attributes('disabled')).toBeDefined();
+    expect(button('复制当前草稿')).toBeDefined();
   });
 
 });
