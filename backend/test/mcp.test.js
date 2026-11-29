@@ -251,6 +251,17 @@ test('mcp: readonly 模式工具清单非空、含注解、不含 critical 与�
   assert.ok(!names.includes('notification.test'), '只读模式不可调用会向外发送消息的测试通知');
 });
 
+test('mcp: 只读 HTTP 调用免确认写工具仍在执行前拒绝', async () => {
+  for (const name of ['compose.pull', 'backup.trigger', 'volume.backup', 'volume.verify', 'event.update', 'event.diagnose', 'memory.save', 'performance.baseline', 'inspection.run']) {
+    const response = await app.inject({
+      method: 'POST', url: '/mcp', headers: { authorization: `Bearer ${token}` },
+      payload: { jsonrpc: '2.0', id: 111, method: 'tools/call', params: { name, arguments: { confirm: true } } },
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().error?.code, -32602, name);
+  }
+});
+
 test('mcp: all 模式下高危工具带 destructiveHint,且清单里出现需确认工具', async () => {
   await app.inject({
     method: 'POST', url: '/api/v1/system/mcp',

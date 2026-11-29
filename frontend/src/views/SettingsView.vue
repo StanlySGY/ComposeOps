@@ -267,22 +267,23 @@
     <section v-if="tab === 'mcp'" class="settings-section space-y-4">
       <SettingsLoadState :state="loads.mcp" name="mcp" label="MCP 配置" @retry="loadMcp" />
       <fieldset class="min-w-0 space-y-4" :disabled="!loads.mcp.ready || savingMcp || resettingMcpToken">
-      <div class="flex items-center justify-between">
-        <div><h2 class="section-title">MCP 服务</h2><p class="mt-1 text-sm text-surface-400">把面板的运维工具通过 MCP 协议暴露给 Claude Desktop、Cursor 等客户端</p></div>
-        <label class="toggle-label"><input v-model="mcp.enabled" type="checkbox" aria-label="启用 MCP 服务" :disabled="savingMcp" @change="saveMcp" />启用</label>
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0 flex-1"><h2 class="section-title">MCP 服务</h2><p class="mt-1 text-sm text-surface-400">把面板的运维工具通过 MCP 协议暴露给 Claude Desktop、Cursor 等客户端</p></div>
+        <label class="toggle-label shrink-0 whitespace-nowrap"><input v-model="mcp.enabled" type="checkbox" aria-label="启用 MCP 服务" :disabled="savingMcp" @change="saveMcp" />启用</label>
       </div>
       <template v-if="mcp.enabled">
         <div class="form-grid">
           <label>暴露范围
             <select v-model="mcp.mode" aria-label="MCP 工具模式" class="input" :disabled="savingMcp" @change="saveMcp">
               <option value="readonly">只读工具(推荐)</option>
-              <option value="all">包含高风险工具(不含 critical)</option>
+              <option value="all">允许写操作（不含最高风险操作）</option>
             </select>
           </label>
           <label>当前可调用工具数
             <input class="input" :value="`${mcp.toolsExported} 个`" disabled />
           </label>
         </div>
+        <p class="text-xs leading-relaxed text-surface-400">只读模式仅开放查询与预览。创建备份、修改告警、保存记忆和恢复演练需要选择「允许写操作」。</p>
         <div class="space-y-2 rounded-xl border border-surface-800 bg-surface-950/40 p-3 text-xs">
           <div class="space-y-1.5">
             <p class="text-surface-300">Streamable HTTP(现行标准,推荐):<code class="font-mono text-status-info">POST {{ mcp.httpUrl }}</code><span class="ml-2 text-surface-400">Codex CLI / Gemini CLI / 新版 harness</span></p>

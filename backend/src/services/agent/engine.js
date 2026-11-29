@@ -3,6 +3,7 @@ import { createRunBudget } from './budget.js';
 import { assertAgentAuthority } from './scope.js';
 import { accountById } from '../../lib/accounts.js';
 import { runDurableEffect } from './run-store.js';
+import { isReadOnlyTool } from './tool-capabilities.js';
 import { getActiveHostId, withDockerHostScope } from '../docker-hosts.js';
 import { MUTATION_TOOLS } from '../../lib/mutation-tools.js';
 import { emitEvent as emitDataEvent } from '../events.js';
@@ -155,13 +156,6 @@ const TOOL_INTENTS = [
   { id: 'apps', pattern: /(应用市场|安装应用|创建应用|部署应用|模板)/i, names: /^(app|project)/ },
   { id: 'gitops', pattern: /(git|仓库|版本控制|漂移|同步配置)/i, names: /^(gitops|config)/ },
 ];
-const READ_ONLY_TOOLS = new Set([
-  'compose.ps', 'compose.logs', 'config.inspect', 'config.preview', 'config.validate', 'config.diff',
-  'environment.get', 'diagnostic.probe', 'diagnostic.analyze', 'network.inspect', 'security.audit',
-  'server.inspect', 'maintenance.inspect', 'alert.list', 'metrics.query', 'event.list', 'event.diagnose', 'project.list_managed',
-  'web.search', 'web.open', 'app.list', 'memory.search', 'inspection.status', 'gitops.drift',
-  'task.list', 'task.output', 'skill.list', 'skill.use', 'database.probe', 'volume.verify', 'volume.list_backups',
-]);
 const MUTATION_ACTIONS = [
   { pattern: /纳管|归组|分组|接入|添加节点|修改节点|移除节点|保存|重命名|置顶/, tool: /^(host\.(save|delete)|project\.manage|group\.(save|assign|delete))$/ },
   { pattern: /可靠|发布|上线|健康目标|接入|恢复|演练|灾备|备份|回退|暂停|取消发布/, tool: /^sre\./ },
@@ -195,7 +189,7 @@ export function selectAgentTools(tools, role, userMessage = '', context = {}) {
   ]);
   for (const intent of matched) {
     for (const tool of roleTools) {
-      if (intent.names.test(tool.name) && (READ_ONLY_TOOLS.has(tool.name) || tool.readOnly === true)) selected.add(tool.name);
+      if (intent.names.test(tool.name) && isReadOnlyTool(tool)) selected.add(tool.name);
     }
   }
   if (mutationIntent) {
@@ -312,7 +306,7 @@ export class OperationsAgent {
       confirmationRequired: tool.confirmationRequired,
       risk: tool.risk,
       category: tool.category,
-      productDomain: tool.productDomain, readOnly: tool.readOnly,
+      productDomain: tool.productDomain, readOnly: isReadOnlyTool(tool),
     }));
     
     // 追加宏工具
@@ -458,7 +452,7 @@ export class OperationsAgent {
     this.addThought('executing', `正在执行 ${toolName}`, { params: effectiveParams }, trace);
     const started = Date.now();
     try {
-      const result = (tool.readOnly === true || READ_ONLY_TOOLS.has(toolName))
+      const result = isReadOnlyTool(tool)
         ? await tool.execute(effectiveParams, resolved)
         : await withProjectOperationLock(resolved.project?.id, () => runDurableEffect(_context.durableRunId, toolName, { hostId: resolved.hostId || _context.hostId, params: effectiveParams }, () => tool.execute(effectiveParams, resolved)));
       

@@ -25,7 +25,8 @@
  * 安全模型:
  *  - 独立 token(setting mcp.token)鉴权,与面板会话体系隔离;未启用时端点关闭;
  *  - Origin 校验:浏览器型客户端必须同源(防 DNS rebinding),桌面客户端不带 Origin 直接放行;
- *  - mode=readonly(默认)只暴露低/中风险且不需确认的工具;mode=all 追加高风险;
+ *  - mode=readonly(默认)仅暴露已审核的低/中风险查询；免确认不等于只读;
+ *    mode=all 可包含写操作，仍遵守各工具确认规则;
  *    critical 工具(maintenance.clean / app.deploy)在任何模式下都不经 MCP 暴露
  *    ——MCP 调用方没有人工确认门,critical 必须 fail-closed;
  *  - 高危工具必须由调用方显式传 confirm:true 才执行(借鉴 fork composeops-hermes):
@@ -41,6 +42,7 @@ import { getSetting, setSetting } from '../lib/db.js';
 import { getAgent } from '../services/agent.js';
 import { assessRisk } from '../services/agent-tools.js';
 import { resolveToolContext } from '../services/agent/planning.js';
+import { isReadOnlyTool } from '../services/agent/tool-capabilities.js';
 import { redactSecretValue } from '../lib/secret-redactor.js';
 import { validateOrigin } from '../lib/auth.js';
 import { checkRateLimit } from '../lib/rate-limit.js';
@@ -93,7 +95,7 @@ export function exportableTools(mode) {
     if (tool.isMacro || tool.name.startsWith('macro.')) return false;
     if (assessRisk(tool.name, {}, {}) === 'critical') return false;
     if (mode === 'all') return true;
-    return (tool.risk === 'low' || tool.risk === 'medium') && !tool.confirmationRequired;
+    return isReadOnlyTool(tool) && (tool.risk === 'low' || tool.risk === 'medium') && !tool.confirmationRequired;
   });
 }
 
@@ -124,9 +126,9 @@ export function resolveExposedTool(name, mode) {
   return tools.find((tool) => tool.name.replace(/\./g, '_') === raw) || null;
 }
 
-/** 把风险声明成 MCP tool annotations,让客户端自己决定是否弹确认。 */
+/** 注解描述副作用；它不是授权，服务端仍独立执行模式与确认检查。 */
 export function annotationsFor(tool) {
-  const readOnly = !needsExplicitConfirm(tool);
+  const readOnly = isReadOnlyTool(tool);
   const annotations = {
     readOnlyHint: readOnly,
     destructiveHint: !readOnly,

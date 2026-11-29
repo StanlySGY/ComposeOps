@@ -12,7 +12,7 @@
 - 镜像必须保持字节一致:`backend/src/lib/dotenv.js` ⇄ `frontend/src/lib/dotenv.js`;`backend/src/lib/agent-protocol-core.js` ⇄ `frontend/src/lib/agent-protocol-core.js`(改一处就同步另一处,两侧 sync 测试会比对字节兜底)。
 
 ## 持久任务与成员（v35–36）
-- v35 `agent_runs/events/effects` 保存目标、审批与副作用证据；新前端 `durable: true`，断线继续。重启只标中断/未知，续跑前刷新关联执行器记录、重置审批，不重放未知写入。只读工具以 `readOnly === true || READ_ONLY_TOOLS.has(name)` 判断；不能把旧工具缺少 readOnly 视为可缓存读取。
+- v35 `agent_runs/events/effects` 保存目标、审批与副作用证据；新前端 `durable: true`，断线继续。重启只标中断/未知，续跑前刷新关联执行器记录、重置审批，不重放未知写入。只读能力统一由 `agent/tool-capabilities.js` 的 `isReadOnlyTool` 判断，显式布尔声明优先，旧工具仅按审核过的查询清单兼容；没有声明的新工具默认视为写入。风险低或免确认不等于只读。MCP 目录、注解和 Agent 副作用路径共享该分类。
 - v36 独立账号 admin/operator/viewer，按节点+项目授权；全局 API/WS 默认仅管理员，成员专用 `/team/*` 有二次资源鉴权。分组不是 ACL，成员不得进入全局 Agent/Shell/任意 Compose 编辑。成员专用 `/team/agent/runs` 使用 MemberAgent 独立工具表，只能访问固定授权项目；每次调用、审批、恢复均复核账号版本与节点连接版本。禁止把成员任务交给全局 OperationsAgent。
 - 登录兼容原 admin；权限/密码变更撤销会话与存量 WS。任务发起者被降权/停用时终止后续执行。`/health` 未登录仅存活信息。
 - `compose.up/stop/restart` 指定 services 只控制相应已有容器，不修改整个项目意图。显式服务不能被页面 containerId 覆盖，日志按 service 标签精确匹配。
