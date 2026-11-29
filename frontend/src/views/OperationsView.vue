@@ -96,8 +96,9 @@
       <div v-if="jobError" class="alert-error m-4 flex items-center gap-3" role="alert"><span class="flex-1">{{ jobError }}</span><button class="btn-secondary" :disabled="jobLoading" @click="openJob(requestedJobId)">重试</button></div>
       <template v-if="selectedJob">
         <div class="shrink-0 border-b border-surface-800 p-4">
-          <div class="mb-2 flex items-center justify-between text-muted"><span>{{ formatTime(selectedJob.createdAt) }} 创建</span><span>{{ selectedJob.completed }} / {{ selectedJob.total }} 已完成</span></div>
+          <div class="mb-2 flex items-center justify-between text-muted"><span>{{ formatTime(selectedJob.createdAt) }} 创建</span><span>{{ selectedJob.completed }} / {{ selectedJob.total }} 已处理</span></div>
           <p v-if="selectedJob.context?.hostName" class="my-2 text-xs text-muted">目标节点：{{ selectedJob.context.hostName }} · {{ selectedJob.context.workingDir }}</p>
+          <p v-if="selectedJob.persistenceWarning" class="alert-warning my-2 text-xs" role="alert">{{ selectedJob.persistenceWarning }}</p>
           <p v-if="selectedJob.result?.message" class="my-2 text-xs" :class="selectedJob.result?.outcomeUnknown ? 'text-status-warn' : 'text-muted'">{{ selectedJob.result.message }}</p>
           <div class="progress"><span :style="{ width: `${jobProgress(selectedJob)}%` }"></span></div>
         </div>

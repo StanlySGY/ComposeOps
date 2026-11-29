@@ -1844,12 +1844,13 @@ export function listProjectOperations(projectId, limit = 50) {
   `).all(projectId, safeLimit);
 }
 
-export function createBackgroundJob({ id, type, action, projects }) {
+export function createBackgroundJob({ id, type, action, projects, context }) {
   const insert = db.transaction(() => {
     db.prepare('INSERT INTO background_jobs(id, type, action, status, total) VALUES(?, ?, ?, ?, ?)')
       .run(id, type, action, 'queued', projects.length);
     const statement = db.prepare('INSERT INTO background_job_items(job_id, project_id, project_name, status) VALUES(?, ?, ?, ?)');
     for (const project of projects) statement.run(id, project.id, project.projectName, 'pending');
+    if (context) updateDeploymentJob(id, { context });
   });
   insert();
   return getBackgroundJob(id);

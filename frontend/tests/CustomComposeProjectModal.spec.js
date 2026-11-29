@@ -255,6 +255,25 @@ describe('自定义 Compose 项目创建', () => {
     expect(wrapper.text()).toContain('避免重复部署');
   });
 
+  it('部署结束记录未保存时说明异常并锁定原任务草稿，不提供重做入口', async () => {
+    mocks.api.streamCustomComposeProjectDeploy.mockImplementation(async (_payload, frame) => {
+      frame({ type: 'job', data: { jobId: 'storage-failed' } });
+      frame({ type: 'result', data: { ok: false, outcomeUnknown: true, persistenceError: true, filesCreated: true,
+        projectId: 'original-project', message: '部署记录保存失败，执行结果需核对。' } });
+    });
+    await mountModal(); await field('项目名称').setValue('original-project'); await field('Compose YAML').setValue(compose);
+    await button('创建并部署').trigger('click'); await flushPromises();
+    expect(wrapper.text()).not.toContain('任务已保存');
+    expect(wrapper.text()).toContain('请保留当前信息');
+    expect(wrapper.get('footer').text()).toContain('结果尚未确认');
+    expect(button('新建另一项目')).toBeUndefined();
+    expect(button('创建并部署').element.disabled).toBe(true);
+    expect(field('项目名称').element.disabled).toBe(true);
+    expect(field('Compose YAML').element.disabled).toBe(true);
+    expect(mocks.api.streamCustomComposeProjectDeploy).toHaveBeenCalledTimes(1);
+    expect(mocks.toast.success).not.toHaveBeenCalled();
+  });
+
   it('浏览进入任意父目录，使用解析后的真实路径创建', async () => {
     mocks.api.getHostDirectories.mockResolvedValueOnce({ path: '/srv', parent: '/', entries: [{ name: 'apps', path: '/srv/apps' }] })
       .mockResolvedValueOnce({ path: '/mnt/storage/apps', parent: '/mnt/storage', entries: [] });

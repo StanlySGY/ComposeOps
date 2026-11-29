@@ -123,6 +123,17 @@ async function openFirstJob() {
   await flushPromises();
 }
 describe('operation details and job subscription lifecycle', () => {
+  it('任务详情明确显示未保存观察值，保持结果未知且不继续轮询', async () => {
+    const unknown = { ...job('storage', 'interrupted', '实际操作已执行'),
+      persistenceWarning: '任务记录暂未保存，当前显示本进程观察值。',
+      result: { ok: false, outcomeUnknown: true, message: '执行结果需核对，不要重复提交。' } };
+    api.listJobs.mockResolvedValue({ jobs: [unknown] }); api.getJob.mockResolvedValue(unknown);
+    await mountView(); await openFirstJob();
+    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain('当前显示本进程观察值');
+    expect(wrapper.get('[role="dialog"]').text()).toContain('不要重复提交');
+    expect(wrapper.get('[role="dialog"]').text()).toContain('实际操作已执行');
+    expect(api.streamJobUpdates).not.toHaveBeenCalled();
+  });
   it('renders ISO timestamps without appending a second timezone suffix', async () => {
     api.getOperations.mockResolvedValue({ operations: [{ id: 1, action: 'compose.save', status: 'success', createdAt: '2026-10-01T09:42:00Z' }] });
     await mountView();

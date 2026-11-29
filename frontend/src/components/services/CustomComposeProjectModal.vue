@@ -27,7 +27,7 @@
           <input
             v-model="projectName"
             class="input w-full font-mono"
-            :disabled="busy || persisted"
+            :disabled="configurationLocked"
             maxlength="40"
             autocomplete="off"
             placeholder="例如 my-web"
@@ -36,10 +36,10 @@
           />
           <span id="compose-name-hint" class="text-[11px] text-muted">小写字母或数字开头，只能包含小写字母、数字、_ 和 -，最多 40 个字符。</span>
           <span v-if="fieldError" id="compose-name-error" class="field-error" role="alert">{{ fieldError }}</span>
-          <button v-if="lowercaseSuggestion" type="button" class="text-left text-xs text-status-info" :disabled="busy || persisted" @click="projectName = lowercaseSuggestion">改为 {{ lowercaseSuggestion }}</button>
+          <button v-if="lowercaseSuggestion" type="button" class="text-left text-xs text-status-info" :disabled="configurationLocked" @click="projectName = lowercaseSuggestion">改为 {{ lowercaseSuggestion }}</button>
         </label>
         <div class="grid content-start gap-2">
-          <HostDirectoryPicker v-if="show" v-model="rootDir" :host-id="options.hostId" :roots="options.roots" :disabled="busy || persisted || options.supported === false" />
+          <HostDirectoryPicker v-if="show" v-model="rootDir" :host-id="options.hostId" :roots="options.roots" :disabled="configurationLocked || options.supported === false" />
           <span v-if="directoryError" class="field-error" role="status">{{ directoryError }}</span>
           <span class="break-all text-[11px] text-muted">最终目录：{{ finalDirectory }}</span>
         </div>
@@ -51,7 +51,7 @@
           v-model="composeContent"
           class="input compose-editor w-full resize-y font-mono text-xs leading-5"
           rows="14"
-          :disabled="busy || persisted"
+          :disabled="configurationLocked"
           spellcheck="false"
           aria-label="Compose YAML" :aria-invalid="composeTouched && !composeContent.trim()" @blur="composeTouched = true"
           placeholder="services:&#10;  web:&#10;    image: nginx:latest&#10;    ports:&#10;      - &quot;8080:80&quot;"
@@ -68,7 +68,7 @@
             v-model="envContent"
             class="input env-editor w-full resize-y font-mono text-xs leading-5"
             rows="5"
-            :disabled="busy || persisted"
+            :disabled="configurationLocked"
             spellcheck="false"
             aria-label=".env 内容"
             placeholder="APP_ENV=production"
@@ -84,7 +84,8 @@
 
     <p v-if="sizeError" class="alert-error" role="alert">{{ sizeError }}</p>
     <div v-if="jobId" class="flex flex-wrap items-center gap-3 text-xs text-muted" role="status">
-      <span>任务已保存，关闭窗口或刷新页面后仍可查看进度。</span>
+      <span v-if="result?.persistenceError" class="text-status-warn">任务记录保存出现异常，请保留当前信息并核对实际项目状态。</span>
+      <span v-else>任务已保存，关闭窗口或刷新页面后仍可查看进度。</span>
       <a class="text-status-info hover:underline" :href="'#' + deepLink('/events', { tab: 'operations', job: jobId })" @click="close">查看后台任务</a>
     </div>
     <div v-if="busy || output || result" class="overflow-hidden rounded-lg border border-surface-800">
@@ -153,6 +154,7 @@ const result = ref(null);
 const jobId = ref('');
 const resultHostId = ref('');
 const persisted = computed(() => !!(result.value?.ok || result.value?.directoryCreated || result.value?.filesCreated));
+const configurationLocked = computed(() => busy.value || persisted.value || !!result.value?.outcomeUnknown);
 const finalDirectory = computed(() => rootDir.value ? rootDir.value.replace(/\/$/, '') + '/' + (projectName.value || '项目名称') : '未选择');
 const sizeError = computed(() => new TextEncoder().encode(composeContent.value).length > 1048576 ? 'Compose YAML 超过 1 MiB（按 UTF-8 字节计算）' : new TextEncoder().encode(envContent.value).length > 524288 ? '.env 超过 512 KiB（按 UTF-8 字节计算）' : '');
 let controller = null;
@@ -173,8 +175,8 @@ const phaseLabels = {
 };
 const phaseLabel = computed(() => phaseLabels[phase.value] || (busy.value ? '准备部署' : '部署输出'));
 const submitReason = computed(() => {
-  if (persisted.value) return '项目文件已创建，可查看项目或新建另一项目。';
   if (result.value?.outcomeUnknown) return '结果尚未确认，请先核对后台任务，避免重复部署。';
+  if (persisted.value) return '项目文件已创建，可查看项目或新建另一项目。';
   if (optionsError.value) return optionsError.value;
   if (!options.value) return '正在读取创建配置…';
   if (options.value.supported === false) return options.value.reason || '当前节点不支持创建项目。';

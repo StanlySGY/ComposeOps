@@ -3,7 +3,7 @@ import { onAuthRevoked } from '../lib/auth-revocations.js';
 import { createTerminalInput } from '../lib/terminal-input.js';
 import { WebSocket } from 'ws';
 import { findProjectContainer } from '../services/scanner.js';
-import { getBackgroundJob } from '../lib/db.js';
+import { getObservedBackgroundJob as getBackgroundJob } from '../services/deployment-jobs.js';
 import { subscribeJobEvents } from '../services/job-events.js';
 import { getProjectDocker } from '../services/docker-hosts.js';
 import { aggregateProjectLogs } from '../services/log-aggregator.js';
@@ -97,7 +97,7 @@ export default async function wsRoutes(fastify) {
         safeSend(socket, { type: 'error', data: 'job not found' });
         return socket.close();
       }
-      // 先发当前全量快照，避免依赖连接时序丢状态；DB 为唯一事实来源。
+      // 先发当前快照；存储失败时携带明确标记的进程内观察值。
       safeSend(socket, { type: 'snapshot', job });
     }
     const unsubscribe = subscribeJobEvents(({ jobId: id, event, ...rest }) => {
