@@ -1,4 +1,4 @@
-import { getActiveHost, getActiveHostId, getDockerForHost } from '../services/docker-hosts.js';
+import { getActiveHost, getActiveHostId } from '../services/docker-hosts.js';
 import { assertReviewedDeployment, createDeploymentReview } from '../services/reviewed-deployment.js';
 import { findProject, scanProjects, invalidateScanCache } from '../services/scanner.js';
 import { buildMountPlan } from '../services/mount-plan.js';
@@ -16,8 +16,7 @@ import { readProjectEnv, saveProjectEnv, applyProjectEnv, assertEnvAccess, listP
 import { listProjectEnvBackups, restoreProjectEnvBackup } from '../services/project-env-backups.js';
 import { getProjectUpdates, upgradeProject, rollbackProject } from '../services/image-updater.js';
 import { streamImageOperation } from '../lib/image-operation-stream.js';
-import { readContainerStat } from '../services/stats.js';
-import { createBoundedSseWriter } from '../lib/bounded-sse-writer.js';
+import { streamProjectStats } from '../services/project-stats-stream.js';
 import { createComposeChangePreview, validateComposeSemantics } from '../services/compose-validator.js';
 import { getProjectDocker } from '../services/docker-hosts.js';
 import { listProjectDbContainers, runDbDump } from '../services/db-dumper.js';
@@ -625,62 +624,7 @@ export default async function projectRoutes(fastify, { imageUpgrade = upgradePro
       interval: { type: 'number' },
     } } },
   }, async (request, reply) => {
-    const hostId = getActiveHostId();
-    const docker = getDockerForHost(hostId);
-    const interval = Math.max(1000, Math.min(Number(request.body.interval) || 2500, 10000));
-    const wanted = new Set(request.body.projectIds);
-    reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-    reply.raw.flushHeaders?.();
-    let closed = false, timer, heartbeat;
-    const samples = new Set();
-    const close = () => {
-      if (closed) return;
-      closed = true; clearTimeout(timer); clearInterval(heartbeat);
-      for (const sample of samples) sample.abort();
-      if (!reply.raw.destroyed) reply.raw.end();
-    };
-    const writer = createBoundedSseWriter(reply.raw, { onOverflow: close });
-    const send = frame => { if (!closed) writer.send(frame); };
-    reply.raw.on('close', close);
-    heartbeat = setInterval(() => {
-      if (getActiveHostId() !== hostId) { close(); return; }
-      send({ type: 'heartbeat', ts: Date.now() });
-    }, 15_000);
-    heartbeat.unref?.();
-    async function tick() {
-      if (closed) return;
-      if (getActiveHostId() !== hostId) return close();
-      try {
-        const projects = await scanProjects();
-        if (closed || getActiveHostId() !== hostId) return close();
-        const queue = [...wanted];
-        // 限制 Docker 并发，队列在每轮内完整消耗，每个项目都得到帧。
-        await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
-          while (queue.length && !closed) {
-            const projectId = queue.shift();
-            const project = projects.find(item => item.id === projectId && item.managed);
-            if (!project) { send({ projectId, type: 'error', data: '项目不存在或尚未纳管' }); continue; }
-            const rows = [];
-            for (const container of project.containers.filter(item => item.state === 'running')) {
-              if (closed || getActiveHostId() !== hostId) return close();
-              let timeout;
-              const sample = new AbortController(); samples.add(sample);
-              try {
-                const stat = await Promise.race([readContainerStat(container.id, docker, sample.signal), new Promise((_, reject) => {
-                  timeout = setTimeout(() => { sample.abort(); reject(new Error('指标读取超时')); }, 5000);
-                })]);
-                rows.push({ containerId: container.id, name: container.name, ...stat });
-              } catch { /* 一个容器失败不阻塞其余项目 */ }
-              finally { clearTimeout(timeout); samples.delete(sample); }
-            }
-            if (getActiveHostId() !== hostId) return close();
-            send({ projectId, type: 'stats', data: rows, ts: Date.now() });
-          }
-        }));
-      } catch (error) { for (const projectId of wanted) send({ projectId, type: 'error', data: error.message }); }
-      if (!closed) { timer = setTimeout(() => void tick(), interval); timer.unref?.(); }
-    }
-    void tick();
+    streamProjectStats(reply.raw, request.body);
   });
 
   // ---- 项目容器实时资源指标流(SSE,2.5s 周期,客户端断开自动销毁) ----
@@ -690,53 +634,12 @@ export default async function projectRoutes(fastify, { imageUpgrade = upgradePro
       querystring: { type: 'object', properties: { interval: { type: 'number' } } },
     },
   }, async (request, reply) => {
-    const project = await projectOr404(request.params.id, reply);
-    if (!project) return;
+    const hostId = getActiveHostId();
+    const project = (await scanProjects(hostId)).find(item => item.id === request.params.id);
+    if (getActiveHostId() !== hostId) return reply.code(409).send({ message: '节点已切换，请刷新后重试' });
+    if (!project) return reply.code(404).send({ error: 'project_not_found', message: '项目不存在或当前不可见' });
     if (!requireManaged(project, reply)) return;
-    const interval = Math.max(1000, Math.min(Number(request.query.interval) || 2500, 10000));
-    reply.raw.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-    });
-    const send = (frame) => {
-      if (reply.raw.destroyed || reply.raw.writableEnded) return;
-      reply.raw.write(`data: ${JSON.stringify(frame)}\n\n`);
-    };
-    let running = true;
-    let timer = null;
-    let inFlight = null;
-    async function tick() {
-      if (!running || inFlight) return;
-      inFlight = (async () => {
-        const containers = project.containers.filter((item) => item.state === 'running');
-        const rows = await Promise.all(containers.map(async (item) => {
-          try {
-            const stat = await readContainerStat(item.id);
-            return {
-              containerId: item.id,
-              name: item.name,
-              ...stat,
-            };
-          } catch {
-            return null;
-          }
-        }));
-        send({ type: 'stats', data: rows.filter(Boolean), ts: Date.now() });
-      })().catch((error) => {
-        send({ type: 'error', data: error.message });
-      }).finally(() => {
-        inFlight = null;
-      });
-    }
-    timer = setInterval(() => void tick(), interval);
-    timer.unref?.();
-    void tick();
-    reply.raw.on('close', () => {
-      running = false;
-      if (timer) clearInterval(timer);
-    });
+    streamProjectStats(reply.raw, { projectIds: [project.id], interval: request.query.interval, hostId, legacy: true });
   });
 
   // action 不设 enum:见文件头第 3 条,唯一事实来源是 compose-runner 的 ACTIONS。
