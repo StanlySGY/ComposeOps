@@ -23,6 +23,8 @@ try {
   const { MemberAgent } = await import('../backend/src/services/agent/member-agent.js');
   const { createRun } = await import('../backend/src/services/agent/run-store.js');
   const { resetSecretRedactor } = await import('../backend/src/lib/secret-redactor.js');
+  const { readDockerLogSnapshot } = await import('../backend/src/lib/docker-log-snapshot.js');
+  const { getDockerForHost } = await import('../backend/src/services/docker-hosts.js');
   app = await buildApp({ logger: false });
   await app.inject({ method: 'POST', url: '/api/v1/auth/setup', payload: { password: randomBytes(24).toString('hex') } });
   const checks = [];
@@ -36,6 +38,8 @@ try {
       '--name', name, '--label', `com.docker.compose.project=${name}`, '--label', 'com.docker.compose.service=app',
       ...(tty ? ['--tty'] : []), image, 'node', '-e', source]);
     created.push(id); assert.equal(docker(['wait', id]), '0');
+    await assert.rejects(readDockerLogSnapshot(getDockerForHost('local').getContainer(id), { maxBytes: 8192 }),
+      { statusCode: 413, code: 'LOG_SNAPSHOT_TOO_LARGE' });
     invalidateScanCache(); const project = (await scanProjects('local')).find(item => item.projectName === name);
     assert.ok(project); setProjectPreference(project.id, { managed: true });
     const password = randomBytes(24).toString('hex');
@@ -50,7 +54,7 @@ try {
     context.durableRunId = createRun('真实 Docker 日志脱敏验收', context, member.id).id;
     resetSecretRedactor(); const result = (await new MemberAgent().executeTool('compose.logs', { containerId: id }, context)).result;
     assert.ok(result.logs.includes(marker)); assert.ok(!result.logs.includes(secret)); assert.equal(result.truncated, true); assert.ok(result.logs.length <= 16000);
-    checks.push({ tty, api: 'passed', agent: 'passed', latestLogPreserved: true, repeatedSecretMasked: true });
+    checks.push({ tty, api: 'passed', agent: 'passed', latestLogPreserved: true, repeatedSecretMasked: true, rawByteLimitEnforced: true });
   }
   console.log(JSON.stringify({ passed: true, checks }));
 } finally {

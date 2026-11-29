@@ -66,3 +66,10 @@ test('严格模式保留读取失败，旧调用仍返回兼容错误描述', as
   await assert.rejects(readContainerLogs(container, 50, { strict: true }), /synthetic denied/);
   assert.equal(await readContainerLogs(container), '读取日志失败: synthetic denied');
 });
+
+for (const tty of [true, false]) test(`日志读取在原始字节上限停止，不返回不完整证据：TTY=${tty}`, async () => {
+  let stream;
+  const container = { logs: async () => stream = Readable.from([tty ? Buffer.alloc(1025, 120) : logFrame('x'.repeat(1025))]) };
+  await assert.rejects(readContainerLogs(container, 20, { inspection: { Config: { Tty: tty } }, strict: true, maxBytes: 1024 }), { statusCode: 413 });
+  assert.equal(stream.destroyed, true);
+});

@@ -1,3 +1,5 @@
+import { readDockerLogSnapshot } from './docker-log-snapshot.js';
+
 /**
  * 只读容器命令执行与日志读取。
  *
@@ -65,16 +67,12 @@ export async function execReadonly(container, cmdString) {
  * @param {object} container - dockerode Container 实例
  * @param {number} tail - 读取的行数
  */
-export async function readContainerLogs(container, tail = 200, { inspection: suppliedInspection, strict = false } = {}) {
+export async function readContainerLogs(container, tail = 200, { inspection: suppliedInspection, strict = false, signal, maxBytes, timeoutMs, timestamps = false } = {}) {
   try {
     const inspection = suppliedInspection ?? await container.inspect().catch(error => { if (strict) throw error; return null; });
-    const logStream = await container.logs({ follow: false, stdout: true, stderr: true, tail, timestamps: false });
+    const logStream = await readDockerLogSnapshot(container, { tail, timestamps, signal, maxBytes, timeoutMs });
     if (inspection?.Config?.Tty) {
-      if (Buffer.isBuffer(logStream) || logStream instanceof Uint8Array) return Buffer.from(logStream).toString('utf8');
-      if (!logStream || typeof logStream[Symbol.asyncIterator] !== 'function') throw new TypeError('Docker 日志响应不是 Buffer 或 Readable');
-      const chunks = [];
-      for await (const chunk of logStream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      return Buffer.concat(chunks).toString('utf8');
+      return logStream.toString('utf8');
     }
     const { collectDockerOutput } = await import('./docker-streams.js');
     return await collectDockerOutput(logStream, { strict });

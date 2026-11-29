@@ -6,6 +6,7 @@ import { scanProjects, scanProjectInventory } from '../services/scanner.js';
 import { withProjectOperationLock } from '../services/project-operation-lock.js';
 import { redactLogSnapshot } from '../lib/secret-redactor.js';
 import db, { getProjectPreference } from '../lib/db.js';
+import { readDockerLogSnapshot } from '../lib/docker-log-snapshot.js';
 
 const fail = (message, statusCode = 403) => Object.assign(new Error(message), { statusCode });
 const admin = request => { if (request.principal?.role !== 'admin') throw fail('仅管理员可管理成员'); };
@@ -80,11 +81,11 @@ export default async function teamRoutes(app) {
   }
   app.get('/projects/:hostId/:projectId/containers/:containerId/logs', async request => {
     const { container, revision } = await target(request);
-    const buffer = await container.logs({ stdout: true, stderr: true, tail: 200, timestamps: true, follow: false });
+    const buffer = await readDockerLogSnapshot(container, { tail: 200, timestamps: true });
     assertTargetCurrent(request, revision);
     const bytes = Buffer.from(buffer);
     const multiplexed = bytes.length >= 8 && [0, 1, 2].includes(bytes[0]) && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0;
-    const text = multiplexed ? await collectDockerOutput(bytes) : bytes.toString('utf8');
+    const text = multiplexed ? await collectDockerOutput(bytes, { strict: true }) : bytes.toString('utf8');
     assertTargetCurrent(request, revision);
     return redactLogSnapshot(text, 128000);
   });

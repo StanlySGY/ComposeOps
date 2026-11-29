@@ -9,6 +9,7 @@ import { withProjectOperationLock } from '../project-operation-lock.js';
 import { runDurableEffect } from './run-store.js';
 import { evaluateAgentPolicy } from './policy-store.js';
 import { getProjectPreference } from '../../lib/db.js';
+import { readDockerLogSnapshot } from '../../lib/docker-log-snapshot.js';
 
 const fail = (message, statusCode = 403) => Object.assign(new Error(message), { statusCode });
 function assertMemberTarget(context, revision, write = false) {
@@ -60,10 +61,10 @@ export class MemberAgent extends OperationsAgent {
       assertContainerIdentity(inspected, params.containerId, project.projectName);
       assertMemberTarget(context, revision, !tool.readOnly);
       if (name === 'compose.logs') {
-        const bytes = Buffer.from(await container.logs({ stdout: true, stderr: true, follow: false, timestamps: true, tail: 200 }));
+        const bytes = await readDockerLogSnapshot(container, { tail: 200, timestamps: true });
         assertMemberTarget(context, revision);
         const multiplexed = bytes.length >= 8 && [0,1,2].includes(bytes[0]) && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0;
-        const text = multiplexed ? await collectDockerOutput(bytes) : bytes.toString('utf8');
+        const text = multiplexed ? await collectDockerOutput(bytes, { strict: true }) : bytes.toString('utf8');
         assertMemberTarget(context, revision);
         return redactLogSnapshot(text, 16000);
       }
