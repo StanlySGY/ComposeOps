@@ -108,7 +108,7 @@ export function registerComposeTools(agent) {
         hostId: getActiveHostId(),
         taskType: `compose.${action}`,
         label: `compose.${action} ${project.name || project.id}`,
-        run: (onOutput, onChild) => prepared.run(onOutput, onChild, { timeoutMs: BACKGROUND_TIMEOUT_MS }),
+        run: (onOutput, onChild) => prepared.run((_stream, chunk) => onOutput(chunk), onChild, { timeoutMs: BACKGROUND_TIMEOUT_MS }),
       });
       return {
         background: true,
