@@ -232,12 +232,12 @@ export const api = {
   assignProjectGroups: (expectedHostId, assignments) => request('/projects/group-assignments', { method: 'PUT', body: JSON.stringify({ expectedHostId, assignments }) }),
   getProjectActivity: (id) => request(`/projects/${id}/activity`),
   listJobs: async (limit = 20) => normalizeJobsResponse(await request(`/jobs?limit=${limit}`, { cacheable: true })),
-  getJob: async (id) => normalizeBackgroundJob(await request(`/jobs/${id}`)),
+  getJob: async (id, options = {}) => normalizeBackgroundJob(await request(`/jobs/${encodeURIComponent(id)}`, { signal: options.signal })),
   streamJobUpdates: (jobId, onFrame, signal) => streamJsonEvents(`${BASE}/jobs/${encodeURIComponent(jobId)}/stream`, {}, frame => {
     if (frame?.job) frame.job = normalizeBackgroundJob(frame.job);
     onFrame(frame);
   }, signal),
-  createProjectBatchJob: async (projectIds, action) => normalizeBackgroundJob(await request('/jobs', { method: 'POST', body: JSON.stringify({ projectIds, action }) })),
+  createProjectBatchJob: async (projectIds, action, { requestId, expectedHostId } = {}) => normalizeBackgroundJob(await request('/jobs', { method: 'POST', body: JSON.stringify({ projectIds, action, requestId, expectedHostId }) })),
   saveProjectPreference: (id, payload) => request(`/projects/${id}/preferences`, { method: 'PATCH', body: JSON.stringify(payload) }),
   reviewDeployment: (projectId) => request(`/projects/${projectId}/deployment-review`, { readOnly: true, method: 'POST' }),
   getComposeFile: (projectId, fileIndex = 0, force = false) => request(`/projects/${projectId}/compose?fileIndex=${fileIndex}`, { force }),

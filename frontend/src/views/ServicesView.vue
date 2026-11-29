@@ -10,6 +10,11 @@
     <div class="service-refresh-toolbar"><span v-if="lastUpdated" class="text-xs text-muted">更新于 {{ lastUpdated }}</span><label class="toggle-label"><input v-model="autoRefresh" type="checkbox" />自动刷新</label><button class="btn-secondary btn-sm" :disabled="manualRefreshing || store.loading" :aria-busy="manualRefreshing" @click="manualRefresh"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': manualRefreshing || store.loading }" />{{ manualRefreshing ? '刷新中' : '刷新' }}</button><button class="icon-btn hidden md:inline-grid" title="快捷键速查表(?)" aria-label="快捷键速查表" @click="openCheatSheet"><Keyboard class="w-4 h-4" /></button></div>
     <p v-if="focusNotice" class="scope-callout" role="status">{{ focusNotice }}</p>
     <p v-if="store.error" class="alert-error" role="alert">{{ store.error }}<span v-if="store.projects.length"> · 保留上次读取的项目，当前状态待刷新确认。</span></p>
+    <section v-if="pendingBatch" class="batch-receipt-notice alert-warning" role="status" aria-label="批量请求接收状态">
+      <strong>{{ batchSubmitting ? '正在提交批量请求' : '批量请求接收状态未知' }}</strong>
+      <p>{{ batchReceiptMessage }}</p><code>{{ pendingBatch.id }}</code>
+      <div class="flex flex-wrap gap-2 mt-2"><button class="btn-secondary btn-sm" :disabled="batchSubmitting || jobQuerying" @click="retryJobRead">{{ jobQuerying ? '查询中…' : '重新查询任务' }}</button><router-link class="btn-ghost btn-sm" :to="{ path: '/events', query: { tab: 'operations', job: pendingBatch.id } }">查看后台任务</router-link></div>
+    </section>
     <button v-if="output.action && !output.open" class="operation-receipt" :data-state="output.running ? 'running' : output.failureReason || (output.exitCode != null && output.exitCode !== 0) ? 'failed' : 'done'" @click="output.open = true">
       <RefreshCw v-if="output.running" class="h-4 w-4 animate-spin" /><History v-else class="h-4 w-4" />
       <span><strong>{{ actionLabel(output.action) }} · {{ output.name }}</strong><small>{{ output.running ? '操作进行中，可重新打开查看输出' : '上次操作记录 · 查看结果与状态核对' }}</small></span><span class="receipt-open">查看输出<ChevronRight :size="14" /></span>
@@ -69,7 +74,7 @@
       <button class="filter-reset" @click="resetFilters">重置筛选</button>
     </div>
     <p v-if="focusedOutsideFilter" class="text-xs text-muted" role="status">定位项目不在当前筛选中，已临时显示在列表首位；原筛选条件仍然保留。</p>
-    <BatchOperationsBar v-if="selectedProjects.length" :selected-count="selectedProjects.length" :hidden-count="hiddenSelectedCount" :can-pull="selectedProjects.every(project => project.editable)" :busy="busy" @run="runBatch" @clear="selectedIds = []" />
+    <BatchOperationsBar v-if="selectedProjects.length" :selected-count="selectedProjects.length" :hidden-count="hiddenSelectedCount" :can-pull="selectedProjects.every(project => project.editable)" :busy="operationLocked" @run="runBatch" @clear="selectedIds = []" />
     <ConfirmDialog :show="batchConfirmation.show" :title="'批量' + actionLabel(batchConfirmation.action)" :message="batchConfirmationMessage" tone="warning" :confirm-text="'确认' + actionLabel(batchConfirmation.action)" :busy="batchSubmitting" @confirm="confirmBatch" @cancel="batchConfirmation.show = false" />
     <ConfirmDialog :show="!!restartTarget" title="重启项目" :message="`确认重启 ${restartTarget?.projectName || ''}?`" tone="warning" confirm-text="重启" @confirm="confirmKeyboardRestart" @cancel="restartTarget = null" />
     <Skeleton v-if="store.loading && !store.projects.length" variant="cards" :rows="4" label="服务列表加载中" class="flex-1" />
@@ -82,7 +87,7 @@
       <ServiceProjectCard
         v-for="project in group.projects" :key="project.id" :project="project"
         :expanded="expandedIds.has(project.id) || !!searchQuery" :selected="selectedIds.includes(project.id)" :focused="route.query.focus === project.id || kbFocusId === project.id"
-        :busy="busy" :last-results="updateSettings.lastResults" :action-running="project.id === runningAction.id ? runningAction.action : ''"
+        :busy="operationLocked" :last-results="updateSettings.lastResults" :action-running="project.id === runningAction.id ? runningAction.action : ''"
         @toggle-expand="toggleExpanded(project.id)" @toggle-select="toggleSelection(project.id)" @refresh="refresh" @note-saved="project.note = $event" @activity="activityProject = project" @env="envProject = project" @upgrade="upgradeProject = project" @db-dump="dbDumpProject = project" @action="(action) => run(project, action)"
       />
         </div>
@@ -90,7 +95,7 @@
     </div>
     <ProjectGroupsModal :show="groupsOpen" :projects="store.projects" :selected-ids="selectedIds" :host-id="hosts.activeHostId" @close="groupsOpen = false" @changed="refresh" />
     <StandaloneContainersPanel :host-id="hosts.activeHostId" @refresh="refresh(true)" />
-    <OperationOutputDrawer v-if="output.open" :label="actionLabel(output.action)" :action="output.action" :context-valid="output.hostId === hosts.activeHostId" :name="output.name" :text="output.text" :project-id="output.projectId" :exit-code="output.exitCode" :failure-reason="output.failureReason" :running="output.running" :batch-tasks="batchTasks" :batch-progress="batchProgress" :completed-count="completedBatchTasks" @close="output.open = false" @diagnose="openDiagnosisForOutput" @inspect="inspectOutputProject" @logs="openOutputTool('logs')" @review="openOutputTool('compose')" />
+    <OperationOutputDrawer v-if="output.open" :label="actionLabel(output.action)" :action="output.action" :context-valid="output.hostId === hosts.activeHostId" :name="output.name" :text="output.text" :project-id="output.projectId" :exit-code="output.exitCode" :failure-reason="output.failureReason" :running="output.running" :batch-tasks="batchTasks" :batch-progress="batchProgress" :completed-count="completedBatchTasks" :receipt-message="batchReceiptMessage" :querying="jobQuerying || batchSubmitting" @query="retryJobRead" @close="closeOutput" @diagnose="openDiagnosisForOutput" @inspect="inspectOutputProject" @logs="openOutputTool('logs')" @review="openOutputTool('compose')" />
     <ProjectEnvModal v-if="envProject" :project="envProject" @close="closeEnv" @refresh="refresh" @apply="handleEnvApply" />
     <AIDiagnosisModal v-if="diagnosis" :open="!!diagnosis" :project-id="diagnosis.projectId" :project-name="diagnosis.projectName" :container-id="diagnosis.containerId" :raw-logs="diagnosis.rawLogs" :env-keys="diagnosis.envKeys" :failed-command="diagnosis.failedCommand" :exit-code="diagnosis.exitCode" :env-editable="diagnosis.envEditable" @close="diagnosis = null" />
     <ProjectActivityDrawer v-if="activityProject" :project="activityProject" @close="activityProject = null" @restored="handleRestored" />
@@ -131,6 +136,8 @@ import EmptyState from '../components/common/EmptyState.vue';
 import Skeleton from '../components/common/Skeleton.vue';
 import ConfirmDialog from '../components/common/ConfirmDialog.vue';
 import { applyOperationFrame, operationSucceeded } from '../lib/operation-feedback.js';
+import { useBatchReceipt } from '../composables/useBatchReceipt.js';
+import { getAuthEpoch, onAuthEpochChange } from '../lib/auth-context.js';
 import { useServiceFilters } from '../composables/useServiceFilters.js';
 import { useHostsStore } from '../stores/hosts.js';
 import { projectToolLocation } from '../lib/project-navigation.js';
@@ -220,10 +227,18 @@ function askAgentReviewInspection() {
   window.dispatchEvent(new CustomEvent('composeops:agent-prompt', { detail: { prompt: `请分析最近一次 AI 巡检结论并给出处置建议:\n\n${latest ? `节点 ${latest.hostName || '历史报告未记录节点'}（${latest.hostId || '未知'}） · ${latest.createdAt || '时间未知'} · 评分 ${latest.score ?? '未知'}/${GRADE_LABELS[latest.grade] || '状态未知'}:${latest.summary}` : '暂无巡检报告'}` } }));
 }
 let jobPollTimer; let activeJobId = ''; let jobPollInFlight = false;
+let jobPollGeneration = 0, jobReadController = null, batchSubmitGeneration = 0, outputDisplayGeneration = 0;
+const jobQuerying = ref(false), jobReadError = ref('');
+const batchReceipt = useBatchReceipt();
+const pendingBatch = batchReceipt.pending;
+const operationLocked = computed(() => busy.value || !!pendingBatch.value);
+const batchReceiptMessage = computed(() => pendingBatch.value
+  ? (batchSubmitting.value ? '正在等待服务器回执，关闭面板不会撤销已提交的请求。' : '尚未确认服务器是否接收请求。请查询原任务并核对项目状态，暂勿重新提交批次。' + (jobReadError.value ? ` ${jobReadError.value}` : ''))
+  : jobReadError.value);
 let controlController = null;
 const output = reactive({ open: false, text: '', action: '', name: '', projectId: '', hostId: '', exitCode: null, failureReason: '', resultConfirmed: false, running: false });
 watch(() => output.running, (running) => { if (running) output.hostId = hosts.activeHostId; }, { flush: 'sync' });
-const batchConfirmation = reactive({ show: false, action: '', projects: [] });
+const batchConfirmation = reactive({ show: false, action: '', projects: [], hostId: '' });
 const batchConfirmationMessage = computed(() => {
   const names = batchConfirmation.projects.map(project => project.projectName).join('、');
   const impact = { up: '新增服务会被创建，配置或镜像变化的容器可能重建。', restart: '服务会短暂中断；重启不会应用配置或新镜像。', stop: '服务将不可访问，容器和数据保留。', pull: '只下载镜像，不更新运行中的容器；之后需应用配置。' }[batchConfirmation.action] || '';
@@ -299,9 +314,8 @@ function collapseAll() { expandedIds.value = new Set(); }
 function toggleExpanded(projectId) { const next = new Set(expandedIds.value); if (next.has(projectId)) next.delete(projectId); else next.add(projectId); expandedIds.value = next; }
 function actionLabel(action) { return ({ up: '启动', restart: '重启', stop: '停止', pull: '拉取', ps: '状态', 'source-deploy': '拉取源码并重建', 'source.deploy': '拉取源码并重建', 'compose.create': '创建 Compose 项目', 'env.apply': '应用环境变量', 'env.save': '保存环境变量' })[action] || action; }
 async function run(project, action) {
-  if (busy.value || !project.managed || (['pull', 'source-deploy'].includes(action) && !project.editable)) return;
-  clearTimeout(jobPollTimer);
-  activeJobId = '';
+  if (operationLocked.value || !project.managed || (['pull', 'source-deploy'].includes(action) && !project.editable)) return;
+  stopJobPolling(); jobReadError.value = '';
   runningAction.value = { id: project.id, action };
   controlController?.abort();
   controlController = new AbortController();
@@ -324,7 +338,8 @@ async function run(project, action) {
   }
 }
 async function handleEnvApply({ project }) {
-  if (busy.value) return;
+  if (operationLocked.value) return;
+  stopJobPolling(); jobReadError.value = '';
   envProject.value = null;
   batchTasks.value = [];
   output.open = true; output.text = ''; output.action = 'env.apply'; output.name = project.projectName; output.projectId = project.id; output.exitCode = null; output.failureReason = ''; output.resultConfirmed = false; output.running = true;
@@ -343,7 +358,8 @@ async function handleEnvApply({ project }) {
   } finally { controlController = null; busy.value = false; output.running = false; }
 }
 async function handleUpgrade({ project, services }) {
-  if (busy.value) return;
+  if (operationLocked.value) return;
+  stopJobPolling(); jobReadError.value = '';
   upgradeProject.value = null;
   batchTasks.value = [];
   output.open = true; output.text = ''; output.action = 'images.upgrade'; output.name = project.projectName; output.projectId = project.id; output.exitCode = null; output.failureReason = ''; output.resultConfirmed = false; output.running = true;
@@ -396,55 +412,116 @@ function openOutputTool(name) {
 }
 async function runBatch(action) {
   const projects = selectedProjects.value;
-  if (busy.value || !projects.length || (action === 'pull' && projects.some(project => !project.editable))) return;
+  if (operationLocked.value || !projects.length || (action === 'pull' && projects.some(project => !project.editable))) return;
+  batchConfirmation.hostId = hosts.activeHostId;
   batchConfirmation.action = action;
   batchConfirmation.projects = [...projects];
   batchConfirmation.show = true;
 }
 async function confirmBatch() {
-  if (batchSubmitting.value || busy.value) return;
-  const action = batchConfirmation.action;
-  const projects = batchConfirmation.projects;
+  if (batchSubmitting.value || operationLocked.value) return;
+  const { action, projects, hostId } = batchConfirmation;
   if (!projects.length || !action) return;
+  if (hostId !== hosts.activeHostId) { batchConfirmation.show = false; useToastStore().error('节点已切换，请重新选择项目。'); return; }
+  let receipt;
+  try { receipt = batchReceipt.begin({ action, projectIds: projects.map(project => project.id), hostId }); }
+  catch (error) { useToastStore().error(error.message); return; }
+  const generation = ++batchSubmitGeneration, authEpoch = getAuthEpoch();
+  const current = () => generation === batchSubmitGeneration && pageActive && route.name === 'services'
+    && hosts.activeHostId === hostId && authEpoch === getAuthEpoch();
+  stopJobPolling(); jobReadError.value = '';
+  batchConfirmation.show = false;
   batchSubmitting.value = true;
   busy.value = true; output.open = true; output.text = ''; output.action = action; output.name = String(projects.length) + ' 个项目';
-  output.projectId = ''; output.exitCode = null; output.failureReason = ''; output.resultConfirmed = false; output.running = true; batchTasks.value = [];
+  output.projectId = ''; output.hostId = hostId; output.exitCode = null; output.failureReason = ''; output.resultConfirmed = false; output.running = false; batchTasks.value = [];
+  // Save the fixed task URL before POST. Reload and navigation can only query it.
+  try { await router.replace({ query: { ...route.query, job: receipt.id } }); }
+  catch (error) {
+    batchReceipt.discardUnsent(receipt.id);
+    if (current()) { batchSubmitting.value = false; busy.value = false; output.failureReason = '任务地址保存失败，本次未提交。'; }
+    return;
+  }
+  if (!current()) { batchReceipt.discardUnsent(receipt.id); return; }
   try {
-    const job = await api.createProjectBatchJob(projects.map((project) => project.id), action);
-    batchConfirmation.show = false;
-    router.replace({ query: { ...route.query, job: job.id } });
-    await pollJob(job.id);
-  } catch (error) {
-    output.text = '[任务创建失败] ' + error.message;
-    output.failureReason = error.message; output.running = false;
-    busy.value = false;
-  } finally {
+    const job = await api.createProjectBatchJob(projects.map(project => project.id), action, { requestId: receipt.requestId, expectedHostId: hostId });
+    if (!current()) return;
+    if (job.id !== receipt.id) throw new Error('返回的任务标识与原请求不一致，请核对后台记录。');
+    batchReceipt.received(job);
     batchSubmitting.value = false;
+    activeJobId = job.id;
+    applyJob(job, false);
+    if (busy.value) jobPollTimer = setTimeout(() => void pollJob(job.id, false), 900);
+  } catch (error) {
+    if (!current()) return;
+    busy.value = false; output.running = false;
+    if (batchReceipt.rejected(error, receipt.id)) {
+      output.failureReason = error.message;
+      output.text = '[请求未执行] ' + error.message;
+      const query = { ...route.query }; delete query.job;
+      void router.replace({ query });
+    } else {
+      output.text = '[尚未确认接收状态] 请保留任务标识并查询原任务。';
+      batchSubmitting.value = false;
+      await pollJob(receipt.id, false);
+    }
+  } finally {
+    if (current()) batchSubmitting.value = false;
   }
 }
-function applyJob(job) {
-  output.open = true; output.action = job.action; output.name = job.context?.projectName || `${job.total} 个项目`;
+function applyJob(job, open = true) {
+  if (open) output.open = true; output.action = job.action; output.name = job.context?.projectName || `${job.total} 个项目`;
   output.projectId = job.type === 'project.deploy' ? job.context?.projectId || '' : '';
-  if (job.type === 'project.deploy') output.hostId = job.context?.hostId || '';
   output.failureReason = job.result?.ok === false ? job.result.message || job.persistenceWarning || '' : job.persistenceWarning || '';
   output.exitCode = ['queued', 'running'].includes(job.status) || job.result?.outcomeUnknown ? null : job.status === 'success' ? 0 : 1;
   batchTasks.value = job.items.map((item) => ({ id: item.id, name: item.projectName, status: job.result?.notExecutedProjectIds?.includes(item.projectId) ? 'skipped' : item.status }));
   output.text = job.items.map((item) => `\n\n===== ${item.projectName} =====\n${item.output || ''}`).join('');
   busy.value = ['queued', 'running'].includes(job.status);
-  output.running = busy.value;
+  output.running = busy.value; output.hostId = job.context?.hostId || '';
   if (!busy.value) { selectedIds.value = []; refresh(true); }
 }
-async function pollJob(jobId) {
+function stopJobPolling() {
+  jobPollGeneration++; activeJobId = ''; jobPollInFlight = false; jobQuerying.value = false;
+  clearTimeout(jobPollTimer); jobReadController?.abort(); jobReadController = null;
+}
+function closeOutput() { outputDisplayGeneration++; output.open = false; }
+async function pollJob(jobId, open = true) {
+  if (!pageActive || route.name !== 'services' || batchSubmitting.value) return;
   if (jobPollInFlight && activeJobId === jobId) return;
+  if (activeJobId !== jobId) stopJobPolling();
   clearTimeout(jobPollTimer);
-  activeJobId = jobId; jobPollInFlight = true;
+  activeJobId = jobId; jobPollInFlight = true; jobQuerying.value = true;
+  const generation = jobPollGeneration, authEpoch = getAuthEpoch(), displayGeneration = outputDisplayGeneration;
+  const controller = new AbortController(); jobReadController = controller;
+  const current = () => pageActive && route.name === 'services' && activeJobId === jobId
+    && generation === jobPollGeneration && authEpoch === getAuthEpoch();
   try {
-    const job = await api.getJob(jobId);
-    if (activeJobId !== jobId) return;
-    applyJob(job);
-  } catch (error) { output.text += `\n[任务读取失败] ${error.message}`; busy.value = false; }
-  finally { if (activeJobId === jobId) jobPollInFlight = false; }
-  if (busy.value && activeJobId === jobId) jobPollTimer = setTimeout(() => void pollJob(jobId), 900);
+    const job = await api.getJob(jobId, { signal: controller.signal });
+    if (!current()) return;
+    if (job.id !== jobId) throw new Error('返回的任务标识不一致，请核对后台记录。');
+    batchReceipt.received(job); jobReadError.value = '';
+    applyJob(job, open && displayGeneration === outputDisplayGeneration);
+  } catch (error) {
+    if (!current() || controller.signal.aborted) return;
+    jobReadError.value = error.status === 404 ? '暂未查到任务记录；这不能证明原请求未被接收。' : `任务状态读取失败：${error.message}`;
+    if (pendingBatch.value?.id === jobId) {
+      output.action = pendingBatch.value.action; output.name = `${pendingBatch.value.count} 个项目`;
+      output.hostId = pendingBatch.value.hostId; output.running = false; busy.value = false;
+    }
+    if (open && displayGeneration === outputDisplayGeneration) output.open = true;
+  } finally {
+    if (current()) { jobPollInFlight = false; jobQuerying.value = false; jobReadController = null; }
+  }
+  // An unavailable receipt is retried explicitly. Do not turn a 404 or timeout
+  // into another POST, nor repeatedly poll a broken connection in the background.
+  if (busy.value && current() && !jobReadError.value) jobPollTimer = setTimeout(() => void pollJob(jobId, false), 900);
+}
+function retryJobRead() {
+  const id = pendingBatch.value?.id || activeJobId || route.query.job;
+  if (id) void pollJob(String(id));
+}
+function resumeJobRead() {
+  const id = pendingBatch.value?.id || route.query.job;
+  if (id) void pollJob(String(id));
 }
 const focusNotice = ref('');
 async function focusProject() {
@@ -550,12 +627,12 @@ onMounted(async () => {
   startRealtime();
   void loadInspection();
 
-  if (route.query.job) void pollJob(String(route.query.job));
+  resumeJobRead();
   void openEnvFromQuery();
 });
 watch(() => route.query.job, (job) => {
-  if (route.name !== 'services') return;
-  if (job) void pollJob(String(job)); else { activeJobId = ''; clearTimeout(jobPollTimer); }
+  if (!pageActive || route.name !== 'services' || batchSubmitting.value) return;
+  if (job) void pollJob(String(job)); else stopJobPolling();
 });
 watch(kbFocusId, (id) => {
   if (route.name !== 'services' || !id) return;
@@ -601,13 +678,19 @@ function handleRestored(result) {
   void refresh(true);
 }
 function pausePage() {
+  batchSubmitGeneration++; batchSubmitting.value = false; batchConfirmation.show = false;
   output.open = false;
-  activeJobId = '';
-  clearTimeout(jobPollTimer);
+  stopJobPolling();
   controlController?.abort();
   controlController = null;
   stopRealtime();
 }
+watch(() => hosts.activeHostId, () => {
+  batchSubmitGeneration++; batchSubmitting.value = false; batchConfirmation.show = false;
+  stopJobPolling(); output.open = false; busy.value = false; selectedIds.value = [];
+});
+const stopAuthListener = onAuthEpochChange(() => { batchSubmitGeneration++; batchSubmitting.value = false; batchConfirmation.show = false; stopJobPolling(); output.open = false; busy.value = false; });
+onUnmounted(stopAuthListener);
 let activatedBefore = false;
 let pageActive = true;
 let pageActivationToken = 0;
@@ -618,13 +701,16 @@ onActivated(async () => {
   await store.refresh(false);
   if (!pageActive || activationToken !== pageActivationToken) return;
   startRealtime();
-  if (route.query.job) void pollJob(String(route.query.job));
+  resumeJobRead();
 });
 onDeactivated(() => { pageActive = false; pageActivationToken += 1; pausePage(); });
 onUnmounted(() => { pageActive = false; pageActivationToken += 1; pausePage(); });
 </script>
 
 <style scoped>
+.batch-receipt-notice { display: block; font-size: 12px; }
+.batch-receipt-notice p { margin: 6px 0; line-height: 1.7; }
+.batch-receipt-notice code { display: block; overflow-wrap: anywhere; font-size: 11px; }
 .service-group-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;background:var(--panel-surface);border:1px solid var(--line-subtle);border-radius:8px;margin-bottom:10px;flex-wrap:wrap}.service-group-toggle{display:flex;align-items:center;gap:8px;text-align:left;min-width:0}.service-group-toggle strong{overflow-wrap:anywhere}.service-group-toggle span{font-size:12px;color:var(--text-soft)}.service-group-content{margin-left:20px;padding-left:12px;border-left:1px solid var(--line-subtle)}
 @media(max-width:600px){.service-group-content{margin-left:8px;padding-left:8px}}
 

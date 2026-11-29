@@ -327,11 +327,13 @@ export async function previewFetch(input, options = {}) {
   if (path === '/ai/fetch-models' && method === 'POST') return json({ models: ['demo-tool-model', 'demo-backup-model'] });
   if (path === '/ai/config' && method === 'POST') return json(aiConfig());
   if (path === '/jobs' && method === 'POST') {
-    const id = 'demo-job-' + serial++;
+    const id = body.requestId ? 'batch-' + body.requestId : 'demo-job-' + serial++;
+    if (jobs.has(id)) return json(jobs.get(id));
+    if (body.expectedHostId && body.expectedHostId !== 'local') return json({ code: 'BATCH_HOST_CHANGED', message: '目标节点已变化' }, 409);
     const selected = projects.filter(p => body.projectIds?.includes(p.id));
     if (!['up', 'stop', 'restart'].includes(body.action)) return unsupported();
     for (const p of selected) { p.status = body.action === 'stop' ? 'stopped' : 'running'; for (const c of p.containers) { c.state = body.action === 'stop' ? 'exited' : 'running'; c.health = body.action === 'stop' ? '' : 'healthy'; } }
-    const job = { id, action: body.action, status: 'success', total: selected.length, completed: selected.length, items: selected.map(p => ({ projectId: p.id, projectName: p.projectName, status: 'success', output: '模拟操作完成，未连接 Docker。', exitCode: 0 })) };
+    const job = { id, type: 'project.batch', context: { hostId: 'local', requestId: body.requestId }, action: body.action, status: 'success', total: selected.length, completed: selected.length, items: selected.map(p => ({ projectId: p.id, projectName: p.projectName, status: 'success', output: '模拟操作完成，未连接 Docker。', exitCode: 0 })) };
     jobs.set(id, job); broadcast(); return json(job);
   }
   if (path === '/personal/maintenance/ai-retention' && method === 'PUT') {

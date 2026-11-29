@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import db, {
   addOperation,
   createBackgroundJob,
@@ -15,7 +15,8 @@ import {
 import { emitJobUpdate } from './job-events.js';
 import { createRedactedOutputStream } from '../lib/redacted-output-stream.js';
 import { redactSecrets } from '../lib/secret-redactor.js';
-import { jobObservations, persistObservedJob, reserveJobObservationCapacity, STORAGE_WARNING } from './job-observations.js';
+import { getObservedBackgroundJob, jobObservations, persistObservedJob, reserveJobObservationCapacity, STORAGE_WARNING } from './job-observations.js';
+import { getActiveHostId, getHost, hostConnectionRevision } from './docker-hosts.js';
 
 const ACTIONS = new Set(['up', 'restart', 'stop', 'pull', 'ps']);
 
@@ -23,19 +24,43 @@ export function initializeBackgroundJobs() {
   return interruptRunningBackgroundJobs();
 }
 
-export async function createProjectBatchJob(projectIds, action) {
+export async function createProjectBatchJob(projectIds, action, { requestId, expectedHostId } = {}) {
   if (!ACTIONS.has(action)) throw Object.assign(new Error('不支持的批量操作'), { statusCode: 400 });
   if (!Array.isArray(projectIds) || !projectIds.length || projectIds.length > 100 || projectIds.some((id) => typeof id !== 'string')) {
     throw Object.assign(new Error('项目选择格式无效'), { statusCode: 400 });
   }
   const uniqueIds = [...new Set(projectIds)];
+  if (requestId !== undefined && (typeof requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)
+    || typeof expectedHostId !== 'string' || !expectedHostId || expectedHostId.length > 200)) {
+    throw Object.assign(new Error('批量请求标识和目标节点格式无效'), { statusCode: 400 });
+  }
+  const id = requestId === undefined ? randomUUID() : `batch-${requestId.toLowerCase()}`;
+  const fingerprint = requestId === undefined ? null : createHash('sha256').update(JSON.stringify([uniqueIds, action, expectedHostId])).digest('hex');
+  const previousRequest = () => {
+    if (!fingerprint) return null;
+    const previous = getObservedBackgroundJob(id);
+    if (previous && (previous.type !== 'project.batch' || previous.context?.requestFingerprint !== fingerprint)) {
+      throw Object.assign(new Error('请求标识已用于不同的批量操作，请核对原任务。'), { statusCode: 422, code: 'BATCH_REQUEST_REUSED' });
+    }
+    return previous;
+  };
+  // A repeated receipt lookup must not scan, schedule or require the old node
+  // to still be selected. Interrupted and queued records are also read-only.
+  const previous = previousRequest();
+  if (previous) return previous;
+  const hostId = expectedHostId ?? getActiveHostId();
+  if (hostId !== getActiveHostId()) throw batchHostChanged();
+  const context = { hostId, hostName: getHost(hostId)?.name || hostId, hostRevision: hostConnectionRevision(hostId),
+    ...(fingerprint ? { requestId: requestId.toLowerCase(), requestFingerprint: fingerprint } : {}) };
   const projects = await scanProjects();
+  const concurrent = previousRequest();
+  if (concurrent) return concurrent;
+  assertBatchHost(context);
   const selected = uniqueIds.map((id) => projects.find((project) => project.id === id));
   if (selected.some((project) => !project)) throw Object.assign(new Error('选择中包含当前未发现的项目'), { statusCode: 400 });
   for (const project of selected) assertProjectActionAllowed(project, action);
   reserveJobObservationCapacity();
-  const id = randomUUID();
-  const job = createBackgroundJob({ id, type: 'project.batch', action, projects: selected });
+  const job = createBackgroundJob({ id, type: 'project.batch', action, projects: selected, context });
   jobObservations.set(id, { job, started: false, finished: false });
   emitJobUpdate(id, { event: 'created' });
   queueMicrotask(() => {
@@ -45,6 +70,15 @@ export async function createProjectBatchJob(projectIds, action) {
     });
   });
   return job;
+}
+
+function batchHostChanged() {
+  return Object.assign(new Error('批量操作所属节点或连接配置已变化，请核对节点后重新选择项目。'), { statusCode: 409, code: 'BATCH_HOST_CHANGED' });
+}
+
+function assertBatchHost(context) {
+  if (!context?.hostId) return; // Legacy persisted jobs have no node binding.
+  if (context.hostId !== getActiveHostId() || !getHost(context.hostId) || hostConnectionRevision(context.hostId) !== context.hostRevision) throw batchHostChanged();
 }
 
 const HISTORY_WARNING = '\n[操作历史未能保存；命令结果不因此改变，请保留本任务记录。]\n';
@@ -123,11 +157,14 @@ export async function runProjectBatchJob(jobId, deps = {}) {
     }
     item.status = 'running'; item.startedAt = new Date().toISOString();
     notify('item', { itemId: item.id, status: 'running', completed });
-    let project, prepared, code = 1, unknown = false;
+    let project, prepared, code = 1, unknown = false, hostChanged = false;
     try {
+      assertBatchHost(job.context);
       project = await findProject(item.projectId);
+      assertBatchHost(job.context);
       if (!project) throw new Error('项目已不可见');
       prepared = await prepareProjectAction(project, job.action);
+      assertBatchHost(job.context);
       executionStarted = true; observation.started = true;
       code = await prepared.run((type, text) => {
         if (!accepting) return;
@@ -139,6 +176,7 @@ export async function runProjectBatchJob(jobId, deps = {}) {
       if (!Number.isInteger(code) || code < 0 || [124, 137, 143].includes(code)) { code = null; unknown = true; }
     } catch (error) {
       append(redactSecrets(error?.message || '批量项目操作失败') + '\n');
+      hostChanged = ['BATCH_HOST_CHANGED', 'HOST_CHANGED'].includes(error?.code);
       // Only a returned exit code confirms the command outcome. Transport and
       // executor exceptions after dispatch may follow an actual remote write.
       unknown = executionStarted;
@@ -146,6 +184,9 @@ export async function runProjectBatchJob(jobId, deps = {}) {
     } finally {
       accepting = false;
       for (const stream of streams.values()) stream.end();
+    }
+    if (!executionStarted && hostChanged) {
+      interruptBatch(observation, null, false); return;
     }
     if (unknown) { Object.assign(item, { exitCode: code }); interruptBatch(observation, item, true); return; }
     const status = code === 0 ? 'success' : 'failed';

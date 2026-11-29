@@ -39,15 +39,17 @@ export default async function jobRoutes(fastify) {
             items: { type: 'string', minLength: 1, maxLength: 200 },
           },
           action: { type: 'string', enum: ['up', 'restart', 'stop', 'pull', 'ps'] },
+          requestId: { type: 'string', format: 'uuid' },
+          expectedHostId: { type: 'string', minLength: 1, maxLength: 200 },
         },
       },
     },
   }, async (request, reply) => {
     try {
-      const job = await createProjectBatchJob(request.body?.projectIds, request.body?.action);
+      const job = await createProjectBatchJob(request.body?.projectIds, request.body?.action, request.body);
       return reply.code(202).send(job);
     } catch (error) {
-      return reply.code(error.statusCode || 500).send({ error: 'job_create_failed', message: error.message });
+      return reply.code(error.statusCode || 500).send({ error: 'job_create_failed', message: error.message, ...(error.code ? { code: error.code } : {}) });
     }
   });
 

@@ -17,7 +17,10 @@
         </div>
       </div>
     </div>
-    <div v-if="!batchTasks.length" class="operation-result" role="status" aria-live="polite" :data-state="running ? 'running' : failed ? 'failed' : exitCode === 0 ? 'success' : 'unknown'">
+    <div v-if="receiptMessage" class="operation-result" role="status" aria-live="polite" data-state="unknown">
+      <CircleHelp class="h-5 w-5 shrink-0" /><div><strong>任务接收与状态待核对</strong><p>{{ receiptMessage }}</p><button class="btn-secondary btn-sm mt-2" :disabled="querying" @click="$emit('query')">{{ querying ? '查询中…' : '重新查询任务' }}</button></div>
+    </div>
+    <div v-else-if="!batchTasks.length" class="operation-result" role="status" aria-live="polite" :data-state="running ? 'running' : failed ? 'failed' : exitCode === 0 ? 'success' : 'unknown'">
       <LoaderCircle v-if="running" class="h-5 w-5 animate-spin" /><CircleX v-else-if="failed" class="h-5 w-5" /><CircleCheck v-else-if="exitCode === 0" class="h-5 w-5" /><CircleHelp v-else class="h-5 w-5" />
       <div><strong>{{ running ? '正在执行' : failed ? '执行失败' : exitCode === 0 ? '命令执行成功' : '尚未确认执行结果' }}</strong><p>{{ running ? '输出会实时更新，关闭面板不会发送停止命令。' : failed ? (failureReason || '查看下方输出定位原因，也可以交给 AI 分析。') : exitCode === 0 ? '命令退出码为 0；请继续确认容器状态与业务是否正常。' : '没有收到退出码。请检查项目状态，避免重复提交操作。' }}</p></div>
     </div>
@@ -60,11 +63,13 @@ const props = defineProps({
   exitCode: { type: Number, default: null },
   running: { type: Boolean, default: false },
   failureReason: { type: String, default: '' },
+  receiptMessage: { type: String, default: '' },
+  querying: { type: Boolean, default: false },
   batchTasks: { type: Array, default: () => [] },
   batchProgress: { type: Number, default: 0 },
   completedCount: { type: Number, default: 0 },
 });
-const emit = defineEmits(['close', 'diagnose', 'inspect', 'logs', 'review']);
+const emit = defineEmits(['close', 'diagnose', 'inspect', 'logs', 'review', 'query']);
 const { verification, checking, verify } = useOperationVerification(props);
 const outputRef = ref(null);
 const followOutput = ref(true);
@@ -105,7 +110,7 @@ const failed = computed(() => {
   if (props.exitCode != null) return props.exitCode !== 0;
   return false;
 });
-useEscapeKey({ active: computed(() => true), onClose: () => emit('close'), layer: 'drawer', lockBody: true });
+useEscapeKey({ active: computed(() => true), onClose: () => emit('close'), layer: 'drawer', lockBody: true, closeOnQueryChange: false });
 function statusLabel(status) { return ({ pending: '等待', running: '执行中', success: '成功', failed: '失败', interrupted: '待核对', skipped: '未执行' })[status] || status; }
 </script>
 
