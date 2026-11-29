@@ -64,6 +64,42 @@ test('通知并发派发合并，恢复后旧触发通知失效', async () => {
   await deliverSreAlerts({ config: () => notifications, now: () => base + 150000, send: async () => ({ ok: true }) });
   assert.equal(listAlertDeliveries().find(row => row.alertKey === 'b' && row.transition === 'firing').status, 'superseded');
 });
+test('接收端已确认但成功记录写入失败时保留未知，不再次发送', async () => {
+  observe('receipt', 'bad', base); observe('receipt', 'bad', base + 30000);
+  let calls = 0, clock = base + 60000;
+  db.exec(`CREATE TEMP TRIGGER fail_notification_receipt BEFORE UPDATE OF status ON sre_alert_deliveries
+    WHEN NEW.status='sent' BEGIN SELECT RAISE(FAIL, 'simulated receipt write failure'); END`);
+  const options = { config: () => notifications, now: () => clock, send: async () => { calls++; return { ok: true }; } };
+  try {
+    await deliverSreAlerts(options);
+    assert.equal(listAlertDeliveries()[0].status, 'outcome_unknown');
+    assert.match(listAlertDeliveries()[0].error, /已确认.*未能保存/);
+    clock += 600000;
+    await deliverSreAlerts(options);
+    recoverAlertDeliveries(clock);
+    await deliverSreAlerts(options);
+    assert.equal(calls, 1);
+    assert.equal(listAlertDeliveries()[0].attempts, 1);
+  } finally { db.exec('DROP TRIGGER fail_notification_receipt'); }
+});
+test('成功和未知结果都无法落库时保留已领取记录，重启恢复也不会重发', async () => {
+  observe('receipt-unavailable', 'bad', base); observe('receipt-unavailable', 'bad', base + 30000);
+  let calls = 0, clock = base + 60000;
+  db.exec(`CREATE TEMP TRIGGER fail_notification_outcome BEFORE UPDATE OF status ON sre_alert_deliveries
+    WHEN NEW.status IN ('sent','outcome_unknown') BEGIN SELECT RAISE(FAIL, 'simulated database unavailable'); END`);
+  const options = { config: () => notifications, now: () => clock, send: async () => { calls++; return { ok: true }; } };
+  try {
+    await assert.rejects(deliverSreAlerts(options), /simulated database unavailable/);
+    assert.equal(listAlertDeliveries()[0].status, 'sending');
+    clock += 600000;
+    await deliverSreAlerts(options);
+    assert.equal(calls, 1);
+  } finally { db.exec('DROP TRIGGER fail_notification_outcome'); }
+  recoverAlertDeliveries(clock);
+  await deliverSreAlerts(options);
+  assert.equal(listAlertDeliveries()[0].status, 'outcome_unknown');
+  assert.equal(calls, 1);
+});
 test('错误预算按时间积分，短故障不会单凭瞬时失败触发长窗口；缺测不算成功', () => {
   const samples = Array.from({ length: 120 }, (_, i) => ({ sampled_at: base + i * 30000, outcome: i === 119 ? 'bad' : 'good' }));
   const result = burnWindow(samples, { now: base + 3600000, windowMs: 3600000, targetPercent: 99.9 });

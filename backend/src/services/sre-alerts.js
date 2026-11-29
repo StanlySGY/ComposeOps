@@ -91,11 +91,25 @@ export function deliverSreAlerts({ send = sendNotification, now = Date.now, conf
       try {
         const result = await send(row.title, row.body, { enabled: true, channels: [channel] });
         if (!result?.ok || result.results?.some(item => !item.ok)) throw new Error('接收渠道未确认发送成功');
-        db.prepare("UPDATE sre_alert_deliveries SET status='sent',updated_at=?,error='' WHERE id=?").run(now(), row.id);
       } catch (error) {
         const attempts = row.attempts + 1;
         db.prepare('UPDATE sre_alert_deliveries SET status=?,next_at=?,updated_at=?,error=? WHERE id=?')
           .run(attempts >= 5 ? 'failed' : 'retry', now() + Math.min(3600000, 30000 * 2 ** attempts), now(), String(redactSecretValue(error.message)).slice(0, 500), row.id);
+        continue;
+      }
+      // Delivery and recording its receipt are separate outcomes. A database
+      // failure after acknowledgement must never queue the external side effect again.
+      try {
+        db.prepare("UPDATE sre_alert_deliveries SET status='sent',updated_at=?,error='' WHERE id=? AND status='sending'").run(now(), row.id);
+      } catch (error) {
+        try {
+          db.prepare("UPDATE sre_alert_deliveries SET status='outcome_unknown',updated_at=?,error=? WHERE id=? AND status='sending'")
+            .run(now(), '通知渠道已确认发送，但结果未能保存；请核对接收端，系统不会自动重发', row.id);
+        } catch {
+          // Keep the durable sending claim when storage is still unavailable.
+          // Startup recovery will mark it unknown; normal polling cannot resend it.
+          throw error;
+        }
       }
     }
     return rows.length;
