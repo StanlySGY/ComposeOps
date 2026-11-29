@@ -26,6 +26,7 @@
     <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
     <div v-if="feedback" ref="feedbackEl" class="section-panel space-y-3 text-sm" role="status" tabindex="-1">
       <p>{{ feedback.text }}</p>
+      <p v-if="feedback.notificationWarning" class="mt-2 text-sm text-status-warn">{{ feedback.notificationWarning }}</p>
       <router-link v-if="feedback.projectId" class="btn-primary btn-sm inline-flex" :to="{ path: '/services', query: { focus: feedback.projectId, from: 'review' } }">检查并应用配置</router-link>
     </div>
 
@@ -173,6 +174,7 @@ import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMoun
 import { usePullRefresh } from '../composables/usePullRefresh.js';
 import { FileCode2, GitBranch, HardDrive, History, RefreshCw, RotateCcw } from 'lucide-vue-next';
 import { api } from '../api/client.js';
+import { gitopsNotificationWarning } from '../lib/gitops-result.js';
 import { appendOperationOutput, boundOperationOutput } from '../lib/operation-feedback.js';
 import { getRollbackableProjects } from '../lib/rollback-projects.js';
 import { useServicesStore } from '../stores/services.js';
@@ -406,7 +408,7 @@ async function doRollbackGitops(repo, commitHash) {
     if (result?.ok !== true) throw new Error('未收到回滚成功确认');
     gitopsRepos.value = gitopsRepos.value.map(item => item.id === repo.id ? { ...item, lastCommit: commitHash, status: 'rolled_back' } : item);
     showGitopsHistory.value = false; cancelConfirmation(); needsReload = true;
-    feedback.value = { text: `「${repo.name}」工作区已回滚到 ${commitHash.slice(0, 7)}；运行中的容器尚未应用此配置。`, projectId: repo.projectId };
+    feedback.value = { text: `「${repo.name}」工作区已回滚到 ${commitHash.slice(0, 7)}；运行中的容器尚未应用此配置。`, projectId: repo.projectId, notificationWarning: gitopsNotificationWarning(result.notification) };
     await nextTick(); if (currentContext(context)) feedbackEl.value?.focus();
   } catch (e) {
     if (currentContext(context)) confirmError.value = e.message || '回滚失败';

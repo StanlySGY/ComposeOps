@@ -119,7 +119,9 @@ function withRepoOperation(repoId, operation, fn) {
   return Promise.resolve()
     .then(fn)
     .then((result) => {
-      recordEvent({ eventType: 'gitops', source: 'gitops', title: `GitOps ${operation}完成`, detail: result.message || '', status: 'resolved', payload: { repoId, commit: result.commit, to: `/gitops?repo=${encodeURIComponent(repoId)}&from=ops-center` } });
+      recordEvent({ eventType: 'gitops', source: 'gitops', title: `GitOps ${operation}完成`, detail: result.message || '', status: 'resolved',
+        severity: ['failed', 'partial', 'outcome_unknown'].includes(result.notification?.status) ? 'warning' : 'info',
+        payload: { repoId, commit: result.commit, ...(result.notification ? { notification: result.notification } : {}), to: `/gitops?repo=${encodeURIComponent(repoId)}&from=ops-center` } });
       return result;
     }, (error) => {
       recordEvent({ eventType: 'gitops', source: 'gitops', title: `GitOps ${operation}失败`, detail: error.message, severity: 'warning', payload: { repoId, to: `/gitops?repo=${encodeURIComponent(repoId)}&from=ops-center` } });
@@ -407,12 +409,20 @@ async function rollbackGitOpsRepoUnlocked(id, commitHash) {
 
     patchRepoState(id, { lastSync: new Date().toISOString(), lastCommit: commit, status: 'rolled_back', lastError: null });
 
-    await sendNotification(
-      'GitOps 版本回滚',
-      `仓库 ${repo.name} 已回滚到提交 ${commit.slice(0, 7)}: ${commitMsg}`
-    );
-
-    return { ok: true, commit, message: commitMsg };
+    // The file operation is already complete. Delivery is a separate outcome:
+    // surfacing it as rollback failure would invite a destructive repeat.
+    let notification;
+    try {
+      const receipt = await sendNotification(
+        'GitOps 版本回滚',
+        `仓库 ${repo.name} 已回滚到提交 ${commit.slice(0, 7)}: ${commitMsg}`,
+      );
+      notification = { status: receipt.skipped ? 'skipped'
+        : receipt.results?.some(item => !item.ok) ? 'partial' : 'sent' };
+    } catch (error) {
+      notification = { status: error.outcomeUnknown ? 'outcome_unknown' : 'failed' };
+    }
+    return { ok: true, commit, message: commitMsg, notification };
   } catch (error) {
     throw Object.assign(new Error(`版本回滚失败: ${error.message}`), { statusCode: 502 });
   }

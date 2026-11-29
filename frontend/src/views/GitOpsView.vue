@@ -22,6 +22,7 @@
     </section>
     <div v-if="feedback" ref="feedbackEl" tabindex="-1" :role="feedback.error ? 'alert' : 'status'" class="gitops-feedback" :class="{ 'is-error': feedback.error }">
       <p>{{ feedback.text }}</p>
+      <p v-if="feedback.notificationWarning" class="mt-2 text-sm text-status-warn">{{ feedback.notificationWarning }}</p>
       <div v-if="feedback.projectId" class="mt-3 flex flex-wrap gap-2">
         <RouterLink class="btn-primary btn-sm" :to="deepLink('/services', { focus: feedback.projectId, from: 'gitops' })">检查并应用配置<ArrowUpRight class="h-3.5 w-3.5" /></RouterLink>
         <RouterLink class="btn-secondary btn-sm" :to="deepLink('/compose', { projectId: feedback.projectId, from: 'gitops' })">查看配置文件</RouterLink>
@@ -250,6 +251,7 @@ import { computed, ref, nextTick, watch, onActivated, onDeactivated, onMounted, 
 import { useRoute } from 'vue-router';
 import { GitBranch, History, Plus, RefreshCw, Search, ArrowUpRight } from 'lucide-vue-next';
 import { api } from '../api/client.js';
+import { gitopsNotificationWarning } from '../lib/gitops-result.js';
 import { deepLink } from '../lib/deep-links.js';
 import { useToastStore } from '../stores/toast.js';
 import { usePullRefresh } from '../composables/usePullRefresh.js';
@@ -394,8 +396,8 @@ function patchRepo(repo) {
   if (existing) Object.assign(existing, repo); else repos.value = [...repos.value, repo];
   if (currentRepo.value?.id === repo.id) currentRepo.value = { ...currentRepo.value, ...repo };
 }
-async function announce(text, projectId = '', error = false) {
-  feedback.value = { text, projectId, error };
+async function announce(text, projectId = '', error = false, notificationWarning = '') {
+  feedback.value = { text, projectId, error, notificationWarning };
   toast[error ? 'error' : 'success'](text);
   await nextTick();
   feedbackEl.value?.focus({ preventScroll: true });
@@ -494,7 +496,7 @@ async function confirmRollback() {
     if (!currentMutation(token)) return;
     patchRepo({ id: target.repo.id, lastCommit: data.commit, status: 'rolled_back', lastError: null });
     rollbackTarget.value = null; showHistoryModal.value = false;
-    await announce(`${target.repo.name} 工作区已回滚到 ${data.commit.slice(0, 7)}，尚未应用到容器。`, target.repo.projectId);
+    await announce(`${target.repo.name} 工作区已回滚到 ${data.commit.slice(0, 7)}，尚未应用到容器。`, target.repo.projectId, false, gitopsNotificationWarning(data.notification));
     if (currentMutation(token)) refreshAfterMutation(token);
   } catch (error) { if (currentMutation(token)) rollbackError.value = error.message || '回滚失败，请重试'; }
   finally { if (currentMutation(token)) rollingBack.value = false; }

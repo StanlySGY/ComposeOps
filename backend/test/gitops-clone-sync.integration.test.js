@@ -211,3 +211,41 @@ test('gitops HTTP contract: bounded history, editable payload and file-only roll
     assert.ok(row.scannedAt);
   } finally { await app.close(); }
 });
+
+test('gitops integration: 通知拒绝或回执丢失不把已完成的文件回滚报告为失败', async t => {
+  const { getSetting, setSetting } = await import('../src/lib/db.js');
+  const { queryEvents } = await import('../src/services/event-center.js');
+  const previousConfig = getSetting('notifications.config', '{}');
+  t.after(() => setSetting('notifications.config', previousConfig));
+  let outcome = 'failed', calls = 0;
+  const receiver = createServer((request, response) => {
+    request.resume();
+    request.on('end', () => {
+      calls++;
+      if (outcome === 'outcome_unknown') response.destroy();
+      else response.writeHead(outcome === 'sent' || (outcome === 'partial' && request.url === '/notify') ? 204 : 401).end();
+    });
+  });
+  await new Promise(resolve => receiver.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { receiver.closeAllConnections(); await new Promise(resolve => receiver.close(resolve)); });
+  for (const status of ['failed', 'outcome_unknown', 'sent', 'partial', 'skipped']) {
+    outcome = status;
+    const endpoint = `http://127.0.0.1:${receiver.address().port}`;
+    setSetting('notifications.config', JSON.stringify({ enabled: status !== 'skipped', channels: [
+      { type: 'webhook', enabled: true, endpoint: endpoint + '/notify' },
+      { type: 'bark', enabled: status === 'partial', endpoint: endpoint + '/reject' },
+    ] }));
+    const repo = addTestRepo('receipt-' + status);
+    await syncGitOpsRepo(repo.id);
+    const target = (await getGitOpsHistory(repo.id)).commits.at(-1).hash;
+    const result = await rollbackGitOpsRepo(repo.id, target);
+    assert.equal(result.ok, true);
+    assert.equal(result.notification.status, status);
+    assert.equal(git(['rev-parse', 'HEAD'], repo.localPath), target);
+    assert.equal(readFileSync(join(repo.localPath, 'release.txt'), 'utf8'), 'release-1\n');
+    assert.equal(listGitOpsRepos().find(item => item.id === repo.id).status, 'rolled_back');
+    const event = queryEvents({ eventType: 'gitops' }).find(item => item.payload?.repoId === repo.id && item.title === 'GitOps 回滚完成');
+    assert.equal(event.payload.notification.status, status);
+  }
+  assert.equal(calls, 5);
+});

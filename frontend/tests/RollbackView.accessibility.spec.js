@@ -206,7 +206,7 @@ it('首次项目刷新期间离开标签，回来后仍加载备份', async () =
 
 const gitRepo = { id: 'repo-a', name: '仓库 A', projectId: 'a', lastCommit: 'a'.repeat(40) };
 const gitCommit = { hash: 'b'.repeat(40), message: '合成历史提交', author: '测试', date: '2026-11-28' };
-function mockGitops({ heldHistory = false, rollbackFailure = false } = {}) {
+function mockGitops({ heldHistory = false, rollbackFailure = false, notification } = {}) {
   let releaseHistory;
   const requests = [];
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
@@ -216,7 +216,7 @@ function mockGitops({ heldHistory = false, rollbackFailure = false } = {}) {
       if (heldHistory) await new Promise(resolve => { releaseHistory = resolve; });
       body = { commits: [gitCommit] };
     }
-    if (url.endsWith('/rollback')) { body = rollbackFailure ? { message: '仓库暂时忙碌' } : { ok: true, commit: gitCommit.hash }; status = rollbackFailure ? 409 : 200; }
+    if (url.endsWith('/rollback')) { body = rollbackFailure ? { message: '仓库暂时忙碌' } : { ok: true, commit: gitCommit.hash, notification }; status = rollbackFailure ? 409 : 200; }
     return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   }));
   return { requests, release: () => releaseHistory() };
@@ -244,6 +244,15 @@ it('GitOps 回滚成功明确说明工作区变化，保留后续检查入口', 
   await wrapper.findAll('button').find(button => button.text() === '回滚').trigger('click');
   await wrapper.get('.confirm-stub button').trigger('click'); await flushPromises();
   expect(wrapper.text()).toContain('工作区已回滚'); expect(wrapper.text()).toContain('运行中的容器尚未应用');
+});
+
+it.each(['failed', 'outcome_unknown', 'partial'])('回滚中心区分工作区成功与 %s 通知结果', async status => {
+  const fixture = mockGitops({ notification: { status } }); wrapper = mountView(); await flushPromises(); await openHistory();
+  await wrapper.findAll('button').find(button => button.text() === '回滚').trigger('click');
+  await wrapper.get('.confirm-stub button').trigger('click'); await flushPromises();
+  expect(wrapper.find('.confirm-stub').exists()).toBe(false);
+  expect(wrapper.text()).toContain('工作区已回滚'); expect(wrapper.text()).toContain('无需重复回滚');
+  expect(fixture.requests.filter(item => item.url.endsWith('/rollback'))).toHaveLength(1);
 });
 
 it('身份变化后迟到的 GitOps 历史不能继续显示', async () => {

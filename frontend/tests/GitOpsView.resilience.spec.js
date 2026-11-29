@@ -86,6 +86,17 @@ describe('GitOps 连续操作、失败恢复与上下文隔离', () => {
     mocks.route.query.repo = a.id; const vm = await mountView(); expect(vm.showHistoryModal).toBe(true);
     vm.showHistoryModal = false; await vm.loadRepos(); expect(vm.showHistoryModal).toBe(false);
   });
+  it.each(['failed', 'outcome_unknown', 'partial'])('回滚完成时单独显示 %s 通知状态，不保留重复执行窗口', async status => {
+    mocks.api.rollbackGitOpsRepo.mockResolvedValue({ ok: true, commit: 'bbbbbbb2', notification: { status } });
+    const vm = await mountView(); await vm.loadHistory(a.id); vm.rollback('bbbbbbb2');
+    await vm.confirmRollback(); await flushPromises();
+    expect(vm.rollbackTarget).toBeNull(); expect(vm.showHistoryModal).toBe(false);
+    const feedback = wrapper.get('.gitops-feedback');
+    expect(feedback.text()).toContain('工作区已回滚');
+    expect(feedback.text()).toContain('通知'); expect(feedback.text()).toContain('无需重复回滚');
+    expect(mocks.api.rollbackGitOpsRepo).toHaveBeenCalledTimes(1);
+    expect(mocks.toast.error).not.toHaveBeenCalled();
+  });
   it('读取项目失败可见局部重试，不把失败当成没有项目', async () => {
     mocks.api.getProjects.mockRejectedValueOnce(new Error('项目服务断开')); const vm = await mountView(); vm.openAddModal(); await flushPromises();
     expect(wrapper.get('[role="dialog"]').text()).toContain('项目服务断开');

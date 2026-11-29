@@ -33,7 +33,7 @@ async function install(page, query = '') {
       if (method === 'PATCH') { Object.assign(f.repos[0], payload); return json(f.repos[0]); }
       if (method === 'DELETE') { f.repos = []; return json({ ok: true }); }
       if (path.endsWith('/sync')) { Object.assign(f.repos[0], { lastCommit: 'cccccccc', status: 'synced', lastSync: '2026-11-09T00:00:00Z' }); return json({ ok: true, commit: 'cccccccc', hasChanges: true, syncedAt: '2026-11-09T00:00:00Z' }); }
-      if (path.endsWith('/rollback')) { Object.assign(f.repos[0], { lastCommit: payload.commitHash, status: 'rolled_back' }); return json({ ok: true, commit: payload.commitHash }); }
+      if (path.endsWith('/rollback')) { Object.assign(f.repos[0], { lastCommit: payload.commitHash, status: 'rolled_back' }); return json({ ok: true, commit: payload.commitHash, notification: f.notification }); }
       if (method === 'POST') { const repo = { ...payload, id: 'repo-new', status: 'pending' }; f.repos.push(repo); return json(repo); }
       return json({});
     };
@@ -45,6 +45,21 @@ async function install(page, query = '') {
 }
 const card = page => page.locator('.gitops-repo').filter({ hasText: '缓存基础设施' });
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
+
+test('通知回执丢失时仍确认文件回滚，窄屏提示不会引导重复执行', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 780 }); const errors = await install(page);
+  await page.evaluate(() => { window.gitopsFixture.notification = { status: 'outcome_unknown' }; });
+  await card(page).getByRole('button', { name: '历史', exact: true }).click();
+  await dialog(page, '提交历史 · 缓存基础设施').getByRole('button', { name: '回滚', exact: true }).click();
+  await dialog(page, '回滚 GitOps 仓库').getByRole('button', { name: '确认回滚', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const feedback = page.locator('.gitops-feedback');
+  await expect(feedback).toContainText('工作区已回滚'); await expect(feedback).toContainText('通知送达状态未知');
+  await expect(feedback).toContainText('无需重复回滚'); await expect(feedback).toBeInViewport();
+  await noOverflow(page); await page.screenshot({ path: testInfo.outputPath('gitops-notification-320.png') });
+  expect(await page.evaluate(() => window.gitopsFixture.calls.filter(item => item.path.endsWith('/rollback')).length)).toBe(1);
+  expect(errors).toEqual([]);
+});
 async function release(page) { await page.evaluate(() => { window.gitopsFixture.hold = false; window.gitopsFixture.release(); }); }
 async function noOverflow(page) { expect(await page.locator('.app-main').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true); }
 

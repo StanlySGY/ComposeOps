@@ -21,7 +21,7 @@ async function install(page) {
         if (f.holdRollback) await new Promise(resolve => { f.releaseRollback = resolve; });
         if (f.failRollback) return json({ message: '仓库暂时忙碌' }, 409);
         repo.lastCommit = JSON.parse(init.body).commitHash;
-        return json({ ok: true, commit: repo.lastCommit });
+        return json({ ok: true, commit: repo.lastCommit, notification: f.notification });
       }
       return original(input, init);
     };
@@ -32,6 +32,17 @@ async function install(page) {
 }
 const historyModal = page => page.getByRole('dialog', { name: '提交历史 · 合成测试仓库', exact: true });
 const confirmModal = page => page.getByRole('dialog', { name: '回滚 GitOps 仓库', exact: true });
+
+test('通知失败单独提示，回滚中心关闭确认框并保留配置检查入口', async ({ page }) => {
+  const open = await install(page); await page.evaluate(() => { window.rollbackFixture.notification = { status: 'failed' }; });
+  await open.click(); await historyModal(page).getByRole('button', { name: '回滚', exact: true }).click();
+  await confirmModal(page).getByRole('button', { name: '确认回滚', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const feedback = page.getByRole('status').filter({ hasText: '工作区已回滚' });
+  await expect(feedback).toContainText('回滚通知发送失败'); await expect(feedback).toContainText('无需重复回滚');
+  await expect(feedback.getByRole('link', { name: '检查并应用配置', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.rollbackFixture.writes.length)).toBe(1);
+});
 
 test('历史立即打开，关闭取消读取；错误原位重试', async ({ page }) => {
   const open = await install(page); await page.evaluate(() => { window.rollbackFixture.holdHistory = true; });
