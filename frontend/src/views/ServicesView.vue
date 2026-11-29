@@ -424,8 +424,11 @@ async function confirmBatch() {
 }
 function applyJob(job) {
   output.open = true; output.action = job.action; output.name = job.context?.projectName || `${job.total} 个项目`;
-  if (job.type === 'project.deploy') { output.projectId = job.context?.projectId || ''; output.hostId = job.context?.hostId || ''; output.failureReason = job.result?.ok === false ? job.result.message : ''; output.exitCode = ['queued', 'running'].includes(job.status) ? null : job.status === 'success' ? 0 : 1; }
-  batchTasks.value = job.items.map((item) => ({ id: item.id, name: item.projectName, status: item.status }));
+  output.projectId = job.type === 'project.deploy' ? job.context?.projectId || '' : '';
+  if (job.type === 'project.deploy') output.hostId = job.context?.hostId || '';
+  output.failureReason = job.result?.ok === false ? job.result.message || job.persistenceWarning || '' : job.persistenceWarning || '';
+  output.exitCode = ['queued', 'running'].includes(job.status) || job.result?.outcomeUnknown ? null : job.status === 'success' ? 0 : 1;
+  batchTasks.value = job.items.map((item) => ({ id: item.id, name: item.projectName, status: job.result?.notExecutedProjectIds?.includes(item.projectId) ? 'skipped' : item.status }));
   output.text = job.items.map((item) => `\n\n===== ${item.projectName} =====\n${item.output || ''}`).join('');
   busy.value = ['queued', 'running'].includes(job.status);
   output.running = busy.value;

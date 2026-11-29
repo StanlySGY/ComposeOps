@@ -1,5 +1,38 @@
 import { test, expect } from '@playwright/test';
 
+test('批量任务未知结果显示已确认、待核对与未执行，重新观察不重放操作', async ({ page }, testInfo) => {
+  await page.goto('./#/dashboard');
+  await expect(page.getByRole('heading', { name: '运维总览', exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    const original = window.fetch; window.batchWrites = 0;
+    const job = { id: 'batch-storage-fixture', type: 'project.batch', action: 'restart', status: 'interrupted', total: 3, completed: 1,
+      result: { ok: false, outcomeUnknown: true, notExecutedProjectIds: ['third'], message: '批量任务记录或执行结果需核对，后续项目未执行，请勿重做整个批次。' },
+      items: [
+        { id: 1, projectId: 'first', projectName: '已确认的项目', status: 'success', exitCode: 0, output: '第一个项目已完成\n' },
+        { id: 2, projectId: 'second', projectName: '等待核对的项目', status: 'interrupted', exitCode: null, output: '第二个项目结果未知\n' },
+        { id: 3, projectId: 'third', projectName: '尚未执行的项目', status: 'interrupted', exitCode: null, output: '批次已停止，本项目未执行\n' },
+      ] };
+    window.fetch = async (input, init = {}) => {
+      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+      if (url.pathname === '/api/v1/jobs/' + job.id) return new Response(JSON.stringify(job), { headers: { 'Content-Type': 'application/json' } });
+      if ((init.method || 'GET') === 'POST' && (url.pathname === '/api/v1/jobs' || url.pathname.includes('/control'))) window.batchWrites++;
+      return original(input, init);
+    };
+  });
+  await page.goto('./#/services?job=batch-storage-fixture');
+  const drawer = page.getByRole('dialog', { name: '重启 · 3 个项目 操作输出', exact: true });
+  await expect(drawer).toContainText('1 / 3 项结果已确认');
+  await expect(drawer.getByRole('alert')).toContainText('请勿重做整个批次');
+  await expect(drawer.locator('.batch-task').nth(1)).toContainText('待核对');
+  await expect(drawer.locator('.batch-task').nth(2)).toContainText('未执行');
+  await expect(drawer.getByRole('region', { name: '操作执行输出' })).toContainText('第二个项目结果未知');
+  expect(await page.evaluate(() => window.batchWrites)).toBe(0);
+  if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 320, height: 740 });
+  await expect(drawer).toBeInViewport();
+  expect(await drawer.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  await drawer.screenshot({ path: testInfo.outputPath('batch-storage-unknown.png') });
+});
+
 test('部署记录保存失败保持待核对，后台详情可读且不诱导重复提交', async ({ page }, testInfo) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('./#/dashboard');

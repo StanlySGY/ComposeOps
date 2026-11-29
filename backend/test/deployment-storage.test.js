@@ -179,7 +179,7 @@ test('数据库读取不可用时仍可读取已有未保存观察值，不暴�
 });
 
 test('达到容量时拒绝新部署，保留先前未知记录且不丢弃证据腾位', async () => {
-  const bounded = await import('../src/services/deployment-jobs.js?bounded-test');
+  const bounded = deployments;
   const jobs = []; let calls = 0;
   // Reserve the complete budget before the setImmediate runners start.
   // Context creation must succeed, while all status/result updates fail.

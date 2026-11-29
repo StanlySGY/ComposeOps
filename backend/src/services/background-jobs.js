@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import {
+import db, {
   addOperation,
   createBackgroundJob,
   getBackgroundJob,
@@ -13,6 +13,9 @@ import {
   prepareProjectAction as runnerPrepareProjectAction,
 } from './project-action-runner.js';
 import { emitJobUpdate } from './job-events.js';
+import { createRedactedOutputStream } from '../lib/redacted-output-stream.js';
+import { redactSecrets } from '../lib/secret-redactor.js';
+import { jobObservations, persistObservedJob, reserveJobObservationCapacity, STORAGE_WARNING } from './job-observations.js';
 
 const ACTIONS = new Set(['up', 'restart', 'stop', 'pull', 'ps']);
 
@@ -30,17 +33,50 @@ export async function createProjectBatchJob(projectIds, action) {
   const selected = uniqueIds.map((id) => projects.find((project) => project.id === id));
   if (selected.some((project) => !project)) throw Object.assign(new Error('选择中包含当前未发现的项目'), { statusCode: 400 });
   for (const project of selected) assertProjectActionAllowed(project, action);
+  reserveJobObservationCapacity();
   const id = randomUUID();
   const job = createBackgroundJob({ id, type: 'project.batch', action, projects: selected });
+  jobObservations.set(id, { job, started: false, finished: false });
   emitJobUpdate(id, { event: 'created' });
-  queueMicrotask(() => void runProjectBatchJob(id));
+  queueMicrotask(() => {
+    void runProjectBatchJob(id).catch(() => {
+      const observation = jobObservations.get(id);
+      if (observation && !observation.finished) interruptBatch(observation, null, observation.started);
+    });
+  });
   return job;
 }
 
-/**
- * 串行执行一个批量任务的各项目。依赖项通过 deps 注入，便于测试脱离 Docker 驱动循环；
- * 生产调用不传 deps，走默认实现。DB 始终是唯一事实来源，广播仅转发轻量变更信号。
- */
+const HISTORY_WARNING = '\n[操作历史未能保存；命令结果不因此改变，请保留本任务记录。]\n';
+const UNKNOWN_WARNING = '批量任务记录或执行结果需核对，后续项目未执行，请勿重做整个批次。';
+
+function interruptBatch(observation, current, unknown) {
+  const { job } = observation;
+  if (!current && unknown) current = job.items.find(item => item.status === 'running');
+  job.status = 'interrupted'; job.finishedAt = new Date().toISOString();
+  job.result = { ok: false, outcomeUnknown: unknown, executionStarted: observation.started, message: UNKNOWN_WARNING, notExecutedProjectIds: [] };
+  for (const item of job.items) {
+    if (item === current || ['pending', 'running'].includes(item.status)) {
+      const observedExitCode = item.exitCode;
+      item.status = 'interrupted'; item.exitCode = null; item.finishedAt = job.finishedAt;
+      if (item === current && unknown) {
+        job.result.observedItem = { id: item.id, projectId: item.projectId, exitCode: observedExitCode };
+        item.output = (item.output + '\n[本项目执行结果需核对；后续项目未执行。]\n').slice(-20000);
+      } else {
+        job.result.notExecutedProjectIds.push(item.projectId);
+        item.output = (item.output + '\n[批次已停止，本项目未执行。]\n').slice(-20000);
+      }
+    }
+  }
+  observation.finished = true;
+  try { persistObservedJob(observation); } catch {
+    job.persistenceWarning = STORAGE_WARNING;
+    job.result.persistenceError = true;
+  }
+  emitJobUpdate(job.id, { event: 'done' });
+}
+
+/** Start each item durably; an unknown item stops the rest without replay. */
 export async function runProjectBatchJob(jobId, deps = {}) {
   const {
     findProject = (id) => scannerFindProject(id),
@@ -51,46 +87,92 @@ export async function runProjectBatchJob(jobId, deps = {}) {
     emit = (id, event, payload) => emitJobUpdate(id, { event, ...payload }),
     flushInterval = 250,
   } = deps;
-
-  const job = getBackgroundJob(jobId);
-  if (!job) return;
-  updateJob(jobId, 'running', 0);
-  emit(jobId, 'start', { total: job.items.length });
-  let completed = 0;
-  let failed = 0;
-  for (const item of job.items) {
-    let output = '';
-    let lastFlush = 0;
-    updateJobItem(item.id, { status: 'running' });
-    emit(jobId, 'item', { itemId: item.id, status: 'running', completed });
-    try {
-      const project = await findProject(item.projectId);
-      if (!project) throw new Error('项目已不可见');
-      const prepared = await prepareProjectAction(project, job.action);
-      const code = await prepared.run((type, text) => {
-        output += text;
-        const now = Date.now();
-        if (now - lastFlush > flushInterval) {
-          updateJobItem(item.id, { status: 'running', output });
-          emit(jobId, 'item', { itemId: item.id, status: 'running', completed });
-          lastFlush = now;
-        }
-      });
-      const status = code === 0 ? 'success' : 'failed';
-      if (status === 'failed') failed += 1;
-      updateJobItem(item.id, { status, output, exitCode: code });
-      recordOperation({ projectId: project.id, projectName: project.projectName, action: `${prepared.mode}.${job.action}`, status, detail: output });
-    } catch (error) {
-      failed += 1;
-      output += `${error.message}\n`;
-      updateJobItem(item.id, { status: 'failed', output, exitCode: 1 });
-      recordOperation({ projectId: item.projectId, projectName: item.projectName, action: `batch.${job.action}`, status: 'failed', detail: output });
-    }
-    completed += 1;
-    updateJob(jobId, 'running', completed);
-    emit(jobId, 'progress', { status: 'running', completed });
+  let observation = jobObservations.get(jobId);
+  if (observation?.claimed || observation?.started || observation?.finished) return;
+  if (!observation) {
+    const job = getBackgroundJob(jobId);
+    if (!job || job.type !== 'project.batch' || job.status !== 'queued') return;
+    reserveJobObservationCapacity();
+    observation = { job, started: false, finished: false }; jobObservations.set(jobId, observation);
   }
-  const finalStatus = failed ? 'failed' : 'success';
-  updateJob(jobId, finalStatus, completed);
-  emit(jobId, 'done', { status: finalStatus });
+  const { job } = observation;
+  if (job.type !== 'project.batch' || job.status !== 'queued') return;
+  // Claim before the first await; even callers injecting storage helpers cannot
+  // enter the same batch twice while it is executing.
+  observation.claimed = true;
+  const notify = (event, payload = {}) => {
+    try { Promise.resolve(emit(jobId, event, payload)).catch(() => {}); } catch { /* Independent observer. */ }
+  };
+  try { updateJob(jobId, 'running', 0); } catch {
+    interruptBatch(observation, null, false); return;
+  }
+  job.status = 'running'; job.startedAt = new Date().toISOString();
+  notify('start', { total: job.items.length });
+  let completed = 0, failed = 0;
+  for (const item of job.items) {
+    let output = '', lastFlush = 0, accepting = true, executionStarted = false;
+    const streams = new Map();
+    const append = text => { output = (output + text).slice(-20000); item.output = output; };
+    const flush = () => {
+      try { updateJobItem(item.id, { status: 'running', output }); delete job.persistenceWarning; }
+      catch { job.persistenceWarning = STORAGE_WARNING; }
+      lastFlush = Date.now(); notify('item', { itemId: item.id, status: 'running', completed });
+    };
+    try { updateJobItem(item.id, { status: 'running' }); } catch {
+      interruptBatch(observation, null, false); return;
+    }
+    item.status = 'running'; item.startedAt = new Date().toISOString();
+    notify('item', { itemId: item.id, status: 'running', completed });
+    let project, prepared, code = 1, unknown = false;
+    try {
+      project = await findProject(item.projectId);
+      if (!project) throw new Error('项目已不可见');
+      prepared = await prepareProjectAction(project, job.action);
+      executionStarted = true; observation.started = true;
+      code = await prepared.run((type, text) => {
+        if (!accepting) return;
+        const name = type === 'stderr' ? 'stderr' : 'stdout';
+        if (!streams.has(name)) streams.set(name, createRedactedOutputStream(append));
+        streams.get(name).write(text);
+        if (Date.now() - lastFlush > flushInterval) flush();
+      });
+      if (!Number.isInteger(code) || code < 0 || [124, 137, 143].includes(code)) { code = null; unknown = true; }
+    } catch (error) {
+      append(redactSecrets(error?.message || '批量项目操作失败') + '\n');
+      // Only a returned exit code confirms the command outcome. Transport and
+      // executor exceptions after dispatch may follow an actual remote write.
+      unknown = executionStarted;
+      code = unknown ? null : 1;
+    } finally {
+      accepting = false;
+      for (const stream of streams.values()) stream.end();
+    }
+    if (unknown) { Object.assign(item, { exitCode: code }); interruptBatch(observation, item, true); return; }
+    const status = code === 0 ? 'success' : 'failed';
+    Object.assign(item, { status, exitCode: code, finishedAt: new Date().toISOString() });
+    // Persist the primary operation result before attempting secondary history.
+    try {
+      db.transaction(() => { updateJobItem(item.id, { status, output, exitCode: code }); updateJob(jobId, 'running', completed + 1); })();
+    } catch { interruptBatch(observation, item, true); return; }
+    completed++; Object.assign(job, { completed });
+    if (status === 'failed') failed++;
+    try {
+      await recordOperation({ projectId: item.projectId, projectName: project?.projectName || item.projectName,
+        action: `${prepared?.mode || 'batch'}.${job.action}`, status, detail: output });
+    } catch {
+      append(HISTORY_WARNING);
+      try { updateJobItem(item.id, { status, output, exitCode: code }); }
+      catch { interruptBatch(observation, null, false); return; }
+    }
+    notify('progress', { status: 'running', completed });
+  }
+  Object.assign(job, { status: failed ? 'failed' : 'success', completed, finishedAt: new Date().toISOString(), result: { ok: !failed } });
+  observation.finished = true;
+  try { persistObservedJob(observation); } catch {
+    const observedStatus = job.status;
+    job.status = 'interrupted'; job.persistenceWarning = STORAGE_WARNING;
+    job.result = { ok: false, outcomeUnknown: true, persistenceError: true, observedStatus,
+      message: '批量任务结束记录未能保存，请核对已处理项目，不要重复执行。' };
+  }
+  notify('done', { status: job.status });
 }

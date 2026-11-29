@@ -1,4 +1,4 @@
-import { getObservedBackgroundJob as getBackgroundJob, listObservedBackgroundJobs as listBackgroundJobs } from '../services/deployment-jobs.js';
+import { getObservedBackgroundJob as getBackgroundJob, listObservedBackgroundJobs as listBackgroundJobs } from '../services/job-observations.js';
 import { createProjectBatchJob } from '../services/background-jobs.js';
 import { subscribeJobEvents } from '../services/job-events.js';
 

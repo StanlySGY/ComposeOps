@@ -3,7 +3,7 @@ import { onAuthRevoked } from '../lib/auth-revocations.js';
 import { createTerminalInput } from '../lib/terminal-input.js';
 import { WebSocket } from 'ws';
 import { findProjectContainer } from '../services/scanner.js';
-import { getObservedBackgroundJob as getBackgroundJob } from '../services/deployment-jobs.js';
+import { getObservedBackgroundJob as getBackgroundJob } from '../services/job-observations.js';
 import { subscribeJobEvents } from '../services/job-events.js';
 import { getProjectDocker } from '../services/docker-hosts.js';
 import { aggregateProjectLogs } from '../services/log-aggregator.js';

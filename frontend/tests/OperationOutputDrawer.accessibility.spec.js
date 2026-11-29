@@ -12,6 +12,15 @@ afterEach(() => {
 });
 
 describe('操作输出抽屉可访问性', () => {
+  it('批次中断区分待核对与未执行项目，并显示停止后续操作的原因', () => {
+    wrapper = mount(OperationOutputDrawer, { props: { running: false,
+      batchTasks: [{ id: 'a', name: 'first', status: 'interrupted' }, { id: 'b', name: 'second', status: 'skipped' }],
+      failureReason: '批量任务结果需核对，后续项目未执行，请勿重做整个批次。' } });
+    expect(wrapper.get('[role="alert"]').text()).toContain('请勿重做整个批次');
+    expect(wrapper.text()).toContain('待核对'); expect(wrapper.text()).toContain('未执行');
+    expect(wrapper.text()).not.toContain('interrupted'); expect(wrapper.text()).not.toContain('skipped');
+    expect(wrapper.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('0');
+  });
   it('切到其他节点后禁用项目操作，明确解释状态不可复用', () => {
     wrapper = mount(OperationOutputDrawer, { props: { projectId: 'p', action: 'restart', exitCode: 1, contextValid: false } });
     expect(wrapper.text()).toContain('当前节点已切换');
@@ -65,7 +74,7 @@ describe('操作输出抽屉可访问性', () => {
     expect(progress.attributes('aria-label')).toBe('批量任务总体进度');
     expect(progress.attributes('aria-valuenow')).toBe('25');
     expect(progress.attributes('aria-valuetext')).toContain('0 / 2');
-    expect(wrapper.get('[role="status"][aria-live="polite"]').text()).toContain('0 / 2 项任务已完成');
+    expect(wrapper.get('[role="status"][aria-live="polite"]').text()).toContain('0 / 2 项结果已确认');
 
     await wrapper.get('button[aria-label="关闭输出面板"]').trigger('click');
     expect(wrapper.emitted('close')).toBeTruthy();

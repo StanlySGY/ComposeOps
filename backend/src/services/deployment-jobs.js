@@ -1,56 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import db, { createBackgroundJob, getBackgroundJob, listBackgroundJobs, updateBackgroundJob, updateBackgroundJobItem, updateDeploymentJob } from '../lib/db.js';
+import db, { createBackgroundJob, getBackgroundJob, updateBackgroundJob, updateBackgroundJobItem, updateDeploymentJob } from '../lib/db.js';
 import { emitJobUpdate, subscribeJobEvents } from './job-events.js';
 import { harvestSecretValues, redactSecrets, redactSecretValue } from '../lib/secret-redactor.js';
 import { createRedactedOutputStream } from '../lib/redacted-output-stream.js';
 
-const MAX_OBSERVATIONS = 100;
-const observations = new Map();
-const STORAGE_WARNING = '任务记录暂未保存，当前显示本进程观察值；请保留信息并核对项目状态。';
+import { jobObservations as observations, getObservedBackgroundJob, persistObservedJob as persistFinal, reserveJobObservationCapacity as reserveCapacity, STORAGE_WARNING } from './job-observations.js';
+export { getObservedBackgroundJob, listObservedBackgroundJobs } from './job-observations.js';
+
 const UNKNOWN_MESSAGE = '部署记录保存失败，执行结果需核对。请先检查项目与容器状态，不要重复提交。';
-
-/** Never replace a durable fact with an unmarked in-memory success. */
-export function getObservedBackgroundJob(id) {
-  const observation = observations.get(id);
-  return observation ? structuredClone(observation.job) : getBackgroundJob(id);
-}
-
-export function listObservedBackgroundJobs(limit = 20) {
-  const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 100));
-  const jobs = listBackgroundJobs(100).map(job => getObservedSummary(job.id) || job);
-  const ids = new Set(jobs.map(job => job.id));
-  for (const [id] of observations) if (!ids.has(id)) jobs.push(getObservedSummary(id));
-  return jobs.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, safeLimit);
-}
-
-function getObservedSummary(id) {
-  const snapshot = observations.get(id)?.job;
-  if (!snapshot) return null;
-  const { items: _items, ...summary } = snapshot;
-  return structuredClone(summary);
-}
-
-function persistFinal(observation) {
-  const { job } = observation;
-  db.transaction(() => {
-    updateDeploymentJob(job.id, { result: job.result });
-    updateBackgroundJobItem(job.items[0].id, job.items[0]);
-    updateBackgroundJob(job.id, job.status, job.completed);
-  })();
-  observations.delete(job.id);
-}
-
-function reserveCapacity() {
-  // Retry only storing completed observations. Never replay their executors or
-  // promote an unknown outcome to success after storage recovers.
-  for (const observation of observations.values()) {
-    if (!observation.finished) continue;
-    try { persistFinal(observation); } catch { /* Retain evidence until storage recovers. */ }
-  }
-  if (observations.size >= MAX_OBSERVATIONS) {
-    throw Object.assign(new Error('部署任务观察记录已满，请等待任务完成或恢复任务存储后再创建。'), { statusCode: 503 });
-  }
-}
 
 /** 只持久化身份、阶段与结果；Compose/env 明文留在执行闭包中，不进入任务 DB。 */
 export function createDeploymentJob({ action, project, hostId, hostName, execute }) {
@@ -96,13 +53,14 @@ function finish(observation, result, output) {
 
 export async function runDeploymentJob(jobId, execute) {
   let observation = observations.get(jobId);
-  if (observation?.started || observation?.finished) return;
+  if (observation?.claimed || observation?.started || observation?.finished) return;
   if (!observation) {
     const job = getBackgroundJob(jobId);
     if (!job || job.type !== 'project.deploy' || job.status !== 'queued') return;
     reserveCapacity(); observation = { job, started: false, finished: false }; observations.set(jobId, observation);
   }
   const { job } = observation, item = job.items[0];
+  if (job.type !== 'project.deploy' || job.status !== 'queued') return;
   try {
     db.transaction(() => {
       updateBackgroundJob(jobId, 'running', 0);

@@ -2,13 +2,15 @@
   <div ref="drawerRef" class="drawer operation-drawer max-w-[calc(100vw-2rem)] sm:max-w-[720px] z-51" role="dialog" aria-labelledby="operation-output-title" tabindex="-1">
     <div class="modal-header"><h2 id="operation-output-title" class="min-w-0 truncate">{{ label }} · {{ name }} 操作输出</h2><button class="icon-btn" title="关闭输出面板" aria-label="关闭输出面板" @click="$emit('close')"><X class="w-4 h-4" /></button></div>
     <div v-if="batchTasks.length" class="border-b border-surface-800 p-3">
-      <div class="mb-2 flex items-center justify-between text-muted"><span>任务进度</span><span role="status" aria-live="polite" aria-atomic="true">{{ completedCount }} / {{ batchTasks.length }} 项任务已完成</span></div>
-      <div class="progress mb-3" role="progressbar" aria-label="批量任务总体进度" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.max(0, Math.min(100, batchProgress))" :aria-valuetext="`${completedCount} / ${batchTasks.length} 项任务已完成`"><span aria-hidden="true" :style="{ width: `${batchProgress}%` }"></span></div>
+      <div class="mb-2 flex items-center justify-between text-muted"><span>任务进度</span><span role="status" aria-live="polite" aria-atomic="true">{{ completedCount }} / {{ batchTasks.length }} 项结果已确认</span></div>
+      <div class="progress mb-3" role="progressbar" aria-label="批量任务总体进度" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.max(0, Math.min(100, batchProgress))" :aria-valuetext="`${completedCount} / ${batchTasks.length} 项结果已确认`"><span aria-hidden="true" :style="{ width: `${batchProgress}%` }"></span></div>
+      <p v-if="failureReason" class="alert-warning mb-3 text-xs" role="alert">{{ failureReason }}</p>
       <div class="grid gap-2 sm:grid-cols-2">
         <div v-for="task in batchTasks" :key="task.id" class="batch-task">
           <LoaderCircle v-if="task.status === 'running'" class="h-4 w-4 animate-spin text-status-info" />
           <CircleCheck v-else-if="task.status === 'success'" class="h-4 w-4 text-status-ok" />
           <CircleX v-else-if="task.status === 'failed'" class="h-4 w-4 text-status-error" />
+          <CircleHelp v-else-if="task.status === 'interrupted'" class="h-4 w-4 text-status-warn" />
           <span v-else class="h-2 w-2 rounded-full bg-surface-600"></span>
           <span class="min-w-0 flex-1 truncate text-xs">{{ task.name }}</span>
           <span class="text-[10px] text-surface-400">{{ statusLabel(task.status) }}</span>
@@ -104,7 +106,7 @@ const failed = computed(() => {
   return false;
 });
 useEscapeKey({ active: computed(() => true), onClose: () => emit('close'), layer: 'drawer', lockBody: true });
-function statusLabel(status) { return ({ pending: '等待', running: '执行中', success: '成功', failed: '失败' })[status] || status; }
+function statusLabel(status) { return ({ pending: '等待', running: '执行中', success: '成功', failed: '失败', interrupted: '待核对', skipped: '未执行' })[status] || status; }
 </script>
 
 <style scoped>

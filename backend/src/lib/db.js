@@ -1906,7 +1906,7 @@ export function listBackgroundJobs(limit = 20) {
 export function interruptRunningBackgroundJobs() {
   const jobs = db.prepare("SELECT id FROM background_jobs WHERE status IN ('queued', 'running')").all();
   const interrupt = db.transaction(() => {
-    db.prepare("UPDATE background_jobs SET result_json = json_set(result_json, '$.ok', json('false'), '$.outcomeUnknown', json('true'), '$.message', '服务进程中断，执行结果需核对；不会自动重试') WHERE type = 'project.deploy' AND status IN ('queued', 'running')").run();
+    db.prepare("UPDATE background_jobs SET result_json = json_set(result_json, '$.ok', json('false'), '$.outcomeUnknown', json('true'), '$.message', '服务进程中断，执行结果需核对；不会自动重试') WHERE type IN ('project.deploy', 'project.batch') AND status IN ('queued', 'running')").run();
     db.prepare("UPDATE background_job_items SET status = 'interrupted', finished_at = datetime('now') WHERE status IN ('pending', 'running')").run();
     db.prepare("UPDATE background_jobs SET status = 'interrupted', finished_at = datetime('now') WHERE status IN ('queued', 'running')").run();
   });
