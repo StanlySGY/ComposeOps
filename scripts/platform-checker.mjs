@@ -91,17 +91,35 @@ export async function runCheckerOnce(config, { fetcher = fetch, now = Date.now }
   for (const item of state.transitions.filter(row => ['pending', 'retry'].includes(row.notification) && (!row.nextAt || row.nextAt <= now()))) {
     if (!config.webhookUrl && !config.webhookFile) { item.notification = 'unconfigured'; continue; }
     if (item.episode !== state.episode || (item.transition === 'firing' && state.status !== 'firing')) { item.notification = 'superseded'; continue; }
+    item.location ||= config.location || 'same-host';
     item.notification = 'sending'; item.attempts++;
     await saveState(config.stateFile, state);
+    let dispatched = false;
     try {
-      const body = JSON.stringify({ id: item.id, source: 'composeops-independent-checker', location: config.location || 'same-host', ...item });
+      // Keep the event body stable across retries sharing the same idempotency
+      // key. Mutable delivery bookkeeping belongs only in the local state file.
+      const body = JSON.stringify({ id: item.id, source: 'composeops-independent-checker', location: item.location,
+        at: item.at, transition: item.transition, episode: item.episode, reason: item.reason });
       const webhook = await checkerWebhook(config, body, item.id, now());
       if (!webhook) throw new Error('invalid_webhook');
+      dispatched = true;
       const response = await fetcher(webhook.url, { method: 'POST', redirect: 'error', headers: webhook.headers, body, signal: AbortSignal.timeout(10000) });
-      await response.body?.cancel();
-      if (!response.ok) throw new Error('delivery_failed');
-      item.notification = 'sent';
-    } catch { item.notification = item.attempts >= 5 ? 'failed' : 'retry'; item.nextAt = now() + Math.min(3600000, 30000 * 2 ** item.attempts); }
+      try { await response.body?.cancel(); } catch { /* A cleanup failure cannot undo an HTTP receipt. */ }
+      if (response.ok) { item.notification = 'sent'; delete item.error; delete item.nextAt; }
+      else {
+        const retryable = [408, 425, 429].includes(response.status) || response.status >= 500;
+        item.notification = retryable && item.attempts < 5 ? 'retry' : 'failed';
+        item.error = `通知服务返回 HTTP ${response.status}`;
+        if (item.notification === 'retry') item.nextAt = now() + Math.min(3600000, 30000 * 2 ** item.attempts);
+        else delete item.nextAt;
+      }
+    } catch {
+      // A receiver may have accepted the request before a connection reset or
+      // timeout. The idempotency header alone does not prove receiver support.
+      item.notification = dispatched ? 'outcome_unknown' : 'failed';
+      item.error = dispatched ? '未收到通知回执，结果未知，请核对接收端' : '通知配置无效，尚未发送';
+      delete item.nextAt;
+    }
     await saveState(config.stateFile, state);
   }
   await saveState(config.stateFile, state);

@@ -48,7 +48,7 @@ PrivateTmp=true
 WantedBy=default.target
 ```
 
-检查器状态、观测及通知结果写入 `stateFile`，摘要写入标准输出，由 systemd 收集。可配置 `webhookUrl` 接收 JSON 通知，并用 `Idempotency-Key` 去重；凭据只发往 `url`，不会出现在通知或检查日志中。未配置 webhook 时事件仍保留，但明确显示未配置通知。失败最多五轮重试；发送中进程退出会标记结果未知，不会自动重发可能已送达的事件。
+检查器状态、观测及通知结果写入 `stateFile`，摘要写入标准输出，由 systemd 收集。可配置 `webhookUrl` 接收 JSON 通知，并用 `Idempotency-Key` 去重；凭据只发往 `url`，不会出现在通知或检查日志中。未配置 webhook 时事件仍保留，但明确显示未配置通知。明确的临时 HTTP 拒绝最多五轮重试；永久拒绝和配置错误停止发送。未取得回执或发送中进程退出会标记结果未知，不会自动重发可能已送达的事件。成功响应后的连接清理异常不触发重试。
 
 同宿主独立进程能发现面板退出、无响应或平台健康异常，**不能发现宿主机整体断电/失联**。整机保护需要在另一宿主运行此脚本，通过受信任网络或 HTTPS 访问面板，并将 `location` 改为 `separate-host`。页面中部署位置为部署方声明，不是平台自动证明。建议配置独立于面板的 webhook 接收端。
 
@@ -66,6 +66,6 @@ WantedBy=default.target
 
 除兼容的 `webhookUrl` 外，可在检查器配置中设置 `webhookFile`，指向仓库外权限 0600 的普通 JSON 文件（拒绝符号链接）。格式为 `{"url":"https://接收端/events","bearerToken":"独立通知凭据","hmacSecret":"至少32字符的独立签名密钥"}`，后两项可选。启用鉴权或签名时必须使用 HTTPS。健康检查专用凭据不会复用到通知端。
 
-接收端按 `Idempotency-Key` 去重。签名头 `X-ComposeOps-Signature` 为 `sha256=` 加 HMAC-SHA256 十六进制值，签名内容是 `X-ComposeOps-Timestamp + '.' + 原始请求体`；接收端需校验签名、时间窗口与事件编号。配置错误按现有有限重试记录失败，不输出 URL 中的凭据或密钥。
+接收端按 `Idempotency-Key` 去重。同一事件重试时事件编号和 JSON 正文保持一致，正文只包含 `id`、`source`、`location`、`at`、`transition`、`episode` 和 `reason`；尝试次数及发送状态只保存在检查器状态文件。该请求头不代表接收端已实现去重，因此回执丢失仍保留结果未知。签名头 `X-ComposeOps-Signature` 为 `sha256=` 加 HMAC-SHA256 十六进制值，签名内容是 `X-ComposeOps-Timestamp + '.' + 原始请求体`；接收端需校验签名、时间窗口与事件编号。配置错误在发送前记录失败，不输出 URL 中的凭据或密钥。
 
 未设置接收端时照常监测并持久化故障/恢复事件，通知状态为 `unconfigured`。后来配置通知不会补发已过期的旧故障；应执行一次独立测试确认接收端。
