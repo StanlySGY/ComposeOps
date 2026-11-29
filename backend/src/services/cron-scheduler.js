@@ -1,3 +1,5 @@
+import { redactSecrets } from '../lib/secret-redactor.js';
+import { volumeWarningSummary } from './volume-backup-outcomes.js';
 import { recordEvent } from './event-center.js';
 import { readFile } from 'fs/promises';
 import path from 'node:path';
@@ -215,7 +217,8 @@ function enrich(job) {
 
 /* ---------------- 执行 ---------------- */
 
-async function recordRun(job, status, error = '', duration) {
+async function recordRun(job, status, error = '', duration, summary = '') {
+  const safeSummary = redactSecrets(String(summary || '')).slice(0, 2000);
   job.lastRunAt = Date.now();
   job.lastStatus = status;
   job.lastError = error ? String(error).slice(0, 300) : null;
@@ -227,13 +230,14 @@ async function recordRun(job, status, error = '', duration) {
     scope: jobScope(job), hostId: job.target?.hostId || null, hostName: job.target?.hostName || null,
     projectId: job.target?.projectId || null, projectName: job.target?.projectName || null,
     status,
+    summary: safeSummary,
     error: error ? String(error).slice(0, 500) : '',
     durationMs: Math.round(duration),
     at: Date.now(),
   });
   history = history.slice(0, 200);
   await persist();
-  recordEvent({ eventType: 'cron', source: 'cron', title: `定时任务${status === 'success' ? '完成' : '失败'} · ${job.name}`, detail: error || `${Math.round(duration)} ms`, severity: status === 'success' ? 'info' : 'warning', status: status === 'success' ? 'resolved' : 'open', payload: { jobId: job.id, runId: history[0].id, to: `/cron?job=${encodeURIComponent(job.id)}&from=ops-center` } });
+  recordEvent({ eventType: 'cron', source: 'cron', title: `定时任务${status === 'success' ? '完成' : '失败'} · ${job.name}`, detail: error || safeSummary || `${Math.round(duration)} ms`, severity: status === 'success' ? 'info' : 'warning', status: status === 'success' ? 'resolved' : 'open', payload: { jobId: job.id, runId: history[0].id, to: `/cron?job=${encodeURIComponent(job.id)}&from=ops-center` } });
   // 失败告警:通过既有通知渠道
   if (status === 'failed') {
     try {
@@ -309,7 +313,7 @@ async function executeJobBody(job, fixedProjects, beforeEffect = async () => {})
         const { listProjectVolumes, createVolumeBackup } = await import('./volume-backup.js');
         const projects = fixedProjects || (await scanProjects()).filter((project) => project.managed);
         let backed = 0;
-        const errors = [];
+        const errors = [], warnings = [];
         for (const project of projects) {
           let volumes;
           try {
@@ -321,7 +325,8 @@ async function executeJobBody(job, fixedProjects, beforeEffect = async () => {})
           for (const volume of volumes) {
             try {
               await beforeEffect();
-              await createVolumeBackup(project, volume.name, { beforeEffect });
+              const result = await createVolumeBackup(project, volume.name, { beforeEffect });
+              for (const warning of result.warnings || []) if (!warnings.some(item => item.code === warning.code)) warnings.push(warning);
               backed += 1;
             } catch (error) {
               errors.push(`${project.projectName}/${volume.name}:${error.message}`);
@@ -331,7 +336,7 @@ async function executeJobBody(job, fixedProjects, beforeEffect = async () => {})
         if (errors.length && !backed) throw new Error(`所有卷备份失败:${errors.slice(0, 3).join('; ')}`);
         if (errors.length) throw new Error(`备份 ${backed} 个成功,${errors.length} 个失败:${errors.slice(0, 2).join('; ')}`);
         if (!backed) throw new Error('没有找到可备份的命名卷');
-        return `数据卷备份完成,共 ${backed} 个卷`;
+        return `数据卷备份完成,共 ${backed} 个卷${volumeWarningSummary(warnings)}`;
       }
       case 'pull-images': {
         const { prepareProjectAction } = await import('./project-action-runner.js');
@@ -373,7 +378,7 @@ export async function runJobNow(id) {
   const started = Date.now();
   try {
     const summary = await executeJob(job);
-    await recordRun(job, 'success', '', Date.now() - started);
+    await recordRun(job, 'success', '', Date.now() - started, summary);
     return { ok: true, summary };
   } finally {
     running.delete(job.id);
@@ -389,7 +394,7 @@ export async function tick() {
     running.add(job.id);
     const started = Date.now();
     executeJob(job)
-      .then(async (summary) => { await recordRun(job, 'success', '', Date.now() - started); return summary; })
+      .then(async (summary) => { await recordRun(job, 'success', '', Date.now() - started, summary); return summary; })
       .catch((err) => {
         console.error(`[cron-scheduler] Job ${job.name} (${job.id}) execution failed:`, err.message);
       })

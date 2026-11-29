@@ -5,6 +5,7 @@
  * 永远走人工确认门。
  */
 import { findProject } from '../scanner.js';
+import { volumeWarningSummary } from '../volume-backup-outcomes.js';
 import {
   createVolumeBackup,
   listProjectVolumes,
@@ -39,7 +40,8 @@ export function registerStorageTools(agent) {
         for (const volume of volumes) {
           backed.push({ volume, ...(await createVolumeBackup(context.project, volume)) });
         }
-        return { ok: true, backed, skipped, note: `已备份 ${backed.length} 个卷${skippedNote}` };
+        const warnings = backed.flatMap(item => item.warnings || []);
+        return { ok: true, backed, skipped, ...(warnings.length ? { warnings } : {}), note: `已备份 ${backed.length} 个卷${skippedNote}${volumeWarningSummary(warnings)}` };
       },
     })
     .registerTool('volume.restore', {
@@ -57,7 +59,7 @@ export function registerStorageTools(agent) {
       },
       execute: async (params) => {
         const result = await restoreVolumeBackup(Number(params.backupId));
-        return { ...result, note: '恢复完成:备份内容已覆盖卷内现有数据' };
+        return { ...result, note: '恢复完成:备份内容已覆盖卷内现有数据' + volumeWarningSummary(result.warnings) };
       },
     })
     .registerTool('volume.verify', {
@@ -73,7 +75,10 @@ export function registerStorageTools(agent) {
         },
         required: ['backupId'],
       },
-      execute: async (params) => verifyVolumeBackup(Number(params.backupId)),
+      execute: async (params) => {
+        const result = await verifyVolumeBackup(Number(params.backupId));
+        return { ...result, note: `隔离解包演练${result.status === 'verified' ? '通过' : '完成，备份内容为空'}，临时卷已清理${volumeWarningSummary(result.warnings)}` };
+      },
     })
     .registerTool('volume.list_backups', {
       description: '列出数据卷备份记录(卷名/文件/大小/还原演练状态)',

@@ -9,7 +9,7 @@ import { OperationsAgent } from '../src/services/agent/engine.js';
 import { MemberAgent } from '../src/services/agent/member-agent.js';
 import { getDockerForHost, hostConnectionRevision, upsertHost, deleteHost } from '../src/services/docker-hosts.js';
 import { scanProjects, invalidateScanCache } from '../src/services/scanner.js';
-import { deleteJob, listJobs } from '../src/services/cron-scheduler.js';
+import { createJob, deleteJob, listJobs, listHistory, runJobNow } from '../src/services/cron-scheduler.js';
 
 const agent = new OperationsAgent();
 
@@ -103,6 +103,30 @@ test('卷备份可继承页面项目，默认仅备份命名卷并说明跳过�
   assert.equal(result.result.skipped.length, 1); assert.match(result.result.skipped[0].reason, /bind mount/);
   assert.equal(created.length, 1); assert.ok(created[0].HostConfig.Binds.some(bind => bind === 'backup-fixture_data:/src:ro'));
   assert.equal(listVolumeBackups(project.id).length, 1);
+});
+
+test('Agent 卷备份将次要记录警告保留在工具结果和摘要中', async t => {
+  const { project, created } = await volumeFixture(t);
+  db.exec("CREATE TRIGGER volume_event_fault BEFORE INSERT ON event_records WHEN NEW.source='volume-backup' BEGIN SELECT RAISE(ABORT, 'fixture event failure'); END");
+  t.after(() => db.exec('DROP TRIGGER volume_event_fault'));
+  const result = await agent.executeTool('volume.backup', { projectId: project.id });
+  assert.equal(result.success, true); assert.equal(result.result.ok, true); assert.equal(created.length, 1);
+  assert.equal(result.result.warnings[0].code, 'event_not_recorded');
+  assert.match(result.result.note, /已备份 1 个卷.*事件中心记录未确认.*无需重复执行/);
+});
+
+test('定时卷备份不会将已保存归档标为失败，计划历史保留记录警告', async t => {
+  const { project, docker, created } = await volumeFixture(t);
+  t.mock.method(docker, 'info', async () => ({ ID: 'volume-fixture-engine' }));
+  db.exec("CREATE TRIGGER volume_event_fault BEFORE INSERT ON event_records WHEN NEW.source='volume-backup' BEGIN SELECT RAISE(ABORT, 'fixture event failure'); END");
+  t.after(() => db.exec('DROP TRIGGER volume_event_fault'));
+  const job = await createJob({ name: '卷备份结果提示', type: 'volume-backup', cron: '0 0 * * *', scope: 'project', hostId: 'local', projectId: project.id, enabled: false });
+  t.after(() => deleteJob(job.id));
+  const result = await runJobNow(job.id);
+  assert.equal(result.ok, true); assert.equal(created.length, 1);
+  assert.match(result.summary, /共 1 个卷.*事件中心记录未确认/);
+  const history = (await listHistory()).find(item => item.jobId === job.id);
+  assert.equal(history.status, 'success'); assert.match(history.summary, /事件中心记录未确认/);
 });
 
 test('卷备份显式项目优先，缺少/撤销授权和外来卷均不能创建 helper', async t => {

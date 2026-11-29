@@ -5,7 +5,7 @@ async function installBackupFixture(page) {
   await expect(page.getByRole('heading', { name: '运维总览', exact: true })).toBeVisible();
   await page.evaluate(() => {
     const original = window.fetch;
-    window.backupFixture = { writes: [], blocked: false, failVolume: '', deleteFailure: false, host: 'alpha', release: null, verified: false, deleted: false };
+    window.backupFixture = { writes: [], blocked: false, failVolume: '', deleteFailure: false, warnings: [], host: 'alpha', release: null, verified: false, deleted: false };
     window.fetch = async (input, init = {}) => {
       const url = new URL(typeof input === 'string' ? input : input.url, location.href);
       const path = url.pathname;
@@ -25,14 +25,14 @@ async function installBackupFixture(page) {
         if (path === '/api/v1/ops/storage/volume-backups') {
           if (f.blocked) await new Promise(resolve => { f.release = () => { f.blocked = false; resolve(); }; });
           if (body.volume === f.failVolume) return json({ error: '测试卷空间暂不足' }, 503);
-          return json({ ok: true });
+          return json({ ok: true, warnings: f.warnings });
         }
-        if (path.endsWith('/verify')) { f.verified = true; return json({ status: 'verified', files: 6, durationMs: 120 }); }
+        if (path.endsWith('/verify')) { f.verified = true; return json({ status: 'verified', files: 6, durationMs: 120, warnings: f.warnings }); }
         if (method === 'DELETE') {
           if (f.deleteFailure) return json({ error: '删除服务暂不可用，请重试' }, 503);
           f.deleted = true;
         }
-        return json({ ok: true });
+        return json({ ok: true, warnings: f.warnings });
       }
       return original(input, init);
     };
@@ -46,6 +46,42 @@ async function selectVolumes(page) {
   await page.getByRole('checkbox', { name: '选择数据卷 alpha-data', exact: true }).check();
   await page.getByRole('checkbox', { name: '选择数据卷 alpha-cache', exact: true }).check();
 }
+
+test('已完成备份的记录警告持续可见，失败重试不重复成功卷', async ({ page }) => {
+  await installBackupFixture(page); await selectVolumes(page);
+  await page.evaluate(() => {
+    window.backupFixture.failVolume = 'alpha-cache';
+    window.backupFixture.warnings = [{ code: 'operation_not_recorded', message: '操作历史记录未确认，请检查平台数据库与日志。' }];
+  });
+  await page.getByRole('button', { name: '备份选中 2 个卷' }).click();
+  await expect(page.locator('.backup-feedback')).toContainText('成功 1 个，失败 1 个');
+  await expect(page.locator('.backup-outcome-warnings')).toContainText('alpha-data：操作历史记录未确认');
+  await expect(page.locator('.backup-outcome-warnings')).toContainText('已完成项无需重复执行');
+  await expect(page.getByRole('checkbox', { name: '选择数据卷 alpha-data', exact: true })).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.evaluate(() => { window.backupFixture.failVolume = ''; window.backupFixture.warnings = []; });
+  await page.getByRole('button', { name: '备份选中 1 个卷' }).click();
+  await expect(page.locator('.backup-outcome-warnings')).not.toBeVisible();
+  expect(await page.evaluate(() => window.backupFixture.writes.map(call => call.body.volume))).toEqual(['alpha-data', 'alpha-cache', 'alpha-cache']);
+});
+
+test('恢复和删除已完成时关闭确认门，附加记录警告留在页面', async ({ page }) => {
+  await installBackupFixture(page);
+  await page.evaluate(() => { window.backupFixture.warnings = [{ code: 'event_not_recorded', message: '事件中心记录未确认，请检查平台数据库与日志。' }]; });
+  await page.getByRole('button', { name: '恢复卷 alpha-data 的备份', exact: true }).click();
+  const restore = page.getByRole('dialog', { name: '完整恢复数据卷' });
+  await restore.getByRole('button', { name: '验证并完整恢复', exact: true }).click();
+  await expect(restore).not.toBeVisible();
+  await expect(page.locator('.backup-feedback')).toContainText('完成恢复');
+  await expect(page.locator('.backup-outcome-warnings')).toContainText('事件中心记录未确认');
+  await page.getByRole('button', { name: '删除备份 alpha-data-20261108.tar.gz', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '删除备份', exact: true });
+  await dialog.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByText('还没有备份记录', { exact: true })).toBeVisible();
+  await expect(page.locator('.backup-outcome-warnings')).toContainText('事件中心记录未确认');
+  expect(await page.evaluate(() => window.backupFixture.writes.length)).toBe(2);
+});
 
 test('批量备份固定目标、显示进度，部分失败仅重试失败项', async ({ page }) => {
   await installBackupFixture(page);

@@ -44,6 +44,10 @@
       <Info v-if="backupInterrupted" class="h-4 w-4 shrink-0" aria-hidden="true" /><LoaderCircle v-else-if="operationBusy" class="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" /><CircleAlert v-else-if="backupStatusError" class="h-4 w-4 shrink-0" aria-hidden="true" /><Check v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
       <div class="min-w-0 flex-1"><p>{{ backupStatus }}</p><p v-if="backing && batchProgress.current" class="mt-1 break-all font-mono text-xs text-surface-400">{{ batchProgress.current }}</p><div v-if="backing" class="backup-progress" role="progressbar" aria-label="批量卷备份进度" :aria-valuenow="batchProgress.done" :aria-valuemin="0" :aria-valuemax="batchProgress.total"><span :style="{ width: `${batchProgress.done / batchProgress.total * 100}%` }" /></div></div>
     </div>
+    <div v-if="backupWarnings.length" class="backup-outcome-warnings flex items-start gap-2 rounded-xl border border-status-warn/25 bg-status-warn/5 p-3 text-xs text-status-warn" role="status" aria-live="polite" aria-atomic="true">
+      <CircleAlert class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <div class="min-w-0"><p class="font-medium">附加提示 · 已完成项无需重复执行</p><ul class="mt-1 space-y-1 break-words"><li v-for="message in backupWarnings" :key="message">{{ message }}</li></ul></div>
+    </div>
 
     <div class="backup-records rounded-xl border border-surface-800 bg-surface-950/40">
       <div class="backup-records-toolbar">
@@ -123,6 +127,7 @@ const loadingBackups = ref(false);
 const backupsError = ref('');
 const backupStatus = ref('');
 const backupStatusError = ref(false);
+const backupWarnings = ref([]);
 const backupInterrupted = ref(false);
 let volumeRequest = 0;
 let backupRequest = 0;
@@ -212,6 +217,13 @@ async function loadBackups() {
     if (request === backupRequest) loadingBackups.value = false;
   }
 }
+function appendWarnings(result, scope = '') {
+  for (const warning of Array.isArray(result?.warnings) ? result.warnings : []) {
+    if (typeof warning?.message !== 'string' || !warning.message.trim()) continue;
+    const message = `${scope ? scope + '：' : ''}${warning.message.slice(0, 500)}`;
+    if (!backupWarnings.value.includes(message) && backupWarnings.value.length < 10) backupWarnings.value.push(message);
+  }
+}
 async function backupSelected() {
   if (!active || operationBusy.value || loadingVolumes.value || projectsLoading.value || projectsError.value || !projectId.value || !selected.value.length) return;
   const requestedProject = projectId.value;
@@ -219,6 +231,7 @@ async function backupSelected() {
   const version = contextVersion;
   backing.value = true;
   backupInterrupted.value = false;
+  backupWarnings.value = [];
   batchProgress.value = { done: 0, total: requestedVolumes.length, current: '' };
   backupStatus.value = `正在备份 ${requestedVolumes.length} 个卷…`;
   backupStatusError.value = false;
@@ -228,8 +241,9 @@ async function backupSelected() {
     if (!current(version)) break;
     batchProgress.value.current = volume;
     try {
-      await api.createVolumeBackup(requestedProject, volume);
+      const result = await api.createVolumeBackup(requestedProject, volume);
       ok += 1;
+      if (current(version)) appendWarnings(result, volume);
     } catch (error) {
       errors.push({ volume, message: error.message });
     }
@@ -245,7 +259,8 @@ async function backupSelected() {
   } else {
     backupStatus.value = `备份完成：已备份 ${ok} 个卷`;
     backupStatusError.value = false;
-    toast.success(backupStatus.value);
+    if (backupWarnings.value.length) toast.info(`${backupStatus.value}，有附加提示`);
+    else toast.success(backupStatus.value);
   }
   await loadBackups();
 }
@@ -255,12 +270,14 @@ async function doVerify(backup) {
   const version = contextVersion;
   verifyingId.value = backup.id;
   backupInterrupted.value = false;
+  backupWarnings.value = [];
   backupStatus.value = `正在临时卷中验证 ${backup.volume} 的备份…`;
   backupStatusError.value = false;
   try {
     const result = await api.verifyVolumeBackup(backup.id);
     if (!current(version)) return;
-    if (result.status === 'verified') { backupStatus.value = `备份演练通过：还原出 ${result.files} 个文件`; backupStatusError.value = false; toast.success(`演练通过：还原出 ${result.files} 个文件(${(result.durationMs / 1000).toFixed(1)}s)`); }
+    appendWarnings(result);
+    if (result.status === 'verified') { backupStatus.value = `备份演练通过：还原出 ${result.files} 个文件`; backupStatusError.value = false; if (backupWarnings.value.length) toast.info(`${backupStatus.value}，有附加提示`); else toast.success(`演练通过：还原出 ${result.files} 个文件(${(result.durationMs / 1000).toFixed(1)}s)`); }
     else if (result.status === 'empty') { backupStatus.value = '备份可正常解压，但内容为空'; backupStatusError.value = false; toast.info(backupStatus.value); }
     else { backupStatus.value = '演练失败：备份疑似损坏'; backupStatusError.value = true; toast.error(backupStatus.value); }
   } catch (error) {
@@ -278,11 +295,14 @@ async function doRestore() {
   const version = contextVersion;
   restoringId.value = backup.id;
   backupInterrupted.value = false;
+  backupWarnings.value = [];
   try {
-    await api.restoreVolumeBackup(backup.id);
+    const result = await api.restoreVolumeBackup(backup.id);
     if (!current(version)) return;
+    appendWarnings(result);
     backupStatus.value = `卷 ${backup.volume} 已通过还原演练并完成恢复`; backupStatusError.value = false;
-    toast.success(`卷 ${backup.volume} 已通过还原演练并完成恢复`);
+    if (backupWarnings.value.length) toast.info(`${backupStatus.value}，有附加提示`);
+    else toast.success(backupStatus.value);
     restoreTarget.value = null;
   } catch (error) {
     if (!current(version)) return;
@@ -300,12 +320,15 @@ async function doDelete() {
   const version = contextVersion;
   deletingId.value = backup.id;
   backupInterrupted.value = false;
+  backupWarnings.value = [];
   try {
-    await api.deleteVolumeBackup(backup.id);
+    const result = await api.deleteVolumeBackup(backup.id);
     if (!current(version)) return;
+    appendWarnings(result);
     deleteTarget.value = null;
     backupStatus.value = `备份 ${backup.file} 已删除`; backupStatusError.value = false;
-    toast.success('备份已删除');
+    if (backupWarnings.value.length) toast.info('备份已删除，有附加提示');
+    else toast.success('备份已删除');
     await loadBackups();
   } catch (error) {
     if (!current(version)) return;
@@ -315,6 +338,8 @@ async function doDelete() {
 }
 function invalidateContext(message = '已离开备份页面，后续备份已停止；已发出的请求会继续完成。') {
   contextVersion++;
+  backupWarnings.value = [];
+  if (!operationBusy.value) { backupStatus.value = ''; backupStatusError.value = false; }
   volumeRequest++;
   backupRequest++;
   projectRequest++;

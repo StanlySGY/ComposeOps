@@ -119,6 +119,17 @@ it('立即执行失败也刷新历史并保留具体错误，恢复其它任务�
   expect(button('立即执行').attributes('disabled')).toBeUndefined();
 });
 
+it('成功记录能展开执行摘要与备份警告，旧记录继续兼容', async () => {
+  mocks.api.getCronHistory.mockResolvedValue({ history: [
+    { id: 'done', jobName: '卷备份', at: 1794080000000, status: 'success', summary: '数据卷备份完成,共 1 个卷；事件中心记录未确认，无需重复执行。' },
+    { id: 'old', jobName: '旧任务', at: 1794070000000, status: 'success' },
+  ] });
+  await start();
+  expect(wrapper.get('tbody summary').text()).toBe('查看执行结果');
+  expect(wrapper.get('tbody details p').text()).toContain('事件中心记录未确认');
+  expect(wrapper.get('tbody').text()).toContain('旧任务');
+});
+
 it('编辑使用独立草稿，取消不更改原任务；保存成功即显示服务端确认结果', async () => {
   await start();
   await wrapper.get('button[aria-label="编辑定时任务 夜间检查"]').trigger('click');

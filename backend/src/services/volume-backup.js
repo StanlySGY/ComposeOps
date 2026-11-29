@@ -1,4 +1,4 @@
-import { recordEvent } from './event-center.js';
+import { addVolumeWarning, recordVolumeOutcome, volumeOutcomeWarnings, volumeOutcomeFailure } from './volume-backup-outcomes.js';
 /**
  * 数据卷备份:用一次性 helper 容器(busybox)把项目的命名卷打包为 tar.gz。
  *
@@ -22,7 +22,7 @@ import { readCompose } from './compose-runner.js';
 import { readWorkspaceCompose } from './compose-workspace.js';
 import { withProjectOperationLock } from './project-operation-lock.js';
 import { collectDockerOutput, demuxStream } from '../lib/docker-streams.js';
-import { getSetting, addOperation, addVolumeBackup, listVolumeBackups, getVolumeBackup, deleteVolumeBackupRow, pruneVolumeBackups, updateVolumeBackupVerify } from '../lib/db.js';
+import { getSetting, addVolumeBackup, listVolumeBackups, getVolumeBackup, deleteVolumeBackupRow, pruneVolumeBackups, updateVolumeBackupVerify } from '../lib/db.js';
 
 const HELPER_IMAGE = 'busybox:1.36';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -333,18 +333,21 @@ export async function createVolumeBackup(project, volumeName, { beforeEffect = a
       });
       throw error;
     }
-    addOperation({ action: 'volume.backup', status: 'success', detail: `${project.projectName}/${volumeName} → ${file}` });
-    recordEvent({ eventType: 'backup', source: 'volume-backup', title: `卷备份完成 · ${volumeName}`, status: 'resolved', payload: { backupId: id, projectId: project.id, hostId, to: `/resources?tab=backups&projectId=${project.id}&hostId=${encodeURIComponent(hostId)}&from=ops-center` } });
-    // 清理同卷超限的旧备份(记录+文件)
-    for (const stale of pruneVolumeBackups(project.id, volumeName, { host: hostId })) {
-      try {
-        await removeBackupFile(stale.file, stale.host);
-        deleteVolumeBackupRow(stale.id);
-      } catch (error) {
-        console.error('[volume-backup] 旧备份清理失败,保留记录供重试:', error.message);
+    const warnings = [];
+    recordVolumeOutcome(warnings, {
+      operation: { action: 'volume.backup', status: 'success', detail: `${project.projectName}/${volumeName} → ${file}` },
+      event: { eventType: 'backup', source: 'volume-backup', title: `卷备份完成 · ${volumeName}`, status: 'resolved', payload: { backupId: id, projectId: project.id, hostId, to: `/resources?tab=backups&projectId=${project.id}&hostId=${encodeURIComponent(hostId)}&from=ops-center` } },
+    });
+    // The new archive and its primary row are already committed. Retention cannot reverse that result.
+    try {
+      for (const stale of pruneVolumeBackups(project.id, volumeName, { host: hostId })) {
+        try {
+          await removeBackupFile(stale.file, stale.host);
+          deleteVolumeBackupRow(stale.id);
+        } catch (error) { addVolumeWarning(warnings, 'retention_incomplete', error); }
       }
-    }
-    return { id, file, bytes, durationMs: Date.now() - started };
+    } catch (error) { addVolumeWarning(warnings, 'retention_incomplete', error); }
+    return { id, file, bytes, durationMs: Date.now() - started, ...volumeOutcomeWarnings(warnings) };
   });
 }
 
@@ -371,7 +374,8 @@ export async function restoreVolumeBackup(id) {
     const docker = getDockerForHost(host.id);
 
     // Verify the whole archive and extraction in a disposable volume before touching the target.
-    await verifyVolumeBackup(id);
+    const verified = await verifyVolumeBackup(id);
+    const warnings = [...(verified.warnings || [])];
 
     // The safety archive lives beside the requested archive, outside the volume being replaced.
     // If replacement fails, the EXIT trap clears any partial restore and puts the original data back.
@@ -411,8 +415,8 @@ export async function restoreVolumeBackup(id) {
       result = await runHelper(docker, command, await volumeBinds(volume, 'rw', host, docker));
     } catch (error) {
       const message = `helper 容器执行失败:${error.message}`;
-      addOperation({ action: 'volume.restore', status: 'failed', detail: `${record.projectName}/${record.volume} ← ${record.file}: ${message}` });
-      throw Object.assign(new Error(message), { statusCode: 502 });
+      recordVolumeOutcome(warnings, { operation: { action: 'volume.restore', status: 'failed', detail: `${record.projectName}/${record.volume} ← ${record.file}: ${message}` } });
+      throw volumeOutcomeFailure(message, warnings);
     }
     if (result.exitCode !== 0) {
       const compensationFailed = result.output.includes('ROLLBACK_FAILED');
@@ -437,11 +441,11 @@ export async function restoreVolumeBackup(id) {
       const message = compensationFailed
         ? `卷恢复失败(exit ${result.exitCode})，且原数据补偿恢复失败；安全包 ${safetyFile}${recoveryBackupId ? ` 已登记为备份记录 #${recoveryBackupId}，可下载并再次验证恢复` : ` 保留在备份目录 ${getBackupDir(host)}，但未能登记为可下载备份`}`
         : `卷恢复失败(exit ${result.exitCode})；已尝试补偿恢复原卷数据:${result.output.slice(0, 200)}`;
-      addOperation({ action: 'volume.restore', status: 'failed', detail: `${record.projectName}/${record.volume} ← ${record.file}: ${message}` });
-      throw Object.assign(new Error(message), { statusCode: 502 });
+      recordVolumeOutcome(warnings, { operation: { action: 'volume.restore', status: 'failed', detail: `${record.projectName}/${record.volume} ← ${record.file}: ${message}` } });
+      throw volumeOutcomeFailure(message, warnings);
     }
-    addOperation({ action: 'volume.restore', status: 'success', detail: `${record.projectName}/${record.volume} ← ${record.file}` });
-    return { ok: true, volume: record.volume, replaced: true };
+    recordVolumeOutcome(warnings, { operation: { action: 'volume.restore', status: 'success', detail: `${record.projectName}/${record.volume} ← ${record.file}` } });
+    return { ok: true, volume: record.volume, replaced: true, ...volumeOutcomeWarnings(warnings) };
   });
 }
 
@@ -461,47 +465,50 @@ export async function verifyVolumeBackup(id, { onResource = () => {} } = {}) {
     const host = hostForId(record.host);
     const docker = getDockerForHost(host.id);
     const started = Date.now();
+    const warnings = [];
     const fail = (message) => {
-      updateVolumeBackupVerify(record.id, { status: 'failed', files: null });
-      recordEvent({ eventType: 'alert', source: 'volume-verify', title: `备份演练失败 · ${record.volume}`, detail: message, severity: 'danger', payload: { backupId: record.id, projectId: record.projectId, hostId: record.host, to: `/resources?tab=backups&projectId=${record.projectId}&hostId=${encodeURIComponent(record.host)}&from=events` } });
-      addOperation({ action: 'volume.verify', status: 'failed', detail: `${record.projectName}/${record.volume} ← ${record.file}: ${message}` });
-      return Object.assign(new Error(message), { statusCode: 502 });
+      try {
+        if (!updateVolumeBackupVerify(record.id, { status: 'failed', files: null })) throw new Error('备份记录已不存在');
+      } catch (error) { addVolumeWarning(warnings, 'verification_not_recorded', error); }
+      recordVolumeOutcome(warnings, {
+        event: { eventType: 'alert', source: 'volume-verify', title: `备份演练失败 · ${record.volume}`, detail: message, severity: 'danger', payload: { backupId: record.id, projectId: record.projectId, hostId: record.host, to: `/resources?tab=backups&projectId=${record.projectId}&hostId=${encodeURIComponent(record.host)}&from=events` } },
+        operation: { action: 'volume.verify', status: 'failed', detail: `${record.projectName}/${record.volume} ← ${record.file}: ${message}` },
+      });
+      return volumeOutcomeFailure(message, warnings);
     };
 
-  // ① 压缩包完整性:列出全部条目(gzip CRC 校验贯穿整个解压过程)
-  const listing = await runHelper(
-    docker,
-    `tar tzf "/backup/${file}" >/dev/null && tar tzf "/backup/${file}" | wc -l`,
-    [await resolveBackupBind(host, docker, 'ro')], { onResource, timeoutMs: 300000 },
-  ).catch((error) => { throw fail(`helper 容器执行失败:${error.message}`); });
-  if (listing.exitCode !== 0) {
-    throw fail(`备份已损坏(exit ${listing.exitCode}):${listing.output.slice(0, 200)}`);
-  }
-  const entries = Number(listing.output.split('\n').pop()) || 0;
-
-  // ② 还原演练：解包到一次性临时卷并统计文件数，不修改原卷
-  const tmpVolume = `composeops-verify-${randomBytes(12).toString('hex')}`;
-  await onResource({ kind: 'volume', id: tmpVolume, state: 'reserved' });
-  try {
-    await docker.createVolume({ Name: tmpVolume, Labels: { 'composeops.role': 'volume-verify' } });
-    await onResource({ kind: 'volume', id: tmpVolume, state: 'created' });
-    const restore = await runHelper(
+    // ① 压缩包完整性:列出全部条目(gzip CRC 校验贯穿整个解压过程)
+    const listing = await runHelper(
       docker,
-      `tar xzf "/backup/${file}" -C /src && find /src -type f | wc -l && du -sh /src | cut -f1`,
-      [`${tmpVolume}:/src:rw`, await resolveBackupBind(host, docker, 'ro')], { onResource, timeoutMs: 300000 },
+      `tar tzf "/backup/${file}" >/dev/null && tar tzf "/backup/${file}" | wc -l`,
+      [await resolveBackupBind(host, docker, 'ro')], { onResource, timeoutMs: 300000 },
     ).catch((error) => { throw fail(`helper 容器执行失败:${error.message}`); });
-    if (restore.exitCode !== 0) {
-      throw fail(`还原演练失败(exit ${restore.exitCode}):${restore.output.slice(0, 200)}`);
+    if (listing.exitCode !== 0) {
+      throw fail(`备份已损坏(exit ${listing.exitCode}):${listing.output.slice(0, 200)}`);
     }
-    const lines = restore.output.split('\n').filter((line) => line.trim() !== '');
-    const files = Number(lines[lines.length - 2]) || 0;
-    const sizeHuman = lines[lines.length - 1] || '';
-    const status = files > 0 ? 'verified' : 'empty';
-    updateVolumeBackupVerify(record.id, { status, files });
-    recordEvent({ eventType: 'backup', source: 'volume-verify', title: `备份演练完成 · ${record.volume}`, detail: `${files} 个文件`, status: 'resolved', payload: { backupId: record.id, to: `/resources?tab=backups&from=events` } });
-    addOperation({ action: 'volume.verify', status: 'success', detail: `${record.projectName}/${record.volume} ← ${file}:${files} 个文件` });
-    return { ok: true, status, entries, files, sizeHuman, durationMs: Date.now() - started, cleanup: 'removed', scope: 'isolated_archive_extraction' };
-    } finally {
+    const entries = Number(listing.output.split('\n').pop()) || 0;
+
+    // ② 还原演练：解包到一次性临时卷并统计文件数，不修改原卷
+    const tmpVolume = `composeops-verify-${randomBytes(12).toString('hex')}`;
+    await onResource({ kind: 'volume', id: tmpVolume, state: 'reserved' });
+    let verification, primaryError;
+    try {
+      await docker.createVolume({ Name: tmpVolume, Labels: { 'composeops.role': 'volume-verify' } });
+      await onResource({ kind: 'volume', id: tmpVolume, state: 'created' });
+      const restore = await runHelper(
+        docker,
+        `tar xzf "/backup/${file}" -C /src && find /src -type f | wc -l && du -sh /src | cut -f1`,
+        [`${tmpVolume}:/src:rw`, await resolveBackupBind(host, docker, 'ro')], { onResource, timeoutMs: 300000 },
+      ).catch((error) => { throw fail(`helper 容器执行失败:${error.message}`); });
+      if (restore.exitCode !== 0) {
+        throw fail(`还原演练失败(exit ${restore.exitCode}):${restore.output.slice(0, 200)}`);
+      }
+      const lines = restore.output.split('\n').filter((line) => line.trim() !== '');
+      const files = Number(lines[lines.length - 2]) || 0;
+      const sizeHuman = lines[lines.length - 1] || '';
+      const status = files > 0 ? 'verified' : 'empty';
+      verification = { status, entries, files, sizeHuman };
+    } catch (error) { primaryError = error; throw error; } finally {
       try {
         await docker.getVolume(tmpVolume).remove();
         await onResource({ kind: 'volume', id: tmpVolume, state: 'removed' });
@@ -511,10 +518,22 @@ export async function verifyVolumeBackup(id, { onResource = () => {} } = {}) {
           await onResource({ kind: 'volume', id: tmpVolume, state: 'cleanup_failed' });
           // Persist the cleanup failure instead of returning an apparently verified recovery.
           // eslint-disable-next-line no-unsafe-finally
-          throw Object.assign(fail('隔离恢复卷清理失败：' + tmpVolume), { cleanupFailed: true, resourceId: tmpVolume });
+          throw Object.assign(fail('隔离恢复卷清理失败：' + tmpVolume + (primaryError ? `；此前错误：${primaryError.message}` : '')), { cleanupFailed: true, resourceId: tmpVolume });
         }
       }
     }
+    // Only report a successful rehearsal after extraction, cleanup and its primary evidence are confirmed.
+    try {
+      if (!updateVolumeBackupVerify(record.id, verification)) throw new Error('备份记录已不存在');
+    } catch (error) {
+      addVolumeWarning(warnings, 'verification_not_recorded', error);
+      throw volumeOutcomeFailure('已完成隔离解包并清理临时卷，但演练结果未能保存，尚未确认演练通过', warnings);
+    }
+    recordVolumeOutcome(warnings, {
+      event: { eventType: 'backup', source: 'volume-verify', title: `备份演练完成 · ${record.volume}`, detail: `${verification.files} 个文件`, status: 'resolved', payload: { backupId: record.id, to: `/resources?tab=backups&from=events` } },
+      operation: { action: 'volume.verify', status: 'success', detail: `${record.projectName}/${record.volume} ← ${file}:${verification.files} 个文件` },
+    });
+    return { ok: true, ...verification, durationMs: Date.now() - started, cleanup: 'removed', scope: 'isolated_archive_extraction', ...volumeOutcomeWarnings(warnings) };
   });
 }
 
@@ -526,8 +545,9 @@ export async function deleteVolumeBackup(id) {
     if (!record) throw Object.assign(new Error('备份记录不存在'), { statusCode: 404 });
     await removeBackupFile(record.file, record.host);
     deleteVolumeBackupRow(id);
-    addOperation({ action: 'volume.backup.delete', status: 'success', detail: `${record.projectName}/${record.volume} × ${record.file}` });
-    return { ok: true };
+    const warnings = [];
+    recordVolumeOutcome(warnings, { operation: { action: 'volume.backup.delete', status: 'success', detail: `${record.projectName}/${record.volume} × ${record.file}` } });
+    return { ok: true, ...volumeOutcomeWarnings(warnings) };
   });
 }
 

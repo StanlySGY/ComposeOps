@@ -127,6 +127,32 @@ describe('数据卷备份界面状态播报与请求完整性', () => {
     expect(api.createVolumeBackup.mock.calls).toEqual([['p1', 'alpha-data'], ['p1', 'alpha-cache'], ['p1', 'alpha-cache']]);
   });
 
+  it('备份已完成但次要记录异常时显示持久提示，重试只处理真正失败的卷', async () => {
+    await prepareBatch();
+    api.createVolumeBackup.mockResolvedValueOnce({ warnings: [{ code: 'operation_not_recorded', message: '操作历史记录未确认，请检查平台数据库与日志。' }] }).mockRejectedValueOnce(new Error('归档空间不足'));
+    await wrapper.get('button.btn-primary').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('.backup-outcome-warnings').text()).toContain('alpha-data：操作历史记录未确认');
+    expect(wrapper.get('.backup-outcome-warnings').attributes('role')).toBe('status');
+    expect(wrapper.get('input[aria-label="选择数据卷 alpha-data"]').element.checked).toBe(false);
+    expect(wrapper.get('input[aria-label="选择数据卷 alpha-cache"]').element.checked).toBe(true);
+    await wrapper.get('button.btn-primary').trigger('click');
+    await flushPromises();
+    expect(api.createVolumeBackup.mock.calls).toEqual([['p1', 'alpha-data'], ['p1', 'alpha-cache'], ['p1', 'alpha-cache']]);
+    expect(wrapper.find('.backup-outcome-warnings').exists()).toBe(false);
+  });
+
+  it('节点变化后不会显示旧请求的记录警告', async () => {
+    let finish;
+    await prepareBatch();
+    api.createVolumeBackup.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await wrapper.get('button.btn-primary').trigger('click');
+    window.dispatchEvent(new CustomEvent('composeops:host-changed'));
+    finish({ warnings: [{ message: '旧节点记录异常' }] });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('旧节点记录异常');
+  });
+
   it('项目列表读取失败有独立重试，不显示成没有可备份项目', async () => {
     api.getProjects.mockRejectedValueOnce(new Error('节点连接中断'));
     wrapper = mountPanel();
@@ -177,6 +203,26 @@ describe('数据卷备份界面状态播报与请求完整性', () => {
   });
 
   const backup = { id: 'b1', file: 'data.tar.gz', projectName: 'Alpha', volume: 'alpha-data', host: 'local', bytes: 1024, createdAt: '2026-11-08T14:00:00Z' };
+  for (const action of ['verify', 'restore', 'delete']) {
+    it(`${action} 已完成但记录异常时保留提示，成功关闭确认门`, async () => {
+      api.getVolumeBackups.mockResolvedValue({ backups: [backup] });
+      api[`${action}VolumeBackup`].mockResolvedValueOnce({ ok: true, status: 'verified', files: 4, durationMs: 300, warnings: [{ code: 'event_not_recorded', message: '事件中心记录未确认，请检查平台数据库与日志。' }] });
+      wrapper = mountPanel(); await flushPromises();
+      if (action === 'verify') await wrapper.get('button[aria-label="验证备份 data.tar.gz"]').trigger('click');
+      else {
+        await wrapper.get(`button[aria-label="${action === 'restore' ? '恢复卷 alpha-data 的备份' : '删除备份 data.tar.gz'}"]`).trigger('click');
+        const dialog = wrapper.findAllComponents({ name: 'ConfirmDialog' }).find(item => item.props('title') === (action === 'restore' ? '完整恢复数据卷' : '删除备份'));
+        dialog.vm.$emit('confirm'); await flushPromises();
+        expect(dialog.props('show')).toBe(false);
+      }
+      await flushPromises();
+      expect(wrapper.get('.backup-outcome-warnings').text()).toContain('事件中心记录未确认');
+      expect(toast.error).not.toHaveBeenCalled(); expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.info).toHaveBeenCalled(); expect(api[`${action}VolumeBackup`]).toHaveBeenCalledTimes(1);
+      window.dispatchEvent(new CustomEvent('composeops:host-changed')); await flushPromises();
+      expect(wrapper.find('.backup-outcome-warnings').exists()).toBe(false);
+    });
+  }
   it('验证备份时不能同时恢复或删除，成功后重新开放操作', async () => {
     let finish;
     api.getVolumeBackups.mockResolvedValue({ backups: [backup] });

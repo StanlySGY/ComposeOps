@@ -137,7 +137,7 @@ export async function executeRecoveryRun(id, options = {}) {
             if (previous) Object.assign(previous, resource); else result.resources.push({ ...resource, hostId: plan.hostId });
             persist();
           } });
-          Object.assign(evidence, { status: checked.status, files: checked.files, durationMs: Date.now() - started, cleanup: checked.cleanup, extractionVerified: checked.ok === true && checked.status === 'verified' });
+          Object.assign(evidence, { status: checked.status, files: checked.files, durationMs: Date.now() - started, cleanup: checked.cleanup, ...(checked.warnings?.length ? { warnings: checked.warnings } : {}), extractionVerified: checked.ok === true && checked.status === 'verified' });
         } catch (error) { Object.assign(evidence, { status: 'failed', error: error.message, durationMs: Date.now() - started }); }
         persist();
       }

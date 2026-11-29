@@ -14,7 +14,7 @@ async function installCronFixture(page, { historyFailure = false } = {}) {
         { id: 'backup', name: '数据库归档', type: 'db-backup', typeLabel: '数据库自动备份', cron: '0 3 * * *', enabled: false, nextRunAt: null },
       ],
       history: [
-        { id: 'old', jobId: 'backup', jobName: '旧执行记录', at: 1794000000000, durationMs: 1200, status: 'success' },
+        { id: 'old', jobId: 'backup', jobName: '旧执行记录', at: 1794000000000, durationMs: 1200, status: 'success', summary: '数据卷备份完成,共 1 个卷；事件中心记录未确认，无需重复执行。' },
         { id: 'recent', jobId: 'nightly', jobName: '最新失败记录', at: 1794080000000, durationMs: 1600, status: 'failed', error: '远端仓库连接超时' },
       ],
     };
@@ -65,6 +65,14 @@ async function installCronFixture(page, { historyFailure = false } = {}) {
   await page.goto('./#/cron');
   await expect(page.locator('[data-job-id]')).toHaveCount(2);
 }
+
+test('成功历史可用键盘展开备份记录警告', async ({ page }) => {
+  await installCronFixture(page);
+  const summary = page.locator('tbody summary').filter({ hasText: '查看执行结果' });
+  await summary.focus(); await page.keyboard.press('Enter');
+  await expect(page.getByText('数据卷备份完成,共 1 个卷；事件中心记录未确认，无需重复执行。', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
 
 test('任务清单和历史独立恢复，手动刷新显示真实错误', async ({ page }) => {
   await installCronFixture(page, { historyFailure: true });

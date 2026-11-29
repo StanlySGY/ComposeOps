@@ -98,6 +98,15 @@ test('应用恢复计划固定备份归属、年龄与覆盖，隔离证据和�
   assert.equal(result.status, 'passed'); assert.equal(result.result.businessRecoveryVerified, false); assert.equal(result.result.coveragePercent, 100); assert.equal(result.result.excluded.length, 1); assert.equal(result.result.cleanupComplete, true);
   await executeRecoveryRun(run.id, { ...f.opts, verify: f.verify }); assert.equal(f.checks(), 1);
 });
+test('隔离恢复演练保留次要记录警告，同时保持解包和清理证据', async () => {
+  const f = await planFixture(), run = queueRecoveryRun(f.plan.id);
+  const warnings = [{ code: 'event_not_recorded', message: '事件中心记录未确认，请检查平台数据库与日志。' }];
+  const result = await executeRecoveryRun(run.id, { ...f.opts, verify: async (...args) => ({ ...await f.verify(...args), warnings }) });
+  assert.equal(result.status, 'passed'); assert.equal(result.result.cleanupComplete, true);
+  assert.equal(result.result.businessRecoveryVerified, false);
+  assert.deepEqual(result.result.volumes[0].warnings, warnings);
+  assert.equal(result.result.volumes[0].extractionVerified, true);
+});
 test('备份过旧、错误节点、清理残留、暂停和配置漂移均不能通过恢复演练', async () => {
   for (const mode of ['age', 'host', 'cleanup', 'paused', 'drift']) {
     const f = await planFixture();
