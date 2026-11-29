@@ -17,6 +17,17 @@
     <span class="sr-only" role="status" aria-live="polite">{{ loading ? '正在打开页面' : page.label }}</span>
     <span v-if="loading" class="navigation-progress" aria-hidden="true"></span>
   </nav>
+  <div v-if="navigationError" class="navigation-error" role="alert">
+    <div class="min-w-0 flex-1">
+      <p class="font-medium">未能打开「{{ navigationError.label }}」</p>
+      <p class="mt-1 text-xs leading-5">页面加载失败。可重试打开，或在新标签页打开目标；未保存内容仍留在当前页面。</p>
+    </div>
+    <div class="navigation-error-actions">
+      <button class="btn-secondary" :disabled="retrying || loading" @click="retryNavigation">{{ retrying ? '正在重试…' : '重试打开' }}</button>
+      <a class="btn-ghost" :href="router.resolve(navigationError.fullPath).href" target="_blank" rel="noopener noreferrer">新标签页打开</a>
+      <button class="btn-ghost" :disabled="retrying" @click="navigationError = null">关闭提示</button>
+    </div>
+  </div>
 </template>
 
 <script setup>
@@ -31,6 +42,10 @@ const router = useRouter();
 const state = shallowRef({ ...router.options.history.state });
 const loading = ref(false);
 let loadingTimer;
+const navigationError = shallowRef(null);
+const retrying = ref(false);
+let latestDestination = null;
+let disposed = false;
 const page = computed(() => pageDetails(route));
 const parent = computed(() => page.value.parent ? router.resolve({ name: page.value.parent }) : null);
 const previous = computed(() => historyTarget(router, state.value.back, route));
@@ -48,16 +63,35 @@ function finishNavigation() {
   loading.value = false;
   state.value = { ...router.options.history.state };
 }
-const removeBefore = router.beforeEach(() => {
+async function retryNavigation() {
+  if (!navigationError.value || retrying.value || loading.value) return;
+  const target = navigationError.value.fullPath;
+  retrying.value = true;
+  try { await router.push(target); }
+  catch { /* router.onError retains the recovery notice. */ }
+  finally { if (!disposed) retrying.value = false; }
+}
+const removeBefore = router.beforeEach((to) => {
+  latestDestination = to;
   clearTimeout(loadingTimer);
   loadingTimer = setTimeout(() => { loading.value = true; }, 180);
 });
-const removeAfter = router.afterEach(finishNavigation);
-const removeError = router.onError(finishNavigation);
+const removeAfter = router.afterEach((to, _from, failure) => {
+  if (latestDestination && to !== latestDestination) return;
+  finishNavigation();
+  if (!failure) navigationError.value = null;
+});
+const removeError = router.onError((_error, to) => {
+  // A rejected older import can arrive after another route has already opened.
+  if (latestDestination && to !== latestDestination) return;
+  finishNavigation();
+  if (to?.fullPath) navigationError.value = { fullPath: to.fullPath, label: pageDetails(to).label };
+});
 watch(() => route.fullPath, () => {
   document.title = `${page.value.label} · ComposeOps`;
 }, { immediate: true });
 onBeforeUnmount(() => {
+  disposed = true;
   clearTimeout(loadingTimer);
   removeBefore(); removeAfter(); removeError();
 });
@@ -65,6 +99,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .workspace-navigation { position: relative; display: flex; min-height: 46px; flex-shrink: 0; align-items: center; gap: 14px; padding: 4px clamp(16px, 1.35vw, 28px); border-bottom: 1px solid rgba(148,163,184,.1); background: var(--panel-surface); font-size: 12px; color: var(--text-soft); }
+.navigation-error { display: flex; flex-shrink: 0; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px clamp(16px, 1.35vw, 28px); border-bottom: 1px solid var(--line-strong); background: var(--panel-raised); color: var(--text-body); font-size: 13px; }
+.navigation-error > div:first-child { flex-basis: 260px; }
+.navigation-error-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .navigation-controls { display: flex; flex-shrink: 0; align-items: center; gap: 2px; }
 .navigation-back, .navigation-forward { display: flex; min-height: 34px; align-items: center; justify-content: center; gap: 7px; padding: 5px 8px; border-radius: 7px; transition: background-color 140ms, color 140ms; }
 .navigation-back:not(:disabled):hover, .navigation-forward:not(:disabled):hover { background: var(--panel-raised); color: var(--text-bright); }
