@@ -63,6 +63,35 @@ async function emit(page, event, index = 0) { await page.evaluate(({ event, inde
 async function done(page, index = 0, content = '检查完成') { await page.evaluate(({ index, content }) => { const item = window.agentStreamFixture.streams[index]; item.emit({ type: 'done', content }); item.close(); }, { index, content }); }
 async function stop(page) { await page.getByRole('button', { name: '中断', exact: true }).click(); await expect(page.getByRole('button', { name: '中断', exact: true })).toHaveCount(0); }
 
+test('通知部分失败同时显示错误和逐渠道回执，工作台与抽屉一致', async ({ page }, info) => {
+  const errors = await install(page); await send(page, '检查测试通知回执'); await count(page, 1);
+  await emit(page, { type: 'tool_executing', tool: 'notification.test', paramsText: '{}' });
+  await emit(page, { type: 'tool_result', tool: 'notification.test', success: false,
+    error: '未获得全部渠道接收确认，请核对逐渠道回执；不要自动重发，以免重复通知',
+    summary: 'Webhook：已确认接收\n企业微信：失败（HTTP 401）\n渠道接收不代表收件人实际送达或已阅读。',
+  });
+  await done(page, 0, '部分通知未获接收确认，请先核对回执。');
+  await page.evaluate(() => { window.agentStreamFixture.runs[0].status = 'needs_reconciliation'; });
+  // 收起任务进度，给手机上的回执详情留出实际可见空间。
+  await page.getByText('任务进度与恢复', { exact: false }).first().click();
+  const card = page.locator('.agent-tool-card');
+  await expect(card).toHaveAttribute('data-status', 'failed');
+  await card.locator('summary').click();
+  await expect(card.locator('pre').filter({ hasText: 'Webhook：已确认接收' })).toBeVisible();
+  await expect(card.locator('pre').filter({ hasText: '不要自动重发' })).toBeVisible();
+  await card.locator('pre').filter({ hasText: 'Webhook：已确认接收' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('notification-receipts-workbench.png') });
+  await page.evaluate(() => { location.hash = '#/services'; });
+  await expect(page.locator('.agent-chat')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('composeops:agent-prompt', { detail: { prompt: '查看通知回执' } })));
+  const drawer = page.getByRole('dialog', { name: '页面 Agent', exact: true });
+  await drawer.locator('.agent-drawer-tool-detail > summary').click();
+  await expect(drawer.locator('pre').filter({ hasText: 'Webhook：已确认接收' })).toBeVisible();
+  await expect(drawer.locator('pre').filter({ hasText: '不要自动重发' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('notification-receipts-drawer.png') });
+  expect(errors).toEqual([]);
+});
+
 test('SSE分片在执行结束前可见，保留Markdown边界', async ({ page }) => {
   const errors = await install(page); await send(page); await count(page, 1);
   await emit(page, { type: 'token', content: '校验结果\n\n| 文件 | 状态 |\n| --- | --- |\n' });

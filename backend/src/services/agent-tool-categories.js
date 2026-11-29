@@ -233,6 +233,14 @@ const PRECONDITIONS = {
 
 /** 后置条件定义 */
 const POSTCONDITIONS = {
+  'notification.test': [
+    {
+      check: async (_params, result) => result?.ok === true && result.status === 'sent'
+        && Array.isArray(result.results) && result.results.length > 0
+        && result.results.every(item => item.ok === true && !item.partial && !item.outcomeUnknown),
+      errorMessage: '未获得全部渠道接收确认，请核对逐渠道回执；不要自动重发，以免重复通知',
+    },
+  ],
   'compose.scale': [
     {
       check: async (params, result, context) => {

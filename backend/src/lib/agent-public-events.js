@@ -91,6 +91,15 @@ export function toPublicAgentEvent(event) {
     if (!summary || summary === '{}' || summary === '[]' || summary === 'null') {
       summary = unsuccessful ? '操作失败，未返回详细原因' : '执行成功，该操作没有返回数据';
     }
+    if (event.tool === 'notification.test' && Array.isArray(result?.results) && result.results.length) {
+      const names = { bark: 'Bark', telegram: 'Telegram', wecom: '企业微信', dingtalk: '钉钉', feishu: '飞书', email: '邮件', webhook: 'Webhook' };
+      const receipts = result.results.slice(0, 7).map(item => {
+        const status = item.outcomeUnknown ? '结果未知' : item.partial ? '部分接收' : item.ok ? '已确认接收' : '失败';
+        const error = item.error ? `（${cleanError(item.error).slice(0, 100)}）` : '';
+        return `${names[item.type] || '通知渠道'}：${status}${error}`;
+      });
+      summary = [...receipts, '渠道接收不代表收件人实际送达或已阅读。'].join('\n');
+    }
     if (event.tool === 'web.interact') {
       const page = result?.page || {};
       const rawScreenshot = event.result?.result?.page?.screenshotBase64;

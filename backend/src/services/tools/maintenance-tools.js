@@ -228,9 +228,9 @@ export function registerMaintenanceTools(agent) {
       },
     })
     .registerTool('notification.test', {
-      description: '发送测试通知以验证通知渠道配置',
+      description: '经确认发送测试通知，返回每个渠道的接收回执；部分成功或未知不能视为全部送达，禁止盲目重发',
       category: 'maintenance',
-      requiredPermission: 'managed',
+      requiredPermission: 'admin',
       confirmationRequired: true,
       requiresProject: false,
       parameters: {
@@ -241,8 +241,27 @@ export function registerMaintenanceTools(agent) {
         const config = getNotificationConfig(false);
         if (!config.enabled) throw new Error('通知功能尚未启用');
         const message = String(params.message || '这是一条来自 AI Agent 的测试通知');
-        await sendNotification('ComposeOps Agent 测试通知', message, config);
-        return { ok: true, type: config.type };
+        let delivery;
+        try {
+          delivery = await sendNotification('ComposeOps Agent 测试通知', message, config);
+        } catch (error) {
+          // 已产生的渠道回执必须交回引擎持久化，不能只留下聚合异常文字。
+          if (!Array.isArray(error.results) || !error.results.length) throw error;
+          delivery = { results: error.results };
+        }
+        const results = delivery.results || [];
+        const outcomeUnknown = results.some(item => item.outcomeUnknown);
+        const ok = results.length > 0 && results.every(item => item.ok === true && !item.partial && !item.outcomeUnknown);
+        const status = ok ? 'sent'
+          : delivery.skipped ? 'skipped'
+            : results.some(item => item.ok || item.partial) ? 'partial'
+              : outcomeUnknown ? 'outcome_unknown' : 'failed';
+        return {
+          ok, status, results, outcomeUnknown,
+          note: ok
+            ? '全部渠道已确认接收；这不代表收件人实际送达或已阅读。'
+            : '未获得全部渠道接收确认，请核对逐渠道回执与实际送达情况；不要自动重发，以免重复通知。',
+        };
       },
     })
     .registerTool('cron.create', {

@@ -90,6 +90,8 @@ test('外发测试通知默认不进入 MCP 只读工具集并声明需要确认
   const notification = agent.getTool('notification.test');
   assert.equal(notification.risk, 'medium');
   assert.equal(notification.confirmationRequired, true);
+  assert.equal(notification.requiredPermission, 'admin');
+  assert.equal(notification.requiresProject, false);
 });
 
 test('注册工具缺少权限/确认元数据时拒绝注册，配置不能覆盖集中风险等级', () => {
