@@ -39,11 +39,11 @@ test('stats: parseContainerStat 计算 CPU 与内存百分比', () => {
   assert.deepEqual(stat.blockIO, { readBytes: 512, writeBytes: 1024 });
 });
 
-test('stats: parseContainerStat 缺省字段返回 0', () => {
+test('stats: parseContainerStat 缺省字段保留未知', () => {
   const stat = parseContainerStat({});
-  assert.equal(stat.cpuPercent, 0);
-  assert.equal(stat.memUsageMB, 0);
-  assert.equal(stat.memPercent, 0);
+  assert.equal(stat.cpuPercent, null);
+  assert.equal(stat.memUsageMB, null);
+  assert.equal(stat.memPercent, null);
 });
 
 test('hosts: 默认本地节点永远存在且不可删除', () => {

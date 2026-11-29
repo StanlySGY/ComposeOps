@@ -148,6 +148,19 @@ it('指标首帧前展示等待，收到数据后展示指标，断线不保留�
   expect(row().text()).toContain('正在重连'); expect(row().text()).not.toContain('CPU 12.0%');
 });
 
+it('缺失内存显示未知且保留历史缺口，明确零用量仍显示 0 MB', async () => {
+  await start();
+  const frame = streamProjectStats.mock.calls.at(-1)[1], row = () => wrapper.get('[data-container="running"]');
+  frame({ type: 'stats', data: [{ containerId: 'running', cpuPercent: 12, memUsageMB: 64, memPercent: 20 }] });
+  frame({ type: 'stats', data: [{ containerId: 'running', cpuPercent: null, memUsageMB: null, memPercent: null }] });
+  await flushPromises();
+  expect(row().text()).toContain('内存 —'); expect(row().text()).not.toContain('内存 0 MB');
+  const spark = wrapper.findComponent({ name: 'SparklineChart' });
+  expect(spark.props('cpu')).toEqual([12, null]); expect(spark.props('mem')).toEqual([20, null]);
+  frame({ type: 'stats', data: [{ containerId: 'running', cpuPercent: 0, memUsageMB: 0, memPercent: 0 }] });
+  await flushPromises(); expect(row().text()).toContain('CPU 0.0%'); expect(row().text()).toContain('内存 0 MB');
+});
+
 it('容器从停止恢复运行或首次纳管时，展开卡片开始订阅指标', async () => {
   await start({ containers: [{ id: 'one', service: 'web', name: 'web', state: 'exited', image: 'nginx', ports: [] }] });
   expect(streamProjectStats).not.toHaveBeenCalled();

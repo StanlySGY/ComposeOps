@@ -43,6 +43,14 @@ describe('日志页面生命周期与数据完整性', () => {
     await flushPromises();
   }
   const send = (data, aggregate = false) => channels[aggregate ? 1 : 0].options.onMessage({ data: JSON.stringify(data) });
+  it('日志旁栏区分缺失内存与真实零值', async () => {
+    api.getProjects.mockResolvedValue({ projects: [{ id: 'p', projectName: '测试', managed: true, containers: [{ id: 'c', name: 'web', state: 'running' }] }] });
+    await start(); const frame = api.streamProjectStats.mock.calls.at(-1)[1];
+    frame({ type: 'stats', data: [{ containerId: 'c', cpuPercent: null, memUsageMB: null }] });
+    await flushPromises(); expect(wrapper.text()).toContain('— · —'); expect(wrapper.text()).not.toContain('0MB');
+    frame({ type: 'stats', data: [{ containerId: 'c', cpuPercent: 0, memUsageMB: 0 }] });
+    await flushPromises(); expect(wrapper.text()).toContain('0% · 0MB');
+  });
   it('指标流断开时清除旁栏陈旧数值，恢复后再显示', async () => {
     api.getProjects.mockResolvedValue({ projects: [{ id: 'p', projectName: '测试', managed: true, containers: [{ id: 'c', name: 'web', state: 'running' }] }] });
     await start();

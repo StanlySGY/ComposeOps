@@ -69,7 +69,7 @@
           <div v-if="!isServiceCollapsed(group.name)" :id="'service-containers-' + project.id + '-' + group.name" class="service-group__body">
             <div v-for="container in group.containers" :key="container.id" class="project-container-row" :class="{ 'resource-focused': focused && route.query.containerId === container.id }" :data-container="container.id" :data-container-id="container.id">
               <div class="project-container-identity"><Box :size="17" class="container-glyph" /><div class="min-w-0"><strong>{{ container.name }}</strong><span :title="container.image">{{ container.image }}</span><ContainerPorts :container="container" :links="webuiLinks.filter(link => link.containerId === container.id)" /></div></div>
-              <div class="project-container-state"><StatusBadge :status="container.state" :health="container.health" /><span v-if="metrics[container.id]" class="container-resource">CPU {{ metrics[container.id].cpu == null ? '—' : `${metrics[container.id].cpu.toFixed(1)}%` }} <i></i> 内存 {{ numberValue(metrics[container.id].memUsageMB).toFixed(0) }} MB</span><span v-else-if="project.managed && container.state === 'running'" class="container-resource text-muted">{{ statsError || '等待指标采样…' }}</span><SparklineChart v-if="metrics[container.id]?.history?.length >= 2" :cpu="metrics[container.id].history.map(p => p.cpuPercent)" :mem="metrics[container.id].history.map(p => p.memPercent)" class="hidden lg:block" /><span v-if="containerStateHint(container)" class="container-state-hint">{{ containerStateHint(container) }}</span></div>
+              <div class="project-container-state"><StatusBadge :status="container.state" :health="container.health" /><span v-if="metrics[container.id]" class="container-resource">CPU {{ metrics[container.id].cpu == null ? '—' : `${metrics[container.id].cpu.toFixed(1)}%` }} <i></i> 内存 {{ metrics[container.id].memUsageMB == null ? '—' : `${metrics[container.id].memUsageMB.toFixed(0)} MB` }}</span><span v-else-if="project.managed && container.state === 'running'" class="container-resource text-muted">{{ statsError || '等待指标采样…' }}</span><SparklineChart v-if="metrics[container.id]?.history?.length >= 2" :cpu="metrics[container.id].history.map(p => p.cpuPercent)" :mem="metrics[container.id].history.map(p => p.memPercent)" class="hidden lg:block" /><span v-if="containerStateHint(container)" class="container-state-hint">{{ containerStateHint(container) }}</span></div>
               <div class="project-container-actions" role="group" :aria-label="container.name + ' 容器级操作'">
                 <span class="container-action-scope">容器级</span>
                 <CapabilityLink :disabled="!project.managed" reason="项目尚未纳管" :to="toolLocation('logs', container.id)" class="container-action" aria-label="实时日志"><ScrollText :size="15" /><span>日志</span></CapabilityLink>
@@ -313,13 +313,14 @@ function applyStats(rows) {
   const next = {};
   for (const row of rows) {
     const prev = metrics.value[row.containerId] || { history: [] };
-    const cpu = row.cpuReady === false || !Number.isFinite(row.cpuPercent) ? null : row.cpuPercent;
-    const history = cpu == null ? prev.history : [...prev.history, { cpuPercent: cpu, memPercent: numberValue(row.memPercent) }].slice(-26);
-    next[row.containerId] = { cpu, mem: numberValue(row.memPercent), memUsageMB: numberValue(row.memUsageMB), history };
+    const cpu = row.cpuReady === false ? null : numberValue(row.cpuPercent);
+    const mem = row.memReady === false ? null : numberValue(row.memPercent);
+    const history = [...prev.history, { cpuPercent: cpu, memPercent: mem }].slice(-26);
+    next[row.containerId] = { cpu, mem, memUsageMB: row.memReady === false ? null : numberValue(row.memUsageMB), history };
   }
   metrics.value = next;
 }
-function numberValue(value) { return Number.isFinite(Number(value)) ? Number(value) : 0; }
+function numberValue(value) { return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null; }
 function closeStats() {
   if (statsAbort) {
     try { statsAbort.abort(); } catch {

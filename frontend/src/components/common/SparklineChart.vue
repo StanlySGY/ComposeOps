@@ -10,10 +10,14 @@
         <stop offset="100%" stop-color="var(--ok)" stop-opacity="0.05" />
       </linearGradient>
     </defs>
-    <path v-if="cpuPath" :d="areaPath(cpuPath)" :fill="`url(#${cpuGradientId})`" class="spark-area" />
-    <path v-if="cpuPath" :d="linePath(cpuPath)" fill="none" :stroke="alertCpu ? 'var(--danger)' : 'var(--color-indigo-400)'" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
-    <path v-if="memPath" :d="areaPath(memPath)" :fill="`url(#${memGradientId})`" class="spark-area" />
-    <path v-if="memPath" :d="linePath(memPath)" fill="none" :stroke="alertMem ? 'var(--danger)' : 'var(--ok)'" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+    <template v-for="(segment, index) in cpuPaths" :key="`cpu-${index}`">
+      <path :d="segment.area" :fill="`url(#${cpuGradientId})`" class="spark-area" />
+      <path :d="segment.line" fill="none" :stroke="alertCpu ? 'var(--danger)' : 'var(--color-indigo-400)'" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+    </template>
+    <template v-for="(segment, index) in memPaths" :key="`mem-${index}`">
+      <path :d="segment.area" :fill="`url(#${memGradientId})`" class="spark-area" />
+      <path :d="segment.line" fill="none" :stroke="alertMem ? 'var(--danger)' : 'var(--ok)'" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+    </template>
   </svg>
 </template>
 
@@ -34,28 +38,32 @@ const memGradientId = `spark-mem-${uid}`;
 const padX = 1;
 const padY = 2;
 
-const cpuPath = computed(() => buildPath(props.cpu));
-const memPath = computed(() => buildPath(props.mem));
-const alertCpu = computed(() => props.cpu.some((v) => v >= props.cpuThreshold));
-const alertMem = computed(() => props.mem.some((v) => v >= props.memThreshold));
+const cpuPaths = computed(() => buildPaths(props.cpu));
+const memPaths = computed(() => buildPaths(props.mem));
+const valid = value => typeof value === 'number' && Number.isFinite(value);
+const alertCpu = computed(() => props.cpu.some(v => valid(v) && v >= props.cpuThreshold));
+const alertMem = computed(() => props.mem.some(v => valid(v) && v >= props.memThreshold));
 
-function buildPath(values) {
-  if (!values || values.length < 2) return '';
+function buildPaths(values) {
+  if (!values || values.length < 2) return [];
   const width = props.width;
   const height = props.height;
-  const max = Math.max(...values, 1);
-  const min = Math.min(...values, 0);
+  const known = values.filter(valid);
+  const max = Math.max(...known, 1);
+  const min = Math.min(...known, 0);
   const range = Math.max(max - min, 1);
-  return values.map((value, index) => {
+  const segments = []; let points = [];
+  const finish = () => { if (points.length >= 2) segments.push(points); points = []; };
+  values.forEach((value, index) => {
+    if (!valid(value)) { finish(); return; }
     const x = padX + (width - padX * 2) * (index / (values.length - 1));
     const y = height - padY - (height - padY * 2) * ((value - min) / range);
-    return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
+    points.push({ x: x.toFixed(1), y: y.toFixed(1) });
+  });
+  finish();
+  return segments.map(segment => {
+    const line = segment.map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`).join(' ');
+    return { line, area: `${line} L${segment.at(-1).x},${height - padY} L${segment[0].x},${height - padY} Z` };
+  });
 }
-function areaPath(path) {
-  if (!path) return '';
-  const lastX = props.width - padX;
-  return `${path} L${lastX},${props.height - padY} L${padX},${props.height - padY} Z`;
-}
-function linePath(path) { return path; }
 </script>

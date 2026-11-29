@@ -17,12 +17,13 @@ export function containerMetricValues(raw = {}) {
   if ([total, oldTotal, system, oldSystem].every(value => value !== null) && oldSystem > 0 && system > oldSystem && total >= oldTotal && cores > 0) {
     cpuPercent = number((total - oldTotal) / (system - oldSystem) * cores * 100);
   }
-  const memoryReady = number(raw?.memory_stats?.usage) !== null && number(raw?.memory_stats?.limit) > 0;
-  const memory = memoryReady ? containerMemory(raw.memory_stats) : { used: null, limit: null, percent: null };
+  const memoryLimit = number(raw?.memory_stats?.limit);
+  const memory = number(raw?.memory_stats?.usage) !== null
+    ? containerMemory({ ...raw.memory_stats, limit: memoryLimit ?? 0 }) : { used: null, percent: null };
   const network = raw?.networks && !Array.isArray(raw.networks) && typeof raw.networks === 'object' ? Object.values(raw.networks) : [];
   const rx = network.length ? sum(network.map(item => number(item?.rx_bytes))) : null;
   const tx = network.length ? sum(network.map(item => number(item?.tx_bytes))) : null;
   const io = raw?.blkio_stats?.io_service_bytes_recursive ?? raw?.blkioio_stats?.io_service_bytes_recursive;
   const counter = op => Array.isArray(io) ? sum(io.filter(item => String(item?.op).toLowerCase() === op).map(item => number(item?.value))) : null;
-  return { cpu: cpuPercent, memory: number(memory.percent), memoryUsed: memory.used, memoryLimit: memory.limit, network_rx: rx, network_tx: tx, disk_read: counter('read'), disk_write: counter('write') };
+  return { cpu: cpuPercent, memory: number(memory.percent), memoryUsed: memory.used, memoryLimit, network_rx: rx, network_tx: tx, disk_read: counter('read'), disk_write: counter('write') };
 }

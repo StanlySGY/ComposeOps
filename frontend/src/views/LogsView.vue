@@ -512,8 +512,7 @@ function onKeydown(event) {
 }
 
 function numberValue(value) {
-  const num = Number(value);
-  return Number.isFinite(num) ? String(Math.round(num * 10) / 10) : '0';
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? String(Math.round(value * 10) / 10) : null;
 }
 /** 复用项目指标 SSE 流,在容器 chip 上挂实时 CPU/内存(Dozzle 侧栏同款)。 */
 function closeStats() {
@@ -534,8 +533,9 @@ function openStats() {
     const next = {};
     for (const row of frame.data || []) {
       if (!row?.containerId) continue;
-      const cpu = row.cpuReady === false || !Number.isFinite(row.cpuPercent) ? '—' : `${row.cpuPercent}%`;
-      next[row.containerId] = `${cpu} · ${numberValue(row.memUsageMB)}MB`;
+      const cpu = row.cpuReady === false || numberValue(row.cpuPercent) === null ? '—' : `${row.cpuPercent}%`;
+      const memory = row.memReady === false ? null : numberValue(row.memUsageMB);
+      next[row.containerId] = `${cpu} · ${memory === null ? '—' : `${memory}MB`}`;
     }
     liveStats.value = next;
   }, controller.signal, 5000).catch(() => {
