@@ -22,6 +22,7 @@ const MAX_RETAINED_TASKS = 100;
 const TASK_TTL_MS = 60 * 60 * 1000;
 const FLUSH_INTERVAL_MS = 500;
 const HEARTBEAT_INTERVAL_MS = 10000;
+const STORAGE_WARNING = '后台任务记录未能保存，请保留当前输出并检查数据库；执行结果需要核对，不能自动重做。';
 
 const tasks = new Map(); // taskId -> live execution only
 const emitter = new EventEmitter();
@@ -54,7 +55,7 @@ function summary(task) {
     heartbeatAt: task.heartbeatAt,
     finishedAt: task.finishedAt,
     exitCode: task.exitCode,
-    error: task.error || '',
+    error: task.persistenceWarning && !task.error?.includes(task.persistenceWarning) ? `${task.error || ''}${task.error ? '；' : ''}${task.persistenceWarning}` : task.error || '',
     outputBytes: task.outputBytes || 0,
     attempt: task.attempt || 1,
     consumed: !!task.consumed,
@@ -69,27 +70,33 @@ function emit(task, event) {
 }
 
 function persist(task, patch = {}) {
-  if (patch.status !== undefined) task.status = patch.status;
-  if (patch.error !== undefined) task.error = String(patch.error || '').slice(0, 2000);
-  if (patch.exitCode !== undefined) task.exitCode = patch.exitCode;
-  if (patch.result !== undefined) task.result = patch.result || {};
-  if (patch.consumed !== undefined) task.consumed = !!patch.consumed;
-  if (patch.startedAt !== undefined) task.startedAt = patch.startedAt;
-  if (patch.finishedAt !== undefined) task.finishedAt = patch.finishedAt;
-  task.heartbeatAt = patch.heartbeatAt || new Date().toISOString();
-  updateAgentBackgroundTask(task.id, {
-    status: task.status,
+  const next = { ...task, ...patch, heartbeatAt: patch.heartbeatAt || new Date().toISOString() };
+  next.error = redactSecrets(String(next.error || '')).slice(0, 2000);
+  const saved = updateAgentBackgroundTask(task.id, {
+    status: next.status,
     output: task.output,
     outputBytes: task.outputBytes,
-    exitCode: task.exitCode,
-    error: task.error,
-    result: task.result,
-    consumed: task.consumed,
-    attempt: task.attempt,
-    startedAt: task.startedAt,
-    heartbeatAt: task.heartbeatAt,
-    finishedAt: task.finishedAt,
+    exitCode: next.exitCode,
+    error: next.error,
+    result: next.result,
+    consumed: next.consumed,
+    attempt: next.attempt,
+    startedAt: next.startedAt,
+    heartbeatAt: next.heartbeatAt,
+    finishedAt: next.finishedAt,
   });
+  if (!saved) throw new Error('后台任务主记录已不存在');
+  Object.assign(task, next);
+  task.persistenceWarning = '';
+}
+
+function noteStorageFailure(task) {
+  if (!task.persistenceWarning) console.warn('[background-tasks]', STORAGE_WARNING);
+  task.persistenceWarning = STORAGE_WARNING;
+}
+function persistProgress(task, outputOnly = false) {
+  try { if (outputOnly) flushOutput(task); else persist(task); }
+  catch { noteStorageFailure(task); }
 }
 
 function toRuntimeTask(row) {
@@ -109,8 +116,8 @@ function toRuntimeTask(row) {
 
 function flushOutput(task) {
   if (!task.dirtyOutput) return;
-  task.dirtyOutput = false;
   persist(task, { heartbeatAt: new Date().toISOString() });
+  task.dirtyOutput = false;
 }
 
 function stopTimers(task) {
@@ -167,13 +174,13 @@ export function createBackgroundTask({ id, sessionId = 0, projectId = null, host
   task.error = '';
   task.child = null;
   task.settled = new Promise((resolve) => { task.resolveSettled = resolve; });
-  tasks.set(task.id, task);
   persist(task, { status: 'running', startedAt: task.startedAt });
+  tasks.set(task.id, task);
   emit(task, 'started');
 
-  task.flushTimer = setInterval(() => flushOutput(task), FLUSH_INTERVAL_MS);
+  task.flushTimer = setInterval(() => persistProgress(task, true), FLUSH_INTERVAL_MS);
   task.flushTimer.unref?.();
-  task.heartbeatTimer = setInterval(() => persist(task), HEARTBEAT_INTERVAL_MS);
+  task.heartbeatTimer = setInterval(() => persistProgress(task), HEARTBEAT_INTERVAL_MS);
   task.heartbeatTimer.unref?.();
 
   Promise.resolve()
@@ -193,24 +200,29 @@ export function createBackgroundTask({ id, sessionId = 0, projectId = null, host
     .catch((error) => {
       if (task.status !== 'stopping') {
         task.status = 'failed';
-        task.error = String(error?.message || error).slice(0, 2000);
+        task.error = redactSecrets(String(error?.message || error)).slice(0, 2000);
         pushOutput(task, `\n[error] ${task.error}`);
       } else {
         task.status = 'outcome_unknown';
-        task.error = `终止过程中发生异常：${String(error?.message || error).slice(0, 1500)}；请核对 Docker 实际状态。`;
+        task.error = `终止过程中发生异常：${redactSecrets(String(error?.message || error)).slice(0, 1500)}；请核对 Docker 实际状态。`;
       }
     })
     .finally(() => {
       stopTimers(task);
       task.finishedAt = new Date().toISOString();
       task.child = null;
-      flushOutput(task);
-      persist(task, { finishedAt: task.finishedAt });
-      emit(task, 'settled');
-  emitDataEvent({ type: 'data_changed', source: 'background-task', projectId: task.projectId, hostId: task.hostId, taskId: task.id });
+      try { persist(task, { finishedAt: task.finishedAt }); task.dirtyOutput = false; }
+      catch {
+        const observedStatus = task.status;
+        noteStorageFailure(task);
+        task.status = 'outcome_unknown';
+        task.result = { ...task.result, observedStatus, observedError: task.error, persistenceWarning: STORAGE_WARNING };
+        task.error = `${task.error ? task.error + '；' : ''}${STORAGE_WARNING}`;
+      }
+      // Resolve waiters even when primary storage or secondary retention fails.
       task.resolveSettled?.();
       notifyTerminal(task);
-      pruneExpired();
+      try { pruneExpired(); } catch { console.warn('[background-tasks] 历史整理失败，已保留任务记录'); }
     });
   return task.id;
 }
@@ -218,12 +230,12 @@ export function createBackgroundTask({ id, sessionId = 0, projectId = null, host
 function pruneExpired() {
   const now = Date.now();
   for (const [id, task] of tasks) {
-    if (task.status !== 'running' && task.consumed && task.finishedAt && now - Date.parse(task.finishedAt) > TASK_TTL_MS) {
+    if (task.status !== 'running' && !task.persistenceWarning && task.consumed && task.finishedAt && now - Date.parse(task.finishedAt) > TASK_TTL_MS) {
       tasks.delete(id);
     }
   }
   const terminal = readAgentBackgroundTasks({ limit: 500 })
-    .filter((task) => ['completed', 'failed', 'stopped', 'outcome_unknown'].includes(task.status))
+    .filter((task) => ['completed', 'failed', 'stopped'].includes(task.status) && !tasks.get(task.id)?.persistenceWarning)
     .sort((a, b) => Date.parse(a.finishedAt || a.createdAt) - Date.parse(b.finishedAt || b.createdAt));
   while (terminal.length > MAX_RETAINED_TASKS) {
     const oldest = terminal.shift();
@@ -237,23 +249,8 @@ function pruneExpired() {
 /** 列出持久化任务；sessionId 为 0/null 时列出全部(单用户管理视图)。 */
 export function listBackgroundTasks(sessionId = null) {
   pruneExpired();
-  return readAgentBackgroundTasks({ sessionId: sessionId ? Number(sessionId) : null, limit: MAX_RETAINED_TASKS }).map((task) => ({
-    id: task.id,
-    sessionId: task.sessionId,
-    projectId: task.projectId,
-    hostId: task.hostId,
-    taskType: task.taskType,
-    label: task.label,
-    status: task.status,
-    startedAt: task.startedAt,
-    heartbeatAt: task.heartbeatAt,
-    finishedAt: task.finishedAt,
-    exitCode: task.exitCode,
-    error: task.error,
-    outputBytes: task.outputBytes,
-    attempt: task.attempt,
-    consumed: task.consumed,
-  }));
+  return readAgentBackgroundTasks({ sessionId: sessionId ? Number(sessionId) : null, limit: MAX_RETAINED_TASKS })
+    .map(row => summary(tasks.get(row.id)?.persistenceWarning ? tasks.get(row.id) : row));
 }
 
 export function getBackgroundTask(taskId) {
@@ -278,9 +275,12 @@ export async function waitForTaskOutput(taskId, waitMs = 0, { consume = true } =
       if (timer) clearTimeout(timer);
     }
   }
-  const latest = readAgentBackgroundTask(taskId) || task;
+  const latest = task.persistenceWarning ? task : readAgentBackgroundTask(taskId) || task;
   const stillRunning = ['queued', 'running', 'stopping'].includes(latest.status);
-  if (!stillRunning && consume) updateAgentBackgroundTask(taskId, { consumed: true });
+  if (!stillRunning && consume) {
+    if (task.persistenceWarning) task.consumed = true; // Local delivery only; do not pretend the record was saved.
+    else updateAgentBackgroundTask(taskId, { consumed: true });
+  }
   return {
     id: latest.id,
     sessionId: latest.sessionId,
@@ -293,7 +293,7 @@ export async function waitForTaskOutput(taskId, waitMs = 0, { consume = true } =
     heartbeatAt: latest.heartbeatAt,
     finishedAt: latest.finishedAt,
     exitCode: latest.exitCode,
-    error: latest.error || '',
+    error: summary(latest).error,
     outputBytes: latest.outputBytes || 0,
     output: String(latest.output || '').slice(-OUTPUT_TAIL),
     stillRunning,
@@ -307,13 +307,10 @@ export function stopBackgroundTask(taskId) {
   if (!task) throw Object.assign(new Error(`后台任务不存在:${taskId}`), { statusCode: 404 });
   if (!['running', 'queued'].includes(task.status)) return { stopped: false, killed: false, note: '任务已结束或需要核对，不能直接终止' };
   if (task.status === 'queued') {
-    task.status = 'stopped';
-    task.finishedAt = new Date().toISOString();
-    persist(task, { status: 'stopped', finishedAt: task.finishedAt });
+    persist(task, { status: 'stopped', finishedAt: new Date().toISOString() });
     emit(task, 'stopped');
     return { stopped: true, killed: false, queued: true };
   }
-  task.status = 'stopping';
   persist(task, { status: 'stopping' });
   const child = task.child;
   if (child && typeof child.kill === 'function' && child.exitCode === null && !child.killed) {
@@ -337,10 +334,12 @@ export function stopBackgroundTask(taskId) {
 export function drainTaskNotifications(sessionId) {
   if (!Number(sessionId)) return '';
   const pending = readAgentBackgroundTasks({ sessionId: Number(sessionId), limit: MAX_RETAINED_TASKS })
+    .map(row => tasks.get(row.id)?.persistenceWarning ? tasks.get(row.id) : row)
     .filter((task) => !task.consumed && ['completed', 'failed', 'stopped', 'outcome_unknown'].includes(task.status));
   const lines = [];
   for (const task of pending) {
-    updateAgentBackgroundTask(task.id, { consumed: true });
+    if (task.persistenceWarning) task.consumed = true;
+    else updateAgentBackgroundTask(task.id, { consumed: true });
     const statusText = task.status === 'completed' ? '完成' : task.status === 'failed' ? '失败' : task.status === 'outcome_unknown' ? '结果待核对' : '已终止';
     const preview = String(task.output || '').trim().slice(-400).replace(/\s+/g, ' ');
     lines.push(`- [后台任务${statusText}] ${task.label}(${task.id}${task.exitCode != null ? `,exit=${task.exitCode}` : ''})${preview ? `\n  输出尾部:${preview}` : ''}${task.error ? `\n  错误:${task.error.slice(0, 200)}` : ''}`);
