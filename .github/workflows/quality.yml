@@ -38,7 +38,7 @@ jobs:
           path: frontend/preview-dist
           retention-days: 7
   browser:
-    name: Browser checks (${{ matrix.project }})
+    name: Browser checks (${{ matrix.project }}, ${{ matrix.shard }})
     needs: code
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -46,10 +46,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { project: desktop, engine: chromium }
-          - { project: mobile, engine: chromium }
-          - { project: webkit, engine: webkit }
-          - { project: webkit-mobile, engine: webkit }
+          - { project: desktop, engine: chromium, shard: '1/1', shard-id: '1' }
+          - { project: mobile, engine: chromium, shard: '1/1', shard-id: '1' }
+          # WebKit's full suite exceeded the job limit; keep every test and
+          # distribute individual cases with Playwright's fullyParallel mode.
+          - { project: webkit, engine: webkit, shard: '1/2', shard-id: '1' }
+          - { project: webkit, engine: webkit, shard: '2/2', shard-id: '2' }
+          - { project: webkit-mobile, engine: webkit, shard: '1/2', shard-id: '1' }
+          - { project: webkit-mobile, engine: webkit, shard: '2/2', shard-id: '2' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
@@ -65,11 +69,12 @@ jobs:
         run: npx playwright install --with-deps ${{ matrix.engine }}
         working-directory: frontend
       - name: Complete preview checks for this browser
-        run: npm --prefix frontend run test:preview -- --project=${{ matrix.project }}
+        timeout-minutes: 15
+        run: npm --prefix frontend run test:preview -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: browser-failure-traces-${{ matrix.project }}
+          name: browser-failure-traces-${{ matrix.project }}-${{ matrix.shard-id }}
           path: frontend/test-results
           if-no-files-found: ignore
   image:

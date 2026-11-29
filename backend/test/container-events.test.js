@@ -149,11 +149,13 @@ test('所有节点同时订阅，切换活动节点不销毁其他节点事件�
 });
 
 
-test('事件处理等待扫描时向 Docker 读取端施加背压，不预取全部事件', async t => {
+test('事件处理等待扫描时向 Docker 读取端施加背压，不预取全部事件', { timeout: 10_000 }, async t => {
   t.mock.method(docker, 'listContainers', async () => [row]); invalidateScanCache();
   const [project] = await scanProjects(); setProjectPreference(project.id, { managed: true });
-  let releaseScan;
-  t.mock.method(docker, 'listContainers', () => new Promise(resolve => { releaseScan = () => resolve([row]); }));
+  let releaseScan, scanning;
+  const scanEntered = new Promise(resolve => { scanning = resolve; });
+  t.mock.method(docker, 'listContainers', () => new Promise(resolve => { releaseScan = () => resolve([row]); scanning(); }));
+  t.after(() => releaseScan?.());
   invalidateScanCache();
   let produced = 0;
   const count = 1000;
@@ -163,13 +165,16 @@ test('事件处理等待扫描时向 Docker 读取端施加背压，不预取全
     }
   })(), { objectMode: false, highWaterMark: 16 * 1024 });
   t.mock.method(docker, 'getEvents', async () => stream);
-  const seen = []; const unsubscribe = subscribeContainerEvents(item => seen.push(item));
+  let complete;
+  const allSeen = new Promise(resolve => { complete = resolve; });
+  const seen = []; const unsubscribe = subscribeContainerEvents(item => { seen.push(item); if (seen.length === count) complete(); });
   t.after(unsubscribe);
+  await scanEntered;
   for (let i = 0; i < 10; i++) await settle();
   assert.ok(releaseScan, '事件处理已经进入等待扫描');
   const producedWhileWaiting = produced;
   releaseScan();
-  for (let i = 0; i < 100 && seen.length < count; i++) await settle();
+  await allSeen;
   t.diagnostic(`扫描挂起时预取 ${producedWhileWaiting} / ${count} 项`);
   assert.ok(producedWhileWaiting < 20, `扫描挂起时预取了 ${producedWhileWaiting} / ${count} 项`);
   assert.equal(seen.length, count);
