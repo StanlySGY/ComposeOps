@@ -13,7 +13,8 @@ import {
   markAgentBackgroundTasksUnknown,
   updateAgentBackgroundTask,
 } from '../../lib/db.js';
-import { redactSecrets } from '../../lib/secret-redactor.js';
+import { harvestSecretValues, redactSecrets, redactSecretValue } from '../../lib/secret-redactor.js';
+import { createRedactedOutputStream } from '../../lib/redacted-output-stream.js';
 
 const RING_LIMIT = 200 * 1024;
 const OUTPUT_TAIL = 20000;
@@ -36,7 +37,10 @@ function tailUtf8(text, limit = RING_LIMIT) {
 }
 
 function pushOutput(task, chunk) {
-  const safe = redactSecrets(String(chunk ?? ''));
+  appendSafeOutput(task, redactSecrets(String(chunk ?? ''), { maxLength: Infinity }));
+}
+
+function appendSafeOutput(task, safe) {
   task.output = tailUtf8(`${task.output}${safe}`);
   task.outputBytes = Buffer.byteLength(task.output, 'utf8');
   task.dirtyOutput = true;
@@ -198,6 +202,8 @@ export function createBackgroundTask({ id, sessionId = 0, projectId = null, host
   persist(task, { status: 'running', startedAt: task.startedAt });
   tasks.set(task.id, task);
   emit(task, 'started');
+  const outputStreams = Object.fromEntries(['output', 'stdout', 'stderr'].map(name => [name, createRedactedOutputStream(safe => appendSafeOutput(task, safe))]));
+  const finishOutput = () => { for (const stream of Object.values(outputStreams)) stream.end(); };
 
   task.flushTimer = setInterval(() => persistProgress(task, true), FLUSH_INTERVAL_MS);
   task.flushTimer.unref?.();
@@ -214,17 +220,27 @@ export function createBackgroundTask({ id, sessionId = 0, projectId = null, host
         return;
       }
       task.executionStarted = true;
-      return run((chunk) => { if (['running', 'stopping'].includes(task.status)) pushOutput(task, chunk); }, (child) => {
+      return run((chunk, stream = 'output') => {
+        if (['running', 'stopping'].includes(task.status)) outputStreams[stream === 'stdout' || stream === 'stderr' ? stream : 'output'].write(chunk);
+      }, (child) => {
         task.child = child;
         if (task.status === 'stopping') requestChildStop(task);
       });
     })
     .then((result) => {
+      finishOutput();
       if (!task.executionStarted) return;
       const exitCode = Number(result?.exitCode ?? result ?? 0);
       task.exitCode = Number.isFinite(exitCode) ? exitCode : 1;
-      task.result = result && typeof result === 'object' ? result : { exitCode: task.exitCode };
-      if (result?.output) pushOutput(task, `\n${result.output}`);
+      if (result && typeof result === 'object') harvestSecretValues(JSON.stringify(result));
+      task.result = result && typeof result === 'object' ? redactSecretValue(result) : { exitCode: task.exitCode };
+      if (result?.output) {
+        let output = '';
+        const stream = createRedactedOutputStream(safe => { output = tailUtf8(output + safe); });
+        stream.write(result.output); stream.end();
+        task.result.output = output;
+        appendSafeOutput(task, `\n${output}`);
+      }
       if (task.status === 'stopping') {
         task.status = 'outcome_unknown';
         task.error = '已请求终止，但执行环境未提供可验证的进程终止结果；请核对 Docker 实际状态。';
@@ -233,6 +249,7 @@ export function createBackgroundTask({ id, sessionId = 0, projectId = null, host
       }
     })
     .catch((error) => {
+      finishOutput();
       if (task.status !== 'stopping') {
         task.status = 'failed';
         task.error = redactSecrets(String(error?.message || error)).slice(0, 2000);
@@ -243,6 +260,7 @@ export function createBackgroundTask({ id, sessionId = 0, projectId = null, host
       }
     })
     .finally(() => {
+      finishOutput();
       stopTimers(task);
       task.finishedAt = new Date().toISOString();
       task.child = null;
