@@ -84,6 +84,19 @@ async function saveState(file, state) {
   await writeFile(temporary, JSON.stringify(state, null, 2), { mode: 0o600, flag: 'wx' });
   await rename(temporary, file);
 }
+// Standalone checker intentionally has no backend imports. A long server
+// cooldown belongs in its durable state, never a blocking sleep or early retry.
+function retryAfterDelay(value, now) {
+  if (typeof value !== 'string' || !value.trim()) return 0;
+  const header = value.trim();
+  if (/^\d+$/.test(header)) {
+    const ms = Number(header) * 1000;
+    return Number.isSafeInteger(ms) && Number.isSafeInteger(now + ms) ? ms : Infinity;
+  }
+  if (!/^[A-Za-z]{3,9}[, ]/.test(header)) return 0;
+  const date = Date.parse(header);
+  return Number.isFinite(date) ? Math.max(0, date - now) : 0;
+}
 export async function runCheckerOnce(config, { fetcher = fetch, now = Date.now } = {}) {
   let previous = {};
   try { previous = JSON.parse(await readFile(config.stateFile, 'utf8')); }
@@ -110,10 +123,11 @@ export async function runCheckerOnce(config, { fetcher = fetch, now = Date.now }
       try { await response.body?.cancel(); } catch { /* A cleanup failure cannot undo an HTTP receipt. */ }
       if (response.ok) { item.notification = 'sent'; delete item.error; delete item.nextAt; }
       else {
-        const retryable = [408, 425, 429].includes(response.status) || response.status >= 500;
+        const retryAfterMs = retryAfterDelay(response.headers?.get?.('retry-after'), now());
+        const retryable = retryAfterMs !== Infinity && ([408, 425, 429].includes(response.status) || response.status >= 500);
         item.notification = retryable && item.attempts < 5 ? 'retry' : 'failed';
         item.error = `通知服务返回 HTTP ${response.status}`;
-        if (item.notification === 'retry') item.nextAt = now() + Math.min(3600000, 30000 * 2 ** item.attempts);
+        if (item.notification === 'retry') item.nextAt = now() + Math.max(retryAfterMs, Math.min(3600000, 30000 * 2 ** item.attempts));
         else delete item.nextAt;
       }
     } catch {

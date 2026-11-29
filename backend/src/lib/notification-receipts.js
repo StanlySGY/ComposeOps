@@ -37,7 +37,12 @@ export async function verifyNotificationReceipt(response, type) {
     code = codes.find(item => item !== (type === 'bark' ? 200 : 0));
     accepted = code === undefined;
   }
-  if (!accepted) throw Object.assign(new Error(`通知渠道拒绝发送（${type}${code == null ? '' : `，错误码 ${code}`}）`), {
-    code: 'NOTIFICATION_REJECTED', outcomeUnknown: false, retryable: false,
-  });
+  if (!accepted) {
+    const seconds = type === 'telegram' && code === 429 ? value.parameters?.retry_after : undefined;
+    const retryAfterMs = Number.isSafeInteger(seconds) && seconds >= 0 && Number.isSafeInteger(Date.now() + seconds * 1000) ? seconds * 1000 : undefined;
+    throw Object.assign(new Error(`通知渠道拒绝发送（${type}${code == null ? '' : `，错误码 ${code}`}）`), {
+      code: 'NOTIFICATION_REJECTED', outcomeUnknown: false, retryable: retryAfterMs !== undefined,
+      ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+    });
+  }
 }

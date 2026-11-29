@@ -168,15 +168,29 @@ const NOTIFICATION_RETRY_BASE_MS = 250;
 
 function notificationRetryDelay(error, attempt, baseDelayMs) {
   if (Number.isFinite(error.retryAfterMs) && error.retryAfterMs >= 0) {
-    return Math.min(error.retryAfterMs, 5000);
+    return error.retryAfterMs;
   }
   return Math.min(baseDelayMs * (2 ** attempt), 2000);
 }
 
 function isRetryableNotificationError(error) {
   if (error?.retryable === false) return false;
+  if (error?.retryable === true) return true;
   if (error?.status) return [408, 425, 429].includes(Number(error.status)) || Number(error.status) >= 500;
   return false;
+}
+
+function retryAfterDelay(value) {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  const header = value.trim();
+  if (/^\d+$/.test(header)) {
+    const ms = Number(header) * 1000;
+    return Number.isSafeInteger(ms) && Number.isSafeInteger(Date.now() + ms) ? ms : Infinity;
+  }
+  // Reject JavaScript date parser extensions such as negative numeric strings.
+  if (!/^[A-Za-z]{3,9}[, ]/.test(header)) return undefined;
+  const date = Date.parse(header);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : undefined;
 }
 
 /** Retry explicit transient rejections only. A lost POST receipt is not proof of non-delivery. */
@@ -206,22 +220,18 @@ export async function postJson(url, body, headers = {}, options = {}) {
         body: payload,
         signal,
       });
-      if (response.ok && options.receiptType) await verifyNotificationReceipt(response, options.receiptType);
+      if (options.receiptType && (response.ok || (options.receiptType === 'telegram' && response.status === 429))) await verifyNotificationReceipt(response, options.receiptType);
       else {
         // Generic webhooks use HTTP acknowledgements. Release unused response
         // bodies without buffering them or waiting for GC.
         try { await response.body?.cancel(); } catch { /* Cleanup cannot invalidate a received acknowledgement. */ }
       }
       if (!response.ok) {
-        const retryAfter = response.headers?.get?.('retry-after');
-        const seconds = retryAfter != null ? Number(retryAfter) : NaN;
-        const date = retryAfter && !Number.isFinite(seconds) ? Date.parse(retryAfter) : NaN;
-        const retryAfterMs = Number.isFinite(seconds) ? Math.max(0, seconds * 1000)
-          : Number.isFinite(date) ? Math.max(0, date - Date.now()) : undefined;
+        const retryAfterMs = retryAfterDelay(response.headers?.get?.('retry-after'));
         throw Object.assign(new Error(`通知服务返回 ${response.status}`), {
           status: response.status,
           retryAfterMs,
-          retryable: [408, 425, 429].includes(response.status) || response.status >= 500,
+          retryable: retryAfterMs !== Infinity && ([408, 425, 429].includes(response.status) || response.status >= 500),
         });
       }
       return;
@@ -231,11 +241,19 @@ export async function postJson(url, body, headers = {}, options = {}) {
           code: 'NOTIFICATION_OUTCOME_UNKNOWN', outcomeUnknown: true, retryable: false,
         });
       }
-      if (error.code === 'NOTIFICATION_OUTCOME_UNKNOWN' || error.code === 'NOTIFICATION_REJECTED') throw error;
+      if (error.code === 'NOTIFICATION_OUTCOME_UNKNOWN') throw error;
       if (options.signal?.aborted) throw options.signal.reason || error;
-      lastError = controller.signal.aborted ? controller.signal.reason || error : error;
+      lastError = error.code === 'NOTIFICATION_REJECTED' ? error : controller.signal.aborted ? controller.signal.reason || error : error;
+      const headerDelay = retryAfterDelay(response.headers?.get?.('retry-after'));
+      if (headerDelay !== undefined) lastError.retryAfterMs = Math.max(lastError.retryAfterMs || 0, headerDelay);
+      if (lastError.retryAfterMs === Infinity) lastError.retryable = false;
       if (attempt + 1 >= attempts || !isRetryableNotificationError(lastError)) throw lastError;
-      await sleep(notificationRetryDelay(lastError, attempt, baseDelayMs));
+      const delay = notificationRetryDelay(lastError, attempt, baseDelayMs);
+      // Keep request latency bounded without shortening a server's requested
+      // cooldown. Durable callers can schedule the original delay instead.
+      if (delay > 5000) throw lastError;
+      clearTimeout(timer);
+      await sleep(delay);
     } finally {
       clearTimeout(timer);
     }
@@ -309,12 +327,14 @@ export async function sendNotification(title, body, override = null) {
       await deliver(channel.type, { ...config, ...channel }, title, body);
       results.push({ type: channel.type, ok: true });
     } catch (error) {
-      results.push({ type: channel.type, ok: false, error: error.message, outcomeUnknown: !!error.outcomeUnknown, retryable: error.retryable !== false });
+      results.push({ type: channel.type, ok: false, error: error.message, outcomeUnknown: !!error.outcomeUnknown, retryable: error.retryable !== false,
+        ...(Number.isFinite(error.retryAfterMs) ? { retryAfterMs: error.retryAfterMs } : {}) });
     }
   }
   if (!results.some((item) => item.ok)) {
     throw Object.assign(new Error(results.map((item) => `${item.type}: ${item.error}`).join('; ')), {
       results, outcomeUnknown: results.some(item => item.outcomeUnknown), retryable: results.some(item => item.retryable),
+      retryAfterMs: Math.max(0, ...results.filter(item => item.retryable).map(item => item.retryAfterMs || 0)),
     });
   }
   return { ok: true, results };
