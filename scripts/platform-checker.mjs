@@ -70,9 +70,12 @@ export async function checkPlatform(config, { fetcher = fetch, now = Date.now } 
     const response = await fetcher(url, { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ location: config.location || 'same-host' }), signal: AbortSignal.timeout(config.timeoutMs || 10000) });
     const body = await boundedJson(response);
+    if (!body || !['ok', 'degraded'].includes(body.status) || typeof body.stale !== 'boolean') throw new Error('invalid_response');
     const fresh = Number.isFinite(body.at) && Math.abs(now() - body.at) < 60000;
-    return { at: now(), ok: response.ok && body.status === 'ok' && !body.stale && fresh, latencyMs: now() - started,
-      reason: !fresh ? '面板响应时间戳缺失或过期' : body.status === 'degraded' ? '面板平台监测报告异常' : response.ok ? '面板健康检查通过' : `面板响应 HTTP ${response.status}` };
+    const ok = response.ok && body.status === 'ok' && !body.stale && fresh;
+    return { at: now(), ok, latencyMs: now() - started,
+      reason: !fresh ? '面板响应时间戳缺失或过期' : body.status === 'degraded' ? '面板平台监测报告异常'
+        : !response.ok ? `面板响应 HTTP ${response.status}` : body.stale ? '面板平台观测已过期' : '面板健康检查通过' };
   } catch { return { at: now(), ok: false, latencyMs: now() - started, reason: '面板不可达、检查超时或响应无效' }; }
 }
 async function saveState(file, state) {
