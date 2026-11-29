@@ -7,7 +7,7 @@
 - 后端全量：1511 通过、1 跳过、0 失败，426.99 秒；使用独立临时数据库、串行测试，执行期间固定源码。
 - 前端全量：1437 通过；正式构建通过。前端源码自此检查后未修改。
 - 运行时依赖审计：`npm audit --omit=dev` 未报告漏洞。此结果不包括开发依赖。
-- GitHub CI `46214943782` 的测试/lint/构建及 ARM64 镜像任务已通过，其余任务的最终状态单独核对，不能将进行中或取消记为通过。
+- GitHub CI `46214943782` 最终 success：测试/lint/构建、amd64 安装升级恢复、ARM64 安装恢复、Chromium/WebKit 桌面与手机四配置浏览器全部通过。此 CI 对应 `67bab6d`，不覆盖后续提交。
 
 前一次后端累计检查有一项异步扫描时序失败，原日志 `backend-cumulative.log` 和不改代码的成功复跑 `project-stats-unchanged-rerun.log` 均保留。随后把固定 event-loop 等待改为实际采样启动信号，保留原取消与迟到写入断言。本次累计通过结果不覆盖或抹除先前失败。
 
@@ -38,6 +38,6 @@ revision 标签：`67bab6d563c66c391b1da78f747cdb33b85174d5`。后续提交不�
 - `runtime-audit.json`
 - `candidate-image-build.log`、`candidate-image-inspect.json`
 - `candidate-fresh-smoke.log`、`candidate-upgrade-smoke.log`
-- `ci-67bab6d.json`、`ci-67bab6d-latest.json`
+- `ci-67bab6d.json`、`ci-67bab6d-latest.json`、`ci-67bab6d-completion.json`（最终状态）
 
 24 小时线上只读健康观察仍须等实际时长结束。已出现的健康超时和数据库写锁证据保留；候选镜像通过不能证明尚未部署的修复已消除线上问题。

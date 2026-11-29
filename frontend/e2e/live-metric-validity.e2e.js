@@ -40,6 +40,7 @@ test('服务资源未知、真实零值与趋势缺口在各屏幕正确显示',
   await expect(row).not.toContainText('内存 0 MB');
   await expect(row.locator('svg.sparkline path[fill="none"]')).toHaveCount(4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await row.scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('unknown-resource.png'), animations: 'disabled' });
   await page.evaluate(() => window.metricFixture.send(0, 0));
   await expect(row).toContainText('CPU 0.0%'); await expect(row).toContainText('内存 0 MB');

@@ -27,3 +27,5 @@ https://docs.docker.com/reference/cli/docker/container/stats/
 证据目录：`/home/sgy/.local/state/composeops/daytime-20261129/`，文件为 `live-metric-{baseline,ui-baseline,tests,ui-tests,production-build,preview-build,browser,browser-final}.log`；截图/失败轨迹在 `live-metric-browser-traces/` 与 `live-metric-browser-final-traces/`。
 
 浏览器使用预览与受控 SSE 样本，证明显示与生命周期契约；这不等于生产环境已更新。此前 `67bab6d` 镜像验证不覆盖本提交。
+
+截图补充：原手机截图停在页面顶部，未覆盖资源行；增加滚入视口后单独复跑手机资源用例，1 项通过并检查实际资源行“CPU — / 内存 —”。日志及截图在 `live-metric-mobile-visible.log`、`live-metric-mobile-visible/`，不覆盖原截图。
