@@ -112,6 +112,12 @@ export function resolveImplicitContextFromProjects(userMessage = '', pageContext
   const serviceName = page.serviceName || (serviceNames.size === 1 ? [...serviceNames][0] : container?.service || '');
   return { project: best.project, projectId: best.project.id, container, serviceName, confidence: container ? 'container' : serviceName ? 'service' : 'project' };
 }
+/** 显式全局/节点计划不得被当前页面的项目范围覆盖。 */
+export function shouldInheritProjectContext(tool, params, context) {
+  return !!(tool.parameters?.properties?.projectId && !params.projectId && context.projectId
+    && !(tool.name === 'cron.create' && ['all', 'host'].includes(params.scope)));
+}
+
 /** 解析工具执行所需的项目/容器上下文。 */
 export async function resolveToolContext(params = {}, { storedScope = false } = {}) {
   // History queries validate their stored ownership without requiring a live Docker scan.

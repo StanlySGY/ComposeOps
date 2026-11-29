@@ -30,7 +30,7 @@ import { RunawayGuard } from './runaway-guard.js';
 import { drainTaskNotifications } from './background-tasks.js';
 import { compactSessionHistory } from './compaction.js';
 import { getApprovalGate, persistentPolicyMaySkipConfirmation } from './approval-gate.js';
-import { resolveToolContext, resolveImplicitContext, assertPermission, validateParams } from './planning.js';
+import { resolveToolContext, resolveImplicitContext, shouldInheritProjectContext, assertPermission, validateParams } from './planning.js';
 import { withProjectOperationLock } from '../project-operation-lock.js';
 import { evaluateAgentPolicy, recordAgentAuditEvent, fingerprintAgentParams } from './policy-store.js';
 
@@ -424,7 +424,7 @@ export class OperationsAgent {
     // 这样工具解析、权限校验和实际执行使用的是同一个项目。
     const effectiveParams = { ...params };
     const properties = tool.parameters?.properties || {};
-    if (properties.projectId && !effectiveParams.projectId && _context.projectId) {
+    if (shouldInheritProjectContext(tool, effectiveParams, _context)) {
       effectiveParams.projectId = _context.projectId;
     }
     if (properties.containerId && !effectiveParams.containerId && !effectiveParams.services?.length && _context.containerId) {
@@ -850,7 +850,7 @@ export class OperationsAgent {
             }
 
             const properties = tool.parameters?.properties || {};
-            if (properties.projectId && !toolParams.projectId && context.projectId) toolParams.projectId = context.projectId;
+            if (shouldInheritProjectContext(tool, toolParams, context)) toolParams.projectId = context.projectId;
             if (properties.containerId && !toolParams.containerId && !toolParams.services?.length && context.containerId) toolParams.containerId = context.containerId;
             if (properties.serviceName && !toolParams.serviceName && context.serviceName) toolParams.serviceName = context.serviceName;
             if (properties.hostId && !toolParams.hostId) toolParams.hostId = context.hostId;

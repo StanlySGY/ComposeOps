@@ -487,7 +487,7 @@ export function registerConfigTools(agent) {
     .registerTool('network.inspect', {
       description: '查看 Docker 网络列表或指定网络详情(只读)',
       category: 'diagnostic',
-      requiredPermission: 'managed',
+      requiredPermission: 'readonly',
       confirmationRequired: false,
       requiresProject: false,
       parameters: {
@@ -510,7 +510,7 @@ export function registerConfigTools(agent) {
     .registerTool('security.audit', {
       description: '审计容器安全风险(特权模式/root 运行/端口暴露/重启/OOM/健康)',
       category: 'diagnostic',
-      requiredPermission: 'managed',
+      requiredPermission: 'readonly',
       confirmationRequired: false,
       requiresProject: false,
       parameters: {

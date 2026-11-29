@@ -24,17 +24,22 @@ export function registerStorageTools(agent) {
       parameters: {
         type: 'object',
         properties: {
+          projectId: { type: 'string', minLength: 1, description: '已纳管且允许读取 Compose 目录的项目 ID' },
           volume: { type: 'string', description: '卷名(可选;缺省备份项目全部命名卷)' },
         },
+        required: ['projectId'],
       },
       execute: async (params, context) => {
-        const volumes = params.volume ? [String(params.volume)] : (await listProjectVolumes(context.project)).map((item) => (typeof item === 'string' ? item : item.name));
-        if (!volumes.length) return { ok: true, backed: [], note: '该项目没有声明命名卷,无需备份' };
+        const inventory = params.volume ? null : await listProjectVolumes(context.project);
+        const skipped = (inventory || []).filter(item => item.skip).map(item => ({ volume: item.name, reason: item.skip }));
+        const volumes = params.volume ? [String(params.volume)] : inventory.filter(item => !item.skip).map(item => item.name);
+        const skippedNote = skipped.length ? `；已跳过 ${skipped.length} 个不支持的挂载，详见 skipped` : '';
+        if (!volumes.length) return { ok: true, backed: [], skipped, note: `该项目没有可备份的命名卷${skippedNote}` };
         const backed = [];
         for (const volume of volumes) {
           backed.push({ volume, ...(await createVolumeBackup(context.project, volume)) });
         }
-        return { ok: true, backed, note: `已备份 ${backed.length} 个卷,文件存放在 ops/storage/volume-*` };
+        return { ok: true, backed, skipped, note: `已备份 ${backed.length} 个卷${skippedNote}` };
       },
     })
     .registerTool('volume.restore', {

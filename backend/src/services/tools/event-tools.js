@@ -49,7 +49,7 @@ export function registerEventTools(agent) {
     .registerTool('event.update', {
       description: '处置告警事件:acknowledge 标记已读 / mute 静默(仅抑制提醒,不代表问题已解决)/ unmute 取消静默',
       category: 'maintenance',
-      requiredPermission: 'managed',
+      requiredPermission: 'admin',
       confirmationRequired: false,
       requiresProject: false,
       parameters: {

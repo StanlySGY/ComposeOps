@@ -267,7 +267,7 @@ export function registerMaintenanceTools(agent) {
     .registerTool('cron.create', {
       description: '创建独立定时任务，不是顺序流程。清理/巡检固定节点，先server.inspect获取hostId/connectionRevision；清理保留容器与卷。备份/拉取可传scope=project与projectId固定项目，未限定项目则覆盖全部节点纳管项目；镜像检查始终全节点',
       category: 'maintenance',
-      requiredPermission: 'managed',
+      requiredPermission: 'admin',
       confirmationRequired: true,
       requiresProject: false,
       parameters: {
