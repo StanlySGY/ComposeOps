@@ -61,7 +61,7 @@
       </div>
       <div class="toolbar-panel">
         <label class="search-field"><Search class="h-4 w-4" /><input v-model="jobQuery" aria-label="搜索任务 ID 或动作" placeholder="搜索任务 ID 或动作" /></label>
-        <select v-model="jobStatusFilter" class="input sm:w-40" aria-label="筛选后台任务状态"><option value="all">全部状态</option><option value="active">正在执行</option><option value="success">已完成</option><option value="abnormal">异常任务</option></select>
+        <select v-model="jobStatusFilter" class="input sm:w-40" aria-label="筛选后台任务状态"><option value="all">全部状态</option><option value="active">正在执行</option><option value="success">已完成</option><option value="abnormal">异常任务</option><option value="closed">请求已关闭</option></select>
         <span class="ml-auto whitespace-nowrap text-muted">{{ filteredJobs.length }} 个任务</span>
       </div>
       <div v-if="error" class="alert-error mb-3 flex items-center justify-between gap-3" role="alert"><span>{{ error }}</span><button class="btn-secondary btn-sm" @click="load">重试</button></div>
@@ -74,7 +74,7 @@
               <td><span class="action-label">{{ actionLabel(job.action) }}</span><div class="mt-1 max-w-52 truncate font-mono text-[10px] text-surface-400" :title="job.id">{{ job.id }}</div></td>
               <td>{{ job.total }} 个项目</td>
               <td><div class="mb-1 flex justify-between text-[11px] text-surface-400"><span>{{ job.completed }} / {{ job.total }}</span><span>{{ jobProgress(job) }}%</span></div><div class="progress"><span :style="{ width: `${jobProgress(job)}%` }"></span></div></td>
-              <td><StatusBadge :status="job.status === 'running' ? 'task' : job.status" /></td>
+              <td><StatusBadge :status="jobBadge(job)" /></td>
               <td><button class="icon-btn" title="查看任务详情" aria-label="查看任务详情" @click="openJob(job.id)"><Eye class="h-4 w-4" /></button></td>
             </tr>
             <tr v-if="!filteredJobs.length"><td colspan="6"><EmptyState compact :icon="jobs.length ? 'Search' : 'ListChecks'" :title="jobs.length ? '没有匹配的后台任务' : '暂无后台任务'" :description="jobs.length ? '调整筛选条件后重试' : '批量操作、创建项目和源码部署会出现在这里'" /></td></tr>
@@ -90,7 +90,7 @@
 
     <BaseModal :show="!!requestedJobId" :title="selectedJob ? `${actionLabel(selectedJob.action)} · ${selectedJob.total} 个项目` : ''" size-class="flex max-h-[88vh] max-w-5xl flex-col" body-class="flex min-h-0 flex-1 flex-col p-0" @close="closeJob()">
       <template #header-actions>
-        <StatusBadge v-if="selectedJob" :status="selectedJob.status === 'running' ? 'task' : selectedJob.status" />
+        <StatusBadge v-if="selectedJob" :status="jobBadge(selectedJob)" />
       </template>
       <p v-if="jobLoading && !selectedJob" class="p-6 text-sm text-surface-400" role="status">正在加载任务详情…</p>
       <div v-if="jobError" class="alert-error m-4 flex items-center gap-3" role="alert"><span class="flex-1">{{ jobError }}</span><button class="btn-secondary" :disabled="jobLoading" @click="openJob(requestedJobId)">重试</button></div>
@@ -106,7 +106,7 @@
           <div class="max-h-44 overflow-y-auto border-b border-surface-800 p-2 md:max-h-none md:border-b-0 md:border-r">
             <button v-for="item in selectedJob.items" :key="item.id" class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-surface-800" :class="{ 'bg-surface-800': selectedJobItem?.id === item.id }" @click="selectedJobItem = item">
               <LoaderCircle v-if="item.status === 'running'" class="h-4 w-4 shrink-0 animate-spin text-status-info" /><CircleCheckBig v-else-if="item.status === 'success'" class="h-4 w-4 shrink-0 text-status-ok" /><CircleX v-else-if="item.status === 'failed'" class="h-4 w-4 shrink-0 text-status-error" /><TriangleAlert v-else-if="item.status === 'interrupted'" class="h-4 w-4 shrink-0 text-status-warn" /><span v-else class="h-2 w-2 shrink-0 rounded-full bg-surface-600"></span>
-              <span class="min-w-0 flex-1"><strong class="block truncate text-sm font-medium text-surface-200">{{ item.projectName }}</strong><small class="mt-0.5 block text-muted">{{ item.exitCode === null ? statusLabel(item.status) : `退出码 ${item.exitCode}` }}</small></span>
+              <span class="min-w-0 flex-1"><strong class="block truncate text-sm font-medium text-surface-200">{{ item.projectName }}</strong><small class="mt-0.5 block text-muted">{{ selectedJob.result?.notExecutedProjectIds?.includes(item.projectId) ? '未执行' : item.exitCode == null ? statusLabel(item.status) : `退出码 ${item.exitCode}` }}</small></span>
             </button>
           </div>
           <pre class="terminal-output min-h-32 max-md:max-h-[40dvh] md:min-h-52">{{ selectedJobItem?.output || '该项目尚无输出。' }}</pre>
@@ -168,7 +168,7 @@ const successRate = computed(() => operations.value.length ? Math.round(successC
 const actionTypes = computed(() => new Set(operations.value.map((item) => item.action)).size);
 const activeJobCount = computed(() => jobs.value.filter((job) => ['queued', 'running'].includes(job.status)).length);
 const successfulJobCount = computed(() => jobs.value.filter((job) => job.status === 'success').length);
-const abnormalJobCount = computed(() => jobs.value.filter((job) => ['failed', 'interrupted'].includes(job.status)).length);
+const abnormalJobCount = computed(() => jobs.value.filter((job) => !job.result?.requestClosed && ['failed', 'interrupted'].includes(job.status)).length);
 const filteredOperations = computed(() => {
   const needle = query.value.trim().toLowerCase();
   return operations.value.filter((item) => (statusFilter.value === 'all' || item.status === statusFilter.value) && (!needle || `${item.projectName || ''} ${item.action} ${item.detail || ''} ${actionLabel(item.action)}`.toLowerCase().includes(needle)));
@@ -178,7 +178,8 @@ const filteredJobs = computed(() => {
   return jobs.value.filter((job) => {
     if (jobStatusFilter.value === 'active' && !['queued', 'running'].includes(job.status)) return false;
     if (jobStatusFilter.value === 'success' && job.status !== 'success') return false;
-    if (jobStatusFilter.value === 'abnormal' && !['failed', 'interrupted'].includes(job.status)) return false;
+    if (jobStatusFilter.value === 'abnormal' && (job.result?.requestClosed || !['failed', 'interrupted'].includes(job.status))) return false;
+    if (jobStatusFilter.value === 'closed' && !job.result?.requestClosed) return false;
     return !needle || `${job.id} ${job.action} ${actionLabel(job.action)}`.toLowerCase().includes(needle);
   });
 });
@@ -262,6 +263,7 @@ function closeJob(updateRoute = true) {
   void router.replace({ query: next });
 }
 function jobProgress(job) { return job.total ? Math.round(job.completed / job.total * 100) : 0; }
+function jobBadge(job) { return job.result?.requestClosed ? 'request_closed' : job.result?.outcomeUnknown ? 'outcome_unknown' : job.status === 'running' ? 'task' : job.status; }
 function statusLabel(status) { return ({ pending: '等待执行', queued: '排队中', running: '执行中', success: '执行成功', failed: '执行失败', interrupted: '意外中断' })[status] || status; }
 function actionLabel(action) {
   const labels = { 'compose.create': '创建 Compose 项目', 'source.deploy': '拉取源码并重建', 'compose.save': '保存配置', 'compose.restore': '恢复配置', 'projects.management': '更新纳管范围', 'projects.mounts': '更新目录范围', 'docker.prune': '清理 Docker 空间', 'images.check': '检查镜像更新', 'settings.import': '导入设置', up: '启动项目', restart: '重启项目', stop: '停止项目', pull: '拉取镜像', ps: '检查状态' };

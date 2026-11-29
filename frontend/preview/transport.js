@@ -326,6 +326,18 @@ export async function previewFetch(input, options = {}) {
   if (path === '/ai/channels/order' && method === 'POST') { const ordered = body.ids.map(id => channels.find(c => c.id === id)).filter(Boolean); channels.splice(0, channels.length, ...ordered); return json({ ok: true }); }
   if (path === '/ai/fetch-models' && method === 'POST') return json({ models: ['demo-tool-model', 'demo-backup-model'] });
   if (path === '/ai/config' && method === 'POST') return json(aiConfig());
+  if (path === '/jobs/receipts/close' && method === 'POST') {
+    const id = 'batch-' + body.requestId;
+    if (!body.confirmed || !body.requestId) return json({ message: '需要原请求标识和明确确认' }, 400);
+    if (jobs.has(id)) return json(jobs.get(id));
+    const ids = [...new Set(body.projectIds)];
+    const message = '该请求已关闭，所选项目均未执行。迟到的同标识请求不会启动任务。';
+    const job = { id, type: 'project.batch', action: body.action, status: 'interrupted', total: ids.length, completed: 0,
+      context: { hostId: body.expectedHostId, requestId: body.requestId },
+      result: { ok: false, outcomeUnknown: false, executionStarted: false, requestClosed: true, notExecutedProjectIds: ids, message },
+      items: ids.map(projectId => ({ projectId, projectName: projectId, status: 'interrupted', output: message, exitCode: null })) };
+    jobs.set(id, job); return json(job);
+  }
   if (path === '/jobs' && method === 'POST') {
     const id = body.requestId ? 'batch-' + body.requestId : 'demo-job-' + serial++;
     if (jobs.has(id)) return json(jobs.get(id));

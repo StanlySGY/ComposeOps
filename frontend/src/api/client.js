@@ -238,6 +238,7 @@ export const api = {
     onFrame(frame);
   }, signal),
   createProjectBatchJob: async (projectIds, action, { requestId, expectedHostId } = {}) => normalizeBackgroundJob(await request('/jobs', { method: 'POST', body: JSON.stringify({ projectIds, action, requestId, expectedHostId }) })),
+  closeBatchReceipt: async (data) => normalizeBackgroundJob(await request('/jobs/receipts/close', { method: 'POST', body: JSON.stringify(data) })),
   saveProjectPreference: (id, payload) => request(`/projects/${id}/preferences`, { method: 'PATCH', body: JSON.stringify(payload) }),
   reviewDeployment: (projectId) => request(`/projects/${projectId}/deployment-review`, { readOnly: true, method: 'POST' }),
   getComposeFile: (projectId, fileIndex = 0, force = false) => request(`/projects/${projectId}/compose?fileIndex=${fileIndex}`, { force }),

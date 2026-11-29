@@ -1,4 +1,4 @@
-import { onScopeDispose, ref } from 'vue';
+import { computed, onScopeDispose, ref } from 'vue';
 import { onAuthEpochChange } from '../lib/auth-context.js';
 
 const KEY = 'composeops:pending-batch-receipt';
@@ -20,6 +20,10 @@ export function useBatchReceipt(storage) {
   const pending = ref(saved && uuid.test(saved.requestId) && saved.id === `batch-${saved.requestId}`
     && actions.has(saved.action) && typeof saved.hostId === 'string' && saved.hostId.length > 0 && saved.hostId.length <= 200
     && Number.isInteger(saved.count) && saved.count > 0 && saved.count <= 100 ? saved : null);
+  const canClose = computed(() => Array.isArray(pending.value?.projectIds)
+    && pending.value.projectIds.length === pending.value.count
+    && new Set(pending.value.projectIds).size === pending.value.count
+    && pending.value.projectIds.every(id => typeof id === 'string' && id.length > 0 && id.length <= 200));
   function clear(id) {
     if (id !== pending.value?.id) return;
     pending.value = null;
@@ -28,7 +32,8 @@ export function useBatchReceipt(storage) {
   function begin({ action, projectIds, hostId }) {
     if (pending.value) throw new Error('请先查询并核对上一次批量请求。');
     const requestId = batchRequestId();
-    const receipt = { requestId, id: `batch-${requestId}`, hostId, action, count: new Set(projectIds).size };
+    const uniqueIds = [...new Set(projectIds)];
+    const receipt = { requestId, id: `batch-${requestId}`, hostId, action, count: uniqueIds.length, projectIds: uniqueIds };
     // Persist before dispatch. If the browser cannot retain its identity, do
     // not send a write whose receipt could be lost on refresh or navigation.
     try { storage.setItem(KEY, JSON.stringify(receipt)); }
@@ -57,5 +62,5 @@ export function useBatchReceipt(storage) {
   }
   const unsubscribe = onAuthEpochChange((_epoch, { identityChanged }) => { if (identityChanged) clear(pending.value?.id); });
   onScopeDispose(unsubscribe);
-  return { pending, begin, received, rejected, discardUnsent: clear };
+  return { pending, canClose, begin, received, rejected, discardUnsent: clear };
 }

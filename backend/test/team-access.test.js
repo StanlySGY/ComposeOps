@@ -37,6 +37,17 @@ test('team: every global API and websocket is denied to members, including Agent
   for (const url of ['/api/v1/team/accounts', '/api/v1/team/catalog', '/api/v1/team/audit']) assert.equal((await app.inject({ url, headers: op })).statusCode, 403);
   assert.equal((await app.inject({ url: '/health', headers: op })).json().hosts, undefined);
 });
+test('team: batch receipt closure requires administrator session and trusted Origin', async () => {
+  const url = '/api/v1/jobs/receipts/close';
+  const payload = { requestId: 'd37a7c51-85b6-4795-aa14-216d43f7f654', projectIds: [project.id], action: 'restart', expectedHostId: 'local', confirmed: true };
+  assert.equal((await app.inject({ method: 'POST', url, payload })).statusCode, 401);
+  for (const headers of [op, view, { ...admin, origin: 'https://attacker.example' }]) {
+    assert.equal((await app.inject({ method: 'POST', url, headers, payload })).statusCode, 403);
+  }
+  const result = await app.inject({ method: 'POST', url, headers: admin, payload });
+  assert.equal(result.statusCode, 200, result.body); assert.equal(result.json().result.requestClosed, true);
+  assert.equal(writes, 0);
+});
 test('team: list omits unauthorized projects and secrets; direct id tampering is rejected', async () => {
   const list = await app.inject({ url: '/api/v1/team/projects', headers: op }); assert.equal(list.statusCode, 200); assert.equal(list.json().projects.length, 1); assert.equal(list.json().projects[0].id, project.id); assert.doesNotMatch(list.body, /workingDir|composeFile|team-1/);
   for (const url of [actionUrl(other.id, otherId), actionUrl(project.id, otherId), actionUrl(project.id, containerId, 'different-host')]) {

@@ -18,7 +18,7 @@
       </div>
     </div>
     <div v-if="receiptMessage" class="operation-result" role="status" aria-live="polite" data-state="unknown">
-      <CircleHelp class="h-5 w-5 shrink-0" /><div><strong>任务接收与状态待核对</strong><p>{{ receiptMessage }}</p><button class="btn-secondary btn-sm mt-2" :disabled="querying" @click="$emit('query')">{{ querying ? '查询中…' : '重新查询任务' }}</button></div>
+      <CircleHelp class="h-5 w-5 shrink-0" /><div><strong>任务接收与状态待核对</strong><p>{{ receiptMessage }}</p><div class="flex flex-wrap gap-2 mt-2"><button class="btn-secondary btn-sm" :disabled="querying" @click="$emit('query')">{{ querying ? '查询中…' : '重新查询任务' }}</button><button v-if="canCloseReceipt" class="btn-ghost btn-sm" :disabled="querying" @click="$emit('close-receipt')">关闭未接收请求</button></div></div>
     </div>
     <div v-else-if="!batchTasks.length" class="operation-result" role="status" aria-live="polite" :data-state="running ? 'running' : failed ? 'failed' : exitCode === 0 ? 'success' : 'unknown'">
       <LoaderCircle v-if="running" class="h-5 w-5 animate-spin" /><CircleX v-else-if="failed" class="h-5 w-5" /><CircleCheck v-else-if="exitCode === 0" class="h-5 w-5" /><CircleHelp v-else class="h-5 w-5" />
@@ -65,11 +65,12 @@ const props = defineProps({
   failureReason: { type: String, default: '' },
   receiptMessage: { type: String, default: '' },
   querying: { type: Boolean, default: false },
+  canCloseReceipt: { type: Boolean, default: false },
   batchTasks: { type: Array, default: () => [] },
   batchProgress: { type: Number, default: 0 },
   completedCount: { type: Number, default: 0 },
 });
-const emit = defineEmits(['close', 'diagnose', 'inspect', 'logs', 'review', 'query']);
+const emit = defineEmits(['close', 'diagnose', 'inspect', 'logs', 'review', 'query', 'close-receipt']);
 const { verification, checking, verify } = useOperationVerification(props);
 const outputRef = ref(null);
 const followOutput = ref(true);

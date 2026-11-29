@@ -1,19 +1,31 @@
 import { test, expect } from '@playwright/test';
 
-async function installFixture(page, { mode = 'lost', missing = true } = {}) {
-  await page.evaluate(({ mode, missing }) => {
+async function installFixture(page, { mode = 'lost', missing = true, closeOutcome = 'success' } = {}) {
+  await page.evaluate(({ mode, missing, closeOutcome }) => {
     const original = window.fetch;
     const previous = JSON.parse(sessionStorage.getItem('batch-receipt-fixture') || 'null');
-    const state = window.batchReceiptFixture = { posts: previous?.posts || 0, reads: 0, payload: previous?.payload, missing, mode };
+    const state = window.batchReceiptFixture = { posts: previous?.posts || 0, reads: 0, payload: previous?.payload, closed: previous?.closed, missing, mode, closeOutcome, closures: 0 };
     const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
     const job = () => {
       const data = state.payload;
+      if (state.closed) return { id: 'batch-' + data.requestId, type: 'project.batch', action: data.action, total: data.projectIds.length, completed: 0, status: 'interrupted',
+        context: { hostId: data.expectedHostId, requestId: data.requestId }, result: { ok: false, requestClosed: true, executionStarted: false, outcomeUnknown: false, notExecutedProjectIds: data.projectIds, message: '该请求已关闭，所选项目均未执行。迟到的同标识请求不会启动任务。' },
+        items: data.projectIds.map((id, index) => ({ id: index + 1, projectId: id, projectName: id, status: 'interrupted', exitCode: null, output: '该请求已关闭，项目未执行。' })) };
       return { id: 'batch-' + data.requestId, type: 'project.batch', action: data.action, total: data.projectIds.length,
         completed: data.projectIds.length, status: 'success', result: { ok: true }, context: { hostId: data.expectedHostId, requestId: data.requestId },
         items: data.projectIds.map((id, index) => ({ id: index + 1, projectId: id, projectName: id, status: 'success', exitCode: 0, output: '已完成一次测试重启\n' })) };
     };
     window.fetch = async (input, init = {}) => {
       const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+      if (url.pathname === '/api/v1/jobs/receipts/close' && init.method === 'POST') {
+        state.closures++; state.closePayload = JSON.parse(init.body);
+        if (state.closeOutcome === 'error') return json({ error: 'job_receipt_close_failed', message: '关闭记录暂未保存' }, 500);
+        state.closed = state.closeOutcome !== 'existing'; state.missing = false;
+        sessionStorage.setItem('batch-receipt-fixture', JSON.stringify({ posts: state.posts, payload: state.payload, closed: state.closed }));
+        if (state.closeOutcome === 'lost') throw new TypeError('Failed to fetch');
+        if (state.closeOutcome === 'delayed') return new Promise(resolve => { window.resolveReceiptClosure = () => resolve(json(job())); });
+        return json(job());
+      }
       if (url.pathname === '/api/v1/jobs' && init.method === 'POST') {
         state.posts++; state.payload = JSON.parse(init.body);
         sessionStorage.setItem('batch-receipt-fixture', JSON.stringify({ posts: state.posts, payload: state.payload }));
@@ -31,7 +43,7 @@ async function installFixture(page, { mode = 'lost', missing = true } = {}) {
       }
       return original(input, init);
     };
-  }, { mode, missing });
+  }, { mode, missing, closeOutcome });
 }
 async function startBatch(page) {
   await page.locator('input[type="checkbox"][aria-label^="选择 "]:not(:disabled)').first().check();
@@ -113,4 +125,66 @@ test('提交后主动关闭输出，迟到成功回执只更新记录而不重�
   await page.locator('.operation-receipt').click();
   await expect(page.getByRole('dialog', { name: /操作输出/ })).toContainText('1 / 1 项结果已确认');
   expect(await page.evaluate(() => window.batchReceiptFixture.posts)).toBe(1);
+});
+
+for (const closeOutcome of ['success', 'lost', 'existing', 'error']) test(`显式关闭未接收请求 ${closeOutcome}，不重发项目操作且保留已有结果`, async ({ page }, testInfo) => {
+  await page.goto('./#/services'); await expect(page.getByRole('heading', { name: '服务总览' })).toBeVisible();
+  await installFixture(page, { closeOutcome }); await startBatch(page);
+  const drawer = page.getByRole('dialog', { name: /操作输出/ });
+  await expect(drawer).toContainText('暂未查到任务记录');
+  await drawer.getByRole('button', { name: '关闭未接收请求', exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: '关闭未接收的批量请求', exact: true });
+  await expect(confirm).toContainText('不会取消已经接收或正在运行');
+  expect(await page.evaluate(() => window.batchReceiptFixture.closures)).toBe(0);
+  await confirm.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.getByRole('status', { name: '批量请求接收状态' })).toContainText('接收状态未知');
+  await drawer.getByRole('button', { name: '关闭未接收请求', exact: true }).click();
+  await confirm.getByRole('button', { name: '核查并关闭未接收请求', exact: true }).click();
+  if (closeOutcome === 'error') {
+    await expect(page.getByRole('status', { name: '批量请求接收状态' })).toContainText('接收状态未知');
+    await expect(drawer).not.toContainText('该请求已关闭');
+    await expect(drawer).toContainText('关闭记录暂未保存');
+  } else {
+    await expect(page.getByRole('status', { name: '批量请求接收状态' })).toHaveCount(0);
+    if (closeOutcome === 'existing') { await expect(drawer).toContainText('1 / 1 项结果已确认'); await expect(drawer).not.toContainText('该请求已关闭'); }
+    else { await expect(drawer).toContainText('该请求已关闭，所选项目均未执行'); await expect(drawer.locator('.batch-task')).toContainText('未执行'); }
+  }
+  const state = await page.evaluate(() => window.batchReceiptFixture);
+  expect(state.posts).toBe(1); expect(state.closures).toBe(1);
+  expect(state.closePayload).toEqual({ ...state.payload, confirmed: true });
+  if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 320, height: 740 });
+  await expect(drawer).toBeInViewport(); expect(await drawer.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+});
+
+test('关闭请求的迟到回执不能跨页面打开抽屉，返回查询持久关闭结果', async ({ page }) => {
+  await page.goto('./#/services'); await expect(page.getByRole('heading', { name: '服务总览' })).toBeVisible();
+  await installFixture(page, { closeOutcome: 'delayed' }); await startBatch(page);
+  const drawer = page.getByRole('dialog', { name: /操作输出/ });
+  await expect(drawer).toContainText('暂未查到任务记录');
+  await drawer.getByRole('button', { name: '关闭未接收请求', exact: true }).click();
+  await page.getByRole('dialog', { name: '关闭未接收的批量请求', exact: true }).getByRole('button', { name: '核查并关闭未接收请求', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.batchReceiptFixture.closures)).toBe(1);
+  await page.goto('./#/dashboard'); await expect(page.getByRole('heading', { name: '运维总览', exact: true })).toBeVisible();
+  await page.evaluate(() => window.resolveReceiptClosure()); await expect(drawer).toHaveCount(0);
+  await page.goto('./#/services'); await expect(drawer).toContainText('该请求已关闭，所选项目均未执行');
+  expect(await page.evaluate(() => window.batchReceiptFixture.posts)).toBe(1);
+  expect(await page.evaluate(() => window.batchReceiptFixture.closures)).toBe(1);
+});
+
+test('后台任务详情明确区分请求关闭与异常执行', async ({ page }) => {
+  await page.goto('./#/services'); await expect(page.getByRole('heading', { name: '服务总览' })).toBeVisible();
+  await installFixture(page); await startBatch(page);
+  const drawer = page.getByRole('dialog', { name: /操作输出/ });
+  await expect(drawer).toContainText('暂未查到任务记录');
+  await drawer.getByRole('button', { name: '关闭未接收请求', exact: true }).click();
+  await page.getByRole('dialog', { name: '关闭未接收的批量请求', exact: true }).getByRole('button', { name: '核查并关闭未接收请求', exact: true }).click();
+  await expect(drawer).toContainText('所选项目均未执行');
+  const id = await page.evaluate(() => 'batch-' + window.batchReceiptFixture.payload.requestId);
+  await page.goto('./#/events?tab=operations&job=' + id);
+  const detail = page.getByRole('dialog', { name: '重启项目 · 1 个项目', exact: true });
+  await expect(detail).toContainText('请求已关闭');
+  await expect(detail).toContainText('未执行');
+  await expect(detail).not.toContainText('意外中断');
+  expect(await page.evaluate(() => window.batchReceiptFixture.posts)).toBe(1);
+  expect(await page.evaluate(() => window.batchReceiptFixture.closures)).toBe(1);
 });

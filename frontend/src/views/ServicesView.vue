@@ -13,7 +13,7 @@
     <section v-if="pendingBatch" class="batch-receipt-notice alert-warning" role="status" aria-label="批量请求接收状态">
       <strong>{{ batchSubmitting ? '正在提交批量请求' : '批量请求接收状态未知' }}</strong>
       <p>{{ batchReceiptMessage }}</p><code>{{ pendingBatch.id }}</code>
-      <div class="flex flex-wrap gap-2 mt-2"><button class="btn-secondary btn-sm" :disabled="batchSubmitting || jobQuerying" @click="retryJobRead">{{ jobQuerying ? '查询中…' : '重新查询任务' }}</button><router-link class="btn-ghost btn-sm" :to="{ path: '/events', query: { tab: 'operations', job: pendingBatch.id } }">查看后台任务</router-link></div>
+      <div class="flex flex-wrap gap-2 mt-2"><button class="btn-secondary btn-sm" :disabled="batchSubmitting || jobQuerying || receiptClosing" @click="retryJobRead">{{ jobQuerying ? '查询中…' : '重新查询任务' }}</button><button v-if="canCloseReceipt" class="btn-ghost btn-sm" :disabled="batchSubmitting || jobQuerying || receiptClosing" @click="closeReceiptConfirmation = true">关闭未接收请求</button><router-link class="btn-ghost btn-sm" :to="{ path: '/events', query: { tab: 'operations', job: pendingBatch.id } }">查看后台任务</router-link></div>
     </section>
     <button v-if="output.action && !output.open" class="operation-receipt" :data-state="output.running ? 'running' : output.failureReason || (output.exitCode != null && output.exitCode !== 0) ? 'failed' : 'done'" @click="output.open = true">
       <RefreshCw v-if="output.running" class="h-4 w-4 animate-spin" /><History v-else class="h-4 w-4" />
@@ -76,6 +76,7 @@
     <p v-if="focusedOutsideFilter" class="text-xs text-muted" role="status">定位项目不在当前筛选中，已临时显示在列表首位；原筛选条件仍然保留。</p>
     <BatchOperationsBar v-if="selectedProjects.length" :selected-count="selectedProjects.length" :hidden-count="hiddenSelectedCount" :can-pull="selectedProjects.every(project => project.editable)" :busy="operationLocked" @run="runBatch" @clear="selectedIds = []" />
     <ConfirmDialog :show="batchConfirmation.show" :title="'批量' + actionLabel(batchConfirmation.action)" :message="batchConfirmationMessage" tone="warning" :confirm-text="'确认' + actionLabel(batchConfirmation.action)" :busy="batchSubmitting" @confirm="confirmBatch" @cancel="batchConfirmation.show = false" />
+    <ConfirmDialog :show="closeReceiptConfirmation" title="关闭未接收的批量请求" message="服务器会先查询原任务。已经接收的任务只返回原记录；尚未接收时会保存关闭记录，阻止迟到请求再执行。这不会取消已经接收或正在运行的任务。" tone="warning" confirm-text="核查并关闭未接收请求" :busy="receiptClosing" @confirm="closeBatchReceipt" @cancel="closeReceiptConfirmation = false" />
     <ConfirmDialog :show="!!restartTarget" title="重启项目" :message="`确认重启 ${restartTarget?.projectName || ''}?`" tone="warning" confirm-text="重启" @confirm="confirmKeyboardRestart" @cancel="restartTarget = null" />
     <Skeleton v-if="store.loading && !store.projects.length" variant="cards" :rows="4" label="服务列表加载中" class="flex-1" />
     <EmptyState v-else-if="!store.projects.length && !store.error" icon="Boxes" title="暂未发现 Compose 项目" description="可重新扫描当前节点，或从应用市场部署第一个应用。" action-label="重新扫描" @action="refresh" />
@@ -95,7 +96,7 @@
     </div>
     <ProjectGroupsModal :show="groupsOpen" :projects="store.projects" :selected-ids="selectedIds" :host-id="hosts.activeHostId" @close="groupsOpen = false" @changed="refresh" />
     <StandaloneContainersPanel :host-id="hosts.activeHostId" @refresh="refresh(true)" />
-    <OperationOutputDrawer v-if="output.open" :label="actionLabel(output.action)" :action="output.action" :context-valid="output.hostId === hosts.activeHostId" :name="output.name" :text="output.text" :project-id="output.projectId" :exit-code="output.exitCode" :failure-reason="output.failureReason" :running="output.running" :batch-tasks="batchTasks" :batch-progress="batchProgress" :completed-count="completedBatchTasks" :receipt-message="batchReceiptMessage" :querying="jobQuerying || batchSubmitting" @query="retryJobRead" @close="closeOutput" @diagnose="openDiagnosisForOutput" @inspect="inspectOutputProject" @logs="openOutputTool('logs')" @review="openOutputTool('compose')" />
+    <OperationOutputDrawer v-if="output.open" :label="actionLabel(output.action)" :action="output.action" :context-valid="output.hostId === hosts.activeHostId" :name="output.name" :text="output.text" :project-id="output.projectId" :exit-code="output.exitCode" :failure-reason="output.failureReason" :running="output.running" :batch-tasks="batchTasks" :batch-progress="batchProgress" :completed-count="completedBatchTasks" :receipt-message="batchReceiptMessage" :querying="jobQuerying || batchSubmitting || receiptClosing" :can-close-receipt="canCloseReceipt" @close-receipt="closeReceiptConfirmation = true" @query="retryJobRead" @close="closeOutput" @diagnose="openDiagnosisForOutput" @inspect="inspectOutputProject" @logs="openOutputTool('logs')" @review="openOutputTool('compose')" />
     <ProjectEnvModal v-if="envProject" :project="envProject" @close="closeEnv" @refresh="refresh" @apply="handleEnvApply" />
     <AIDiagnosisModal v-if="diagnosis" :open="!!diagnosis" :project-id="diagnosis.projectId" :project-name="diagnosis.projectName" :container-id="diagnosis.containerId" :raw-logs="diagnosis.rawLogs" :env-keys="diagnosis.envKeys" :failed-command="diagnosis.failedCommand" :exit-code="diagnosis.exitCode" :env-editable="diagnosis.envEditable" @close="diagnosis = null" />
     <ProjectActivityDrawer v-if="activityProject" :project="activityProject" @close="activityProject = null" @restored="handleRestored" />
@@ -228,12 +229,14 @@ function askAgentReviewInspection() {
 }
 let jobPollTimer; let activeJobId = ''; let jobPollInFlight = false;
 let jobPollGeneration = 0, jobReadController = null, batchSubmitGeneration = 0, outputDisplayGeneration = 0;
-const jobQuerying = ref(false), jobReadError = ref('');
+const jobQuerying = ref(false), jobReadError = ref(''), receiptCloseError = ref('');
 const batchReceipt = useBatchReceipt();
 const pendingBatch = batchReceipt.pending;
+const canCloseReceipt = batchReceipt.canClose;
+const closeReceiptConfirmation = ref(false), receiptClosing = ref(false);
 const operationLocked = computed(() => busy.value || !!pendingBatch.value);
-const batchReceiptMessage = computed(() => pendingBatch.value
-  ? (batchSubmitting.value ? '正在等待服务器回执，关闭面板不会撤销已提交的请求。' : '尚未确认服务器是否接收请求。请查询原任务并核对项目状态，暂勿重新提交批次。' + (jobReadError.value ? ` ${jobReadError.value}` : ''))
+const batchReceiptMessage = computed(() => receiptClosing.value ? '正在核查并关闭未接收请求；已有任务会保留原状态。' : pendingBatch.value
+  ? (batchSubmitting.value ? '正在等待服务器回执，关闭面板不会撤销已提交的请求。' : '尚未确认服务器是否接收请求。请查询原任务并核对项目状态，暂勿重新提交批次。' + (receiptCloseError.value ? ` ${receiptCloseError.value}` : '') + (jobReadError.value ? ` ${jobReadError.value}` : ''))
   : jobReadError.value);
 let controlController = null;
 const output = reactive({ open: false, text: '', action: '', name: '', projectId: '', hostId: '', exitCode: null, failureReason: '', resultConfirmed: false, running: false });
@@ -429,7 +432,7 @@ async function confirmBatch() {
   const generation = ++batchSubmitGeneration, authEpoch = getAuthEpoch();
   const current = () => generation === batchSubmitGeneration && pageActive && route.name === 'services'
     && hosts.activeHostId === hostId && authEpoch === getAuthEpoch();
-  stopJobPolling(); jobReadError.value = '';
+  stopJobPolling(); jobReadError.value = ''; receiptCloseError.value = '';
   batchConfirmation.show = false;
   batchSubmitting.value = true;
   busy.value = true; output.open = true; output.text = ''; output.action = action; output.name = String(projects.length) + ' 个项目';
@@ -468,6 +471,29 @@ async function confirmBatch() {
     if (current()) batchSubmitting.value = false;
   }
 }
+async function closeBatchReceipt() {
+  const receipt = pendingBatch.value;
+  if (!receipt || !canCloseReceipt.value || batchSubmitting.value || receiptClosing.value) return;
+  const generation = ++batchSubmitGeneration, authEpoch = getAuthEpoch();
+  const current = () => generation === batchSubmitGeneration && pageActive && route.name === 'services' && authEpoch === getAuthEpoch();
+  receiptClosing.value = true; closeReceiptConfirmation.value = false;
+  stopJobPolling(); jobReadError.value = ''; receiptCloseError.value = '';
+  output.open = true; output.action = receipt.action; output.name = `${receipt.count} 个项目`;
+  try {
+    const job = await api.closeBatchReceipt({ requestId: receipt.requestId, projectIds: receipt.projectIds, action: receipt.action, expectedHostId: receipt.hostId, confirmed: true });
+    if (!current()) return;
+    if (job.id !== receipt.id) throw new Error('返回的任务标识不一致，请核对后台记录。');
+    batchReceipt.received(job); activeJobId = job.id;
+    applyJob(job, false);
+    if (busy.value) jobPollTimer = setTimeout(() => void pollJob(job.id, false), 900);
+  } catch (error) {
+    if (current()) {
+      receiptCloseError.value = `关闭请求未得到确认：${error.message} 请继续查询原任务。`;
+      receiptClosing.value = false;
+      await pollJob(receipt.id, false);
+    }
+  } finally { if (current()) receiptClosing.value = false; }
+}
 function applyJob(job, open = true) {
   if (open) output.open = true; output.action = job.action; output.name = job.context?.projectName || `${job.total} 个项目`;
   output.projectId = job.type === 'project.deploy' ? job.context?.projectId || '' : '';
@@ -485,7 +511,7 @@ function stopJobPolling() {
 }
 function closeOutput() { outputDisplayGeneration++; output.open = false; }
 async function pollJob(jobId, open = true) {
-  if (!pageActive || route.name !== 'services' || batchSubmitting.value) return;
+  if (!pageActive || route.name !== 'services' || batchSubmitting.value || receiptClosing.value) return;
   if (jobPollInFlight && activeJobId === jobId) return;
   if (activeJobId !== jobId) stopJobPolling();
   clearTimeout(jobPollTimer);
@@ -498,7 +524,7 @@ async function pollJob(jobId, open = true) {
     const job = await api.getJob(jobId, { signal: controller.signal });
     if (!current()) return;
     if (job.id !== jobId) throw new Error('返回的任务标识不一致，请核对后台记录。');
-    batchReceipt.received(job); jobReadError.value = '';
+    batchReceipt.received(job); jobReadError.value = ''; receiptCloseError.value = '';
     applyJob(job, open && displayGeneration === outputDisplayGeneration);
   } catch (error) {
     if (!current() || controller.signal.aborted) return;
@@ -631,7 +657,7 @@ onMounted(async () => {
   void openEnvFromQuery();
 });
 watch(() => route.query.job, (job) => {
-  if (!pageActive || route.name !== 'services' || batchSubmitting.value) return;
+  if (!pageActive || route.name !== 'services' || batchSubmitting.value || receiptClosing.value) return;
   if (job) void pollJob(String(job)); else stopJobPolling();
 });
 watch(kbFocusId, (id) => {
@@ -678,7 +704,7 @@ function handleRestored(result) {
   void refresh(true);
 }
 function pausePage() {
-  batchSubmitGeneration++; batchSubmitting.value = false; batchConfirmation.show = false;
+  batchSubmitGeneration++; batchSubmitting.value = false; receiptClosing.value = false; closeReceiptConfirmation.value = false; batchConfirmation.show = false;
   output.open = false;
   stopJobPolling();
   controlController?.abort();
@@ -686,10 +712,10 @@ function pausePage() {
   stopRealtime();
 }
 watch(() => hosts.activeHostId, () => {
-  batchSubmitGeneration++; batchSubmitting.value = false; batchConfirmation.show = false;
+  batchSubmitGeneration++; batchSubmitting.value = false; receiptClosing.value = false; closeReceiptConfirmation.value = false; batchConfirmation.show = false;
   stopJobPolling(); output.open = false; busy.value = false; selectedIds.value = [];
 });
-const stopAuthListener = onAuthEpochChange(() => { batchSubmitGeneration++; batchSubmitting.value = false; batchConfirmation.show = false; stopJobPolling(); output.open = false; busy.value = false; });
+const stopAuthListener = onAuthEpochChange(() => { batchSubmitGeneration++; batchSubmitting.value = false; receiptClosing.value = false; closeReceiptConfirmation.value = false; batchConfirmation.show = false; stopJobPolling(); output.open = false; busy.value = false; });
 onUnmounted(stopAuthListener);
 let activatedBefore = false;
 let pageActive = true;

@@ -24,9 +24,9 @@ export function initializeBackgroundJobs() {
   return interruptRunningBackgroundJobs();
 }
 
-export async function createProjectBatchJob(projectIds, action, { requestId, expectedHostId } = {}) {
+function identifyBatchRequest(projectIds, action, { requestId, expectedHostId } = {}) {
   if (!ACTIONS.has(action)) throw Object.assign(new Error('不支持的批量操作'), { statusCode: 400 });
-  if (!Array.isArray(projectIds) || !projectIds.length || projectIds.length > 100 || projectIds.some((id) => typeof id !== 'string')) {
+  if (!Array.isArray(projectIds) || !projectIds.length || projectIds.length > 100 || projectIds.some((id) => typeof id !== 'string' || !id || id.length > 200)) {
     throw Object.assign(new Error('项目选择格式无效'), { statusCode: 400 });
   }
   const uniqueIds = [...new Set(projectIds)];
@@ -44,6 +44,24 @@ export async function createProjectBatchJob(projectIds, action, { requestId, exp
     }
     return previous;
   };
+  return { id, fingerprint, uniqueIds, previousRequest };
+}
+
+export function closeUnreceivedBatchRequest(projectIds, action, options = {}) {
+  if (options.confirmed !== true || !options.requestId) throw Object.assign(new Error('关闭未接收请求需要原请求标识和明确确认'), { statusCode: 400 });
+  const { id, fingerprint, uniqueIds, previousRequest } = identifyBatchRequest(projectIds, action, options);
+  const previous = previousRequest();
+  if (previous) return previous;
+  // This durable terminal record fences a POST that is still preparing or has
+  // not arrived yet. Never cancel, rewrite or re-dispatch an existing job.
+  const context = { hostId: options.expectedHostId, requestId: options.requestId.toLowerCase(), requestFingerprint: fingerprint };
+  const job = createBackgroundJob({ id, type: 'project.batch', action, projects: uniqueIds.map(projectId => ({ id: projectId, projectName: projectId })), context, unreceived: true });
+  emitJobUpdate(id, { event: 'done' });
+  return job;
+}
+
+export async function createProjectBatchJob(projectIds, action, { requestId, expectedHostId } = {}) {
+  const { id, fingerprint, uniqueIds, previousRequest } = identifyBatchRequest(projectIds, action, { requestId, expectedHostId });
   // A repeated receipt lookup must not scan, schedule or require the old node
   // to still be selected. Interrupted and queued records are also read-only.
   const previous = previousRequest();

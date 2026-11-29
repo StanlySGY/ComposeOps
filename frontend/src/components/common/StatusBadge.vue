@@ -55,6 +55,7 @@ const STATUS = {
   removing: { label: '删除中', dot: 'bg-status-warn', pulse: true, cls: 'text-status-warn border-status-warn/30 bg-status-warn/10', tip: '容器正在删除' },
   starting: { label: '启动中', dot: 'bg-blue-400', pulse: true, cls: 'text-blue-300 border-blue-500/30 bg-blue-500/10', tip: '容器正在启动' },
   interrupted: { label: '已中断', dot: 'bg-status-warn', pulse: false, cls: 'text-status-warn border-status-warn/30 bg-status-warn/10', tip: '任务被中断' },
+  request_closed: { label: '请求已关闭', dot: 'bg-surface-500', pulse: false, cls: 'text-surface-400 border-surface-700/50 bg-surface-900/60', tip: '请求关闭时尚未接收，所选项目未执行' },
   outcome_unknown: { label: '结果未确认', dot: 'bg-status-warn', pulse: false, cls: 'text-status-warn border-status-warn/30 bg-status-warn/10', tip: '执行结果未完整保存，请查看核对记录' },
 };
 

@@ -1,5 +1,5 @@
 import { getObservedBackgroundJob as getBackgroundJob, listObservedBackgroundJobs as listBackgroundJobs } from '../services/job-observations.js';
-import { createProjectBatchJob } from '../services/background-jobs.js';
+import { closeUnreceivedBatchRequest, createProjectBatchJob } from '../services/background-jobs.js';
 import { subscribeJobEvents } from '../services/job-events.js';
 
 /** listBackgroundJobs 内部 clamp 到 1..100,这里保持一致上限。 */
@@ -14,6 +14,23 @@ const idParams = {
   properties: { id: { type: 'string', minLength: 1, maxLength: 64 } },
 };
 
+const batchBody = {
+  type: 'object',
+  required: ['projectIds', 'action'],
+  additionalProperties: false,
+  properties: {
+    projectIds: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 100,
+      items: { type: 'string', minLength: 1, maxLength: 200 },
+    },
+    action: { type: 'string', enum: ['up', 'restart', 'stop', 'pull', 'ps'] },
+    requestId: { type: 'string', format: 'uuid' },
+    expectedHostId: { type: 'string', minLength: 1, maxLength: 200 },
+  },
+};
+
 export default async function jobRoutes(fastify) {
   fastify.get('/', { schema: { querystring: limitQuery } }, async (request) => ({
     jobs: listBackgroundJobs(request.query.limit),
@@ -25,31 +42,23 @@ export default async function jobRoutes(fastify) {
     return job;
   });
 
-  fastify.post('/', {
-    schema: {
-      body: {
-        type: 'object',
-        required: ['projectIds', 'action'],
-        additionalProperties: false,
-        properties: {
-          projectIds: {
-            type: 'array',
-            minItems: 1,
-            maxItems: 100,
-            items: { type: 'string', minLength: 1, maxLength: 200 },
-          },
-          action: { type: 'string', enum: ['up', 'restart', 'stop', 'pull', 'ps'] },
-          requestId: { type: 'string', format: 'uuid' },
-          expectedHostId: { type: 'string', minLength: 1, maxLength: 200 },
-        },
-      },
-    },
-  }, async (request, reply) => {
+  fastify.post('/', { schema: { body: batchBody } }, async (request, reply) => {
     try {
       const job = await createProjectBatchJob(request.body?.projectIds, request.body?.action, request.body);
       return reply.code(202).send(job);
     } catch (error) {
       return reply.code(error.statusCode || 500).send({ error: 'job_create_failed', message: error.message, ...(error.code ? { code: error.code } : {}) });
+    }
+  });
+
+  fastify.post('/receipts/close', {
+    schema: { body: { ...batchBody, required: ['projectIds', 'action', 'requestId', 'expectedHostId', 'confirmed'],
+      properties: { ...batchBody.properties, confirmed: { type: 'boolean', const: true } } } },
+  }, async (request, reply) => {
+    try {
+      return closeUnreceivedBatchRequest(request.body.projectIds, request.body.action, request.body);
+    } catch (error) {
+      return reply.code(error.statusCode || 500).send({ error: 'job_receipt_close_failed', message: error.message, ...(error.code ? { code: error.code } : {}) });
     }
   });
 

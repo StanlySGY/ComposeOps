@@ -134,6 +134,22 @@ describe('operation details and job subscription lifecycle', () => {
     expect(wrapper.get('[role="dialog"]').text()).toContain('实际操作已执行');
     expect(api.streamJobUpdates).not.toHaveBeenCalled();
   });
+  it('主动关闭且未执行的请求单独筛选，不混入异常任务', async () => {
+    const closed = { ...job('closed', 'interrupted', '该请求已关闭'), result: { requestClosed: true, notExecutedProjectIds: ['closed-project'], message: '所选项目均未执行' } };
+    closed.items[0].projectId = 'closed-project';
+    api.listJobs.mockResolvedValue({ jobs: [closed, job('unknown', 'interrupted')] }); api.getJob.mockResolvedValue(closed);
+    await mountView(); await openFirstJob();
+    expect(wrapper.get('[role="dialog"]').text()).toContain('未执行');
+    expect(wrapper.get('[role="dialog"]').text()).not.toContain('意外中断');
+    await wrapper.get('[role="dialog"] button').trigger('click');
+    const filter = wrapper.get('[aria-label="筛选后台任务状态"]');
+    await filter.setValue('abnormal');
+    expect(wrapper.get('#operations-panel-jobs tbody').text()).toContain('unknown');
+    expect(wrapper.get('#operations-panel-jobs tbody').text()).not.toContain('closed');
+    await filter.setValue('closed');
+    expect(wrapper.get('#operations-panel-jobs tbody').text()).toContain('closed');
+    expect(wrapper.get('#operations-panel-jobs tbody').text()).not.toContain('unknown');
+  });
   it('renders ISO timestamps without appending a second timezone suffix', async () => {
     api.getOperations.mockResolvedValue({ operations: [{ id: 1, action: 'compose.save', status: 'success', createdAt: '2026-10-01T09:42:00Z' }] });
     await mountView();

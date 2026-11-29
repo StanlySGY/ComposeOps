@@ -1844,13 +1844,22 @@ export function listProjectOperations(projectId, limit = 50) {
   `).all(projectId, safeLimit);
 }
 
-export function createBackgroundJob({ id, type, action, projects, context }) {
+export function createBackgroundJob({ id, type, action, projects, context, unreceived = false }) {
+  if (unreceived && type !== 'project.batch') throw new Error('只有未接收的批量请求可以创建关闭记录');
   const insert = db.transaction(() => {
     db.prepare('INSERT INTO background_jobs(id, type, action, status, total) VALUES(?, ?, ?, ?, ?)')
       .run(id, type, action, 'queued', projects.length);
     const statement = db.prepare('INSERT INTO background_job_items(job_id, project_id, project_name, status) VALUES(?, ?, ?, ?)');
     for (const project of projects) statement.run(id, project.id, project.projectName, 'pending');
     if (context) updateDeploymentJob(id, { context });
+    if (unreceived) {
+      const message = '该请求已关闭，所选项目均未执行。迟到的同标识请求不会启动任务。';
+      updateDeploymentJob(id, { result: { ok: false, requestClosed: true, executionStarted: false, outcomeUnknown: false,
+        notExecutedProjectIds: projects.map(project => project.id), message } });
+      db.prepare("UPDATE background_job_items SET status = 'interrupted', output = ?, finished_at = datetime('now') WHERE job_id = ?")
+        .run(message, id);
+      updateBackgroundJob(id, 'interrupted', 0);
+    }
   });
   insert();
   return getBackgroundJob(id);

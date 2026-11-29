@@ -31,6 +31,14 @@ describe('批量操作丢失回执恢复', () => {
     expect(restored.pending.value).toBeNull(); expect(receipt().pending.value).toBeNull();
     expect(restored.begin(input).id).not.toBe(request.id);
   });
+  it('关闭请求使用原始有序项目列表，旧版缺少目标信息的记录仍只能查询', () => {
+    const state = receipt(), request = state.begin({ ...input, projectIds: ['two', 'one', 'two'] });
+    expect(request.projectIds).toEqual(['two', 'one']); expect(receipt().canClose.value).toBe(true);
+    const legacy = { ...request }; delete legacy.projectIds;
+    sessionStorage.setItem('composeops:pending-batch-receipt', JSON.stringify(legacy));
+    const restored = receipt(); expect(restored.pending.value.id).toBe(request.id); expect(restored.canClose.value).toBe(false);
+    restored.received(accepted(request)); expect(restored.pending.value).toBeNull();
+  });
   it('404、超时、5xx 和通用代理错误不能解除未确认请求', () => {
     const state = receipt(), request = state.begin(input);
     for (const error of [{ status: 404 }, { status: 408 }, { status: 409 }, { status: 500 }, { status: 502 }, { status: 504 }, new TypeError('Failed to fetch')]) {
