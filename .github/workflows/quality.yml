@@ -105,6 +105,7 @@ jobs:
         working-directory: frontend
       - name: Real Docker project workflows
         run: |
+          node scripts/navigation-recovery-browser.mjs composeops:ci-test
           node scripts/project-workspace-browser.mjs composeops:ci-test
           node scripts/project-workspace-browser.mjs composeops:ci-test --workspace
           node scripts/reviewed-deployment-integration.mjs

@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { useHostsStore } from './stores/hosts.js';
 import { useToastStore } from './stores/toast.js';
+import { navigationRecovery } from './lib/navigation-recovery.js';
 
 const routes = [
   { path: '/', redirect: '/dashboard' },
@@ -47,6 +48,7 @@ const router = createRouter({
   history: createWebHashHistory(),
   routes,
 });
+navigationRecovery(router);
 
 /**
  * 空闲时预取全部路由 chunk:首访每个页面不再触发下载+解析,

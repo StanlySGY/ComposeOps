@@ -36,16 +36,16 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, ArrowRight, ChevronRight, House } from 'lucide-vue-next';
 import { fallbackTarget, historyTarget, pageDetails } from '../lib/navigation.js';
+import { navigationRecovery } from '../lib/navigation-recovery.js';
 
 const route = useRoute();
 const router = useRouter();
 const state = shallowRef({ ...router.options.history.state });
 const loading = ref(false);
 let loadingTimer;
-const navigationError = shallowRef(null);
-const retrying = ref(false);
+const recovery = navigationRecovery(router);
+const { error: navigationError, retrying } = recovery;
 let latestDestination = null;
-let disposed = false;
 const page = computed(() => pageDetails(route));
 const parent = computed(() => page.value.parent ? router.resolve({ name: page.value.parent }) : null);
 const previous = computed(() => historyTarget(router, state.value.back, route));
@@ -63,35 +63,26 @@ function finishNavigation() {
   loading.value = false;
   state.value = { ...router.options.history.state };
 }
-async function retryNavigation() {
-  if (!navigationError.value || retrying.value || loading.value) return;
-  const target = navigationError.value.fullPath;
-  retrying.value = true;
-  try { await router.push(target); }
-  catch { /* router.onError retains the recovery notice. */ }
-  finally { if (!disposed) retrying.value = false; }
-}
+function retryNavigation() { if (!loading.value) void recovery.retry(); }
 const removeBefore = router.beforeEach((to) => {
   latestDestination = to;
   clearTimeout(loadingTimer);
   loadingTimer = setTimeout(() => { loading.value = true; }, 180);
 });
-const removeAfter = router.afterEach((to, _from, failure) => {
+const removeAfter = router.afterEach((to) => {
   if (latestDestination && to !== latestDestination) return;
   finishNavigation();
-  if (!failure) navigationError.value = null;
 });
 const removeError = router.onError((_error, to) => {
   // A rejected older import can arrive after another route has already opened.
   if (latestDestination && to !== latestDestination) return;
   finishNavigation();
-  if (to?.fullPath) navigationError.value = { fullPath: to.fullPath, label: pageDetails(to).label };
 });
 watch(() => route.fullPath, () => {
   document.title = `${page.value.label} · ComposeOps`;
 }, { immediate: true });
 onBeforeUnmount(() => {
-  disposed = true;
+  recovery.reset();
   clearTimeout(loadingTimer);
   removeBefore(); removeAfter(); removeError();
 });

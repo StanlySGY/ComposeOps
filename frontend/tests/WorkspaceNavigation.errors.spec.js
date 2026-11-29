@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import { navigationRecovery } from '../src/lib/navigation-recovery.js';
 import WorkspaceNavigation from '../src/components/WorkspaceNavigation.vue';
 
 let wrapper;
@@ -19,6 +20,28 @@ async function setup(loader) {
 const button = name => wrapper.findAll('button').find(item => item.text().includes(name));
 
 describe('路由加载失败的恢复入口', () => {
+  it('身份检查期间已发生的首次加载失败，在工作台挂载后仍可恢复', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/dashboard', name: 'dashboard', component: { template: '<p>总览</p>' } },
+      { path: '/cron', name: 'cron', component: () => Promise.reject(new Error('early chunk failure')) },
+    ] });
+    navigationRecovery(router);
+    router.options.history.replace('/cron?filter=enabled');
+    await router.push('/cron?filter=enabled').catch(() => {});
+    wrapper = mount(WorkspaceNavigation, { global: { plugins: [router], stubs: { ReturnLink: true } } });
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain('未能打开「定时任务」');
+    expect(wrapper.get('.navigation-error a').attributes('href')).toBe('/cron?filter=enabled');
+  });
+  it('工作台离开后清除错误，旧跳转迟到失败不会带入下一次挂载', async () => {
+    const pending = deferred();
+    const router = await setup(() => pending.promise);
+    const recovery = navigationRecovery(router);
+    const navigating = router.push('/cron').catch(() => {}); await flushPromises();
+    wrapper.unmount();
+    pending.reject(new Error('late after logout')); await navigating;
+    expect(recovery.error.value).toBeNull();
+  });
   it('失败明确指出未打开的目标，保留当前页且不展示内部错误', async () => {
     const router = await setup(() => Promise.reject(new Error('Failed to fetch /private-secret.js')));
     await router.push('/cron?filter=enabled').catch(() => {});
