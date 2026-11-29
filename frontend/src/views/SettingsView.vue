@@ -131,6 +131,11 @@
       </div>
       <div class="flex flex-wrap items-center gap-2"><button class="btn-primary" :disabled="savingNotifications" @click="saveNotifications"><Save class="w-4 h-4" />{{ savingNotifications ? '保存中…' : '保存通知设置' }}</button><button class="btn-secondary" :disabled="testingNotifications || savingNotifications" @click="testNotifications"><Send class="w-4 h-4" />{{ testingNotifications ? '发送中…' : '发送测试' }}</button><button v-if="notificationsDraft.dirty.value" class="btn-secondary" @click="notificationsDraft.revert">撤销修改</button><span class="text-xs text-muted" role="status">{{ notificationsDraft.dirty.value ? '有未保存修改' : '已保存' }}</span></div>
       </fieldset>
+      <div v-if="notificationTest" data-notification-test :class="notificationTest.complete ? 'alert-success' : 'alert-warning'" :role="notificationTest.complete ? 'status' : 'alert'" aria-live="polite">
+        <p class="font-medium">测试回执：{{ notificationTest.confirmed }} / {{ notificationTest.rows.length }} 个渠道已确认</p>
+        <ul class="mt-2 space-y-1 text-sm"><li v-for="row in notificationTest.rows" :key="row.type" class="break-words">{{ channelLabel(row.type) }}：{{ row.ok ? '已确认' : row.unknown ? '结果未知' : '发送失败' }}<span v-if="row.error"> · {{ row.error }}</span></li></ul>
+        <p v-if="!notificationTest.complete" class="mt-2 text-xs">先核对接收端和失败渠道；再次测试会重新发送给所有已启用渠道。</p>
+      </div>
     </section>
 
     <section v-if="tab === 'maintenance'" class="settings-section">
@@ -348,6 +353,8 @@ const updatesDraft = useFormDraft(() => ({ autoEnabled: updates.value.autoEnable
 const mountPlan = ref(null); const mountLoading = ref(false); const highlightedProjectId = computed(() => String(route.query.projectId || ''));
 const hostEditor = ref(null); const savingHost = ref(false); const savingPreferences = ref(false); const changingPassword = ref(false); const savingNotifications = ref(false); const testingNotifications = ref(false); const savingUpdates = ref(false);
 const loads = reactive(Object.fromEntries(['ai', 'notifications', 'updates', 'mounts', 'usage', 'capabilities', 'mcp'].map(key => [key, { loading: false, ready: false, error: '' }])));
+const notificationTest = ref(null);
+watch(notifications, () => { notificationTest.value = null; }, { deep: true });
 let disposed = false;
 onBeforeUnmount(() => { disposed = true; });
 async function loadSection(key, read, apply) {
@@ -662,7 +669,29 @@ async function saveNotifications() {
     ok('通知配置已保存');
   } catch (e) { fail(e); } finally { savingNotifications.value = false; }
 }
-async function testNotifications() { if (testingNotifications.value || savingNotifications.value || !loads.notifications.ready) return; testingNotifications.value = true; try { const result = await api.testNotifications(notifications.value); if (result?.skipped) { ok(result.message || '通知未发送：请先启用一个通知渠道。'); return; } ok('测试通知已发送'); } catch (e) { fail(e); } finally { testingNotifications.value = false; } }
+async function testNotifications() {
+  if (testingNotifications.value || savingNotifications.value || !loads.notifications.ready) return;
+  testingNotifications.value = true; notificationTest.value = null; message.value = ''; error.value = '';
+  const snapshot = JSON.stringify(notifications.value);
+  const expected = (notifications.value.channels || []).filter(channel => channel.enabled).map(channel => channel.type);
+  try {
+    const result = await api.testNotifications(notifications.value);
+    if (disposed || snapshot !== JSON.stringify(notifications.value)) return;
+    if (result?.skipped) { ok(result.message || '通知未发送：请先启用一个通知渠道。'); return; }
+    if (!expected.length) throw new Error('未返回可核对的通知渠道，请核对接收端。');
+    const receipts = Array.isArray(result?.results) ? result.results : [];
+    const rows = expected.map(type => {
+      const matches = receipts.filter(item => item?.type === type);
+      const receipt = matches.length === 1 ? matches[0] : null;
+      const confirmed = receipt?.ok === true && !receipt.outcomeUnknown;
+      return { type, ok: confirmed, unknown: !confirmed && (receipt?.ok !== false || !!receipt?.outcomeUnknown),
+        error: typeof receipt?.error === 'string' ? receipt.error : '' };
+    });
+    const confirmed = rows.filter(row => row.ok).length;
+    notificationTest.value = { rows, confirmed, complete: confirmed === rows.length };
+  } catch (cause) { if (!disposed && snapshot === JSON.stringify(notifications.value)) fail(cause); }
+  finally { testingNotifications.value = false; }
+}
 async function saveUpdates() { if (savingUpdates.value || !loads.updates.ready) return; try { if (!Number.isInteger(Number(updates.value.intervalHours)) || Number(updates.value.intervalHours) < 1 || Number(updates.value.intervalHours) > 720) throw new Error('镜像检查间隔必须是 1–720 小时的整数'); savingUpdates.value = true; updates.value = await api.saveUpdateSettings(updates.value); updatesDraft.accept(); ok('更新策略已保存'); } catch (e) { fail(e); } finally { savingUpdates.value = false; } }
 function loadUsage() { return loadSection('usage', () => api.getStorageDf(), result => { usage.value = result; }); }
 function applyMountPlan(plan) {

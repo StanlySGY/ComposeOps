@@ -44,6 +44,7 @@ beforeEach(() => {
   mocks.api.getNotificationEvents.mockResolvedValue({ events: ['exit', 'oom', 'unhealthy'] });
   mocks.api.saveNotifications.mockImplementation(async (value) => value);
   mocks.api.saveNotificationEvents.mockResolvedValue({ ok: true });
+  mocks.api.testNotifications.mockResolvedValue({ ok: true, results: [] });
   mocks.api.savePreferences.mockImplementation(async (value) => value);
   mocks.aiStore.loadConfig.mockResolvedValue();
   mocks.api.getMcpConfig.mockResolvedValue({ enabled: true, mode: 'all', toolsExported: 12 });
@@ -72,6 +73,42 @@ async function mountSettings() {
   });
   await flushPromises();
 }
+
+describe('通知测试结果', () => {
+  const channels = [{ type: 'webhook', enabled: true, endpoint: 'http://fixture.test' }, { type: 'telegram', enabled: true, token: 'configured', chatId: 'fixture' }];
+  async function render() {
+    mocks.route.query = { tab: 'notifications' };
+    mocks.api.getNotifications.mockResolvedValue({ enabled: true, channels });
+    await mountSettings();
+  }
+  const send = async () => { await wrapper.findAll('button').find(button => button.text().trim() === '发送测试').trigger('click'); await flushPromises(); };
+  it('部分成功按渠道显示，结果未知不会宣称全部发送成功', async () => {
+    mocks.api.testNotifications.mockResolvedValue({ ok: true, results: [{ type: 'webhook', ok: true }, { type: 'telegram', ok: false, outcomeUnknown: true, error: '未收到回执' }] });
+    await render(); await send();
+    const result = wrapper.get('[data-notification-test]');
+    expect(result.attributes('role')).toBe('alert');
+    expect(result.text()).toContain('1 / 2');
+    expect(result.text()).toContain('Webhook：已确认');
+    expect(result.text()).toContain('Telegram：结果未知');
+    expect(result.text()).toContain('核对接收端');
+    expect(wrapper.text()).not.toContain('测试通知已发送');
+    expect(mocks.api.testNotifications).toHaveBeenCalledTimes(1);
+  });
+  it('缺少已启用渠道的回执不算全部成功', async () => {
+    mocks.api.testNotifications.mockResolvedValue({ ok: true, results: [{ type: 'webhook', ok: true }] });
+    await render(); await send();
+    expect(wrapper.get('[data-notification-test]').text()).toContain('Telegram：结果未知');
+  });
+  it('全部确认显示成功，编辑配置清除旧测试结果且不自动重发', async () => {
+    mocks.api.testNotifications.mockResolvedValue({ ok: true, results: channels.map(channel => ({ type: channel.type, ok: true })) });
+    await render(); await send();
+    expect(wrapper.get('[data-notification-test]').attributes('role')).toBe('status');
+    expect(wrapper.get('[data-notification-test]').text()).toContain('2 / 2');
+    await wrapper.get('input[aria-label="Telegram Chat ID"]').setValue('other-recipient');
+    expect(wrapper.find('[data-notification-test]').exists()).toBe(false);
+    expect(mocks.api.testNotifications).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('设置草稿与刷新保护', () => {
   const unloadPrevented = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };

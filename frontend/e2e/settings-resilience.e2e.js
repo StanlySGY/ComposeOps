@@ -126,3 +126,48 @@ test('Docker 节点连接失败明确显示原因，重试成功清除错误', a
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText(/节点 .* 连接正常/)).toBeVisible();
 });
+
+test('多渠道通知测试保留部分成功与未知回执，编辑后清除旧结果', async ({ page }, testInfo) => {
+  await installSettingsFixture(page);
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.notificationCalls = 0;
+    window.notificationAllConfirmed = false;
+    window.fetch = async (input, init = {}) => {
+      const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
+      if (path === '/api/v1/personal/notifications' && (!init.method || init.method === 'GET')) return Response.json({ enabled: true, channels: [
+        { type: 'webhook', enabled: true, endpoint: 'https://fixture.invalid/notify' },
+        { type: 'telegram', enabled: true, token: 'configured', chatId: 'fixture' },
+      ] });
+      if (path === '/api/v1/personal/notifications/test') {
+        window.notificationCalls++;
+        return Response.json({ ok: true, results: [
+          { type: 'webhook', ok: true },
+          window.notificationAllConfirmed ? { type: 'telegram', ok: true } : { type: 'telegram', ok: false, outcomeUnknown: true, error: '未收到通知回执，请核对接收端' },
+        ] });
+      }
+      return original(input, init);
+    };
+  });
+  await page.goto('./#/settings?tab=notifications');
+  const send = page.getByRole('button', { name: '发送测试', exact: true });
+  await send.click();
+  const result = page.locator('[data-notification-test]');
+  await expect(result).toHaveAttribute('role', 'alert');
+  await expect(result).toContainText('1 / 2');
+  await expect(result).toContainText('Webhook：已确认');
+  await expect(result).toContainText('Telegram：结果未知');
+  await expect(page.getByText('测试通知已发送', { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => window.notificationCalls)).toBe(1);
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await result.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('notification-partial-320.png') });
+  await page.getByRole('textbox', { name: 'Telegram Chat ID', exact: true }).fill('updated-recipient');
+  await expect(result).toHaveCount(0);
+  expect(await page.evaluate(() => window.notificationCalls)).toBe(1);
+  await page.evaluate(() => { window.notificationAllConfirmed = true; });
+  await send.click();
+  await expect(result).toHaveAttribute('role', 'status');
+  await expect(result).toContainText('2 / 2');
+});
