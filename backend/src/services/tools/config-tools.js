@@ -14,6 +14,7 @@ import { realpath } from 'node:fs/promises';
 import { applyProjectEnv, assertEnvAccess, readProjectEnv, saveProjectEnv } from '../project-env.js';
 import { scanProjects } from '../scanner.js';
 import { attachPrivateRollback, redactText } from '../../lib/redaction.js';
+import { composeContentHash } from '../agent/config-edit-verification.js';
 import * as YAML from 'yaml';
 import path from 'node:path';
 
@@ -74,11 +75,11 @@ async function currentComposeContent(project, fileIndex = 0) {
 }
 
 /** 保存 Compose 内容(兼容 mounted / workspace)。 */
-async function saveProjectCompose(project, fileIndex, content, reason) {
+async function saveProjectCompose(project, fileIndex, content, reason, expectedContent = undefined) {
   const index = Number(fileIndex) || 0;
-  if (project.mounted) return saveCompose(project, index, content, reason);
+  if (project.mounted) return saveCompose(project, index, content, reason, expectedContent);
   const { saveWorkspaceCompose } = await import('../compose-workspace.js');
-  return saveWorkspaceCompose(project, index, content, reason);
+  return saveWorkspaceCompose(project, index, content, reason, expectedContent);
 }
 
 export function registerConfigTools(agent) {
@@ -221,8 +222,10 @@ export function registerConfigTools(agent) {
         const fileIndex = Number(params.fileIndex) || 0;
         const current = { content: await currentComposeContent(context.project, fileIndex) };
         const next = applyYamlChange(current.content, params);
-        await saveProjectCompose(context.project, fileIndex, next, `agent:config.edit:${params.path}`);
-        return attachPrivateRollback({ ok: true, path: params.path, action: params.action, fileIndex }, 'previous', current.content);
+        const saved = await saveProjectCompose(context.project, fileIndex, next, `agent:config.edit:${params.path}`, current.content);
+        return attachPrivateRollback({ ok: true, path: params.path, action: params.action, fileIndex,
+          filePath: saved.path, savedContentHash: composeContentHash(next),
+          note: '配置文件已保存；运行容器尚未部署此变更，需另行确认应用。' }, 'previous', current.content);
       },
       undo: async (params, _result, context) => {
         if (!_result?.previous) throw new Error('缺少回滚内容');

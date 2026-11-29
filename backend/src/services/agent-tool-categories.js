@@ -142,6 +142,10 @@ export class PostconditionValidator {
     // 后台任务(compose.up/pull background=true)尚未产生最终效果,
     // 此刻的容器状态不代表动作结果,客观验收改由任务完成后的通知环节承担。
     if (result && typeof result === 'object' && result.background === true) return { valid: true, status: 'pending' };
+    if (toolName === 'config.edit') {
+      const { verifyConfigEdit } = await import('./agent/config-edit-verification.js');
+      return verifyConfigEdit(params, result, context);
+    }
     const checks = POSTCONDITIONS[toolName];
     if (!checks) return { valid: true, status: 'not_configured', reason: '此工具未配置独立后置验收；返回成功仅表示调用完成。' };
 
@@ -297,25 +301,6 @@ const POSTCONDITIONS = {
         return containers.some(c => c.State === 'running');
       },
       errorMessage: '服务启动后未检测到运行中的容器，请检查配置和日志'
-    }
-  ],
-  'config.edit': [
-    {
-      check: async (params, result, context) => {
-        // 配置修改后应该能通过校验
-        const { validateComposeSemantics } = await import('./compose-validator.js');
-        const project = context.project || await findProject(context.projectId);
-        if (!project) return false;
-        
-        const content = project.mounted
-          ? (await import('./compose-runner.js')).readCompose(project)
-          : (await import('./compose-workspace.js')).readWorkspaceCompose(project);
-        const compose = await content;
-        const validation = await validateComposeSemantics(compose.content);
-        
-        return validation.valid;
-      },
-      errorMessage: '配置修改后校验失败，可能存在语法错误。请使用 config.rollback 回滚。'
     }
   ]
 };
