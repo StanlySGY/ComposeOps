@@ -1,7 +1,7 @@
 import './helpers/isolated-db.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { executeSourceDeployment, runRecordedSourceDeployment } from '../src/services/source-deploy.js';
+import { executeSourceDeployment, runRecordedSourceDeployment, sourceGitUser } from '../src/services/source-deploy.js';
 
 const project = {
   id: 'source-deploy-test',
@@ -11,6 +11,33 @@ const project = {
 };
 const beforeCommit = '1'.repeat(40);
 const afterCommit = '2'.repeat(40);
+
+test('source deploy: workspace Git uses the directory owner, SSH keeps its login identity', async () => {
+  for (const user of ['1000:1001', '0:0']) {
+    const actual = await sourceGitUser({}, project, async (_runner, args, options) => {
+      assert.deepEqual(args, ['stat', '-c', '%u:%g', '--', project.workingDir]);
+      assert.equal(options.timeoutMs, 15000);
+      return { code: 0, stdout: user + '\n' };
+    });
+    assert.equal(actual, user);
+  }
+  assert.equal(await sourceGitUser({ __ssh: true }, project, () => assert.fail('do not override SSH identity')), undefined);
+});
+
+test('source deploy: owner lookup failure never falls back to root', async () => {
+  for (const result of [{ code: 1, stdout: '0:0' }, { code: null, stdout: '1000:1000' },
+    { code: 0, stdout: 'root' }, { code: 0, stdout: '0:0\n1000:1000' }, { code: 0, stdout: '4294967295:0' }]) {
+    await assert.rejects(sourceGitUser({}, project, async () => result), error => {
+      assert.equal(error.code, 'SOURCE_DEPLOY_OWNER_UNAVAILABLE');
+      assert.equal(error.executionStarted, false); assert.equal(error.outcomeUnknown, false);
+      return true;
+    });
+  }
+  const timeout = Object.assign(new Error('stat timeout'), { statusCode: 504 });
+  await assert.rejects(sourceGitUser({}, project, async () => { throw timeout; }), error => {
+    assert.equal(error, timeout); assert.equal(error.executionStarted, false); assert.equal(error.outcomeUnknown, false); return true;
+  });
+});
 
 function commandHarness(overrides = {}) {
   const calls = [];

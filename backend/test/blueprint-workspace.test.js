@@ -176,3 +176,19 @@ test('workspace exec: 未收到有效退出状态或进程仍在运行时不能�
     assert.equal(result.code, null, JSON.stringify(inspection));
   }
 });
+
+test('workspace exec: 仅明确的数字身份传入 Docker Exec，默认与 SSH 身份不变', async () => {
+  for (const user of [undefined, '1000:1001', '0:0']) {
+    let options;
+    await execInRunner({ exec: async value => {
+      options = value;
+      return { start: async () => Readable.from([]), inspect: async () => ({ ExitCode: 0 }) };
+    } }, ['true'], { user });
+    if (user === undefined) assert.equal(Object.hasOwn(options, 'User'), false);
+    else assert.equal(options.User, user);
+  }
+  for (const user of ['root', '', '1000:1000\n', '-1:0', '4294967295:0', '0:1;true', 1000]) {
+    await assert.rejects(execInRunner({ exec: () => assert.fail('must not exec') }, ['true'], { user }), /UID:GID/);
+  }
+  await assert.rejects(execInRunner({ __ssh: true }, ['true'], { user: '1000:1000' }), /SSH/);
+});

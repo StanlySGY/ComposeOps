@@ -397,9 +397,12 @@ export function workspaceRunnerStats() {
   };
 }
 
-async function execInRunner(container, cmd, { input, onOutput = () => {}, onExec = null, timeoutMs = 300000, signal } = {}) {
+async function execInRunner(container, cmd, { input, onOutput = () => {}, onExec = null, timeoutMs = 300000, signal, user } = {}) {
   signal?.throwIfAborted();
+  if (user !== undefined && (typeof user !== 'string' || !/^\d{1,10}:\d{1,10}$/.test(user)
+    || user.split(':').some(value => Number(value) >= 4294967295))) throw new TypeError('工作区执行身份必须为有效的 UID:GID');
   if (container?.__ssh) {
+    if (user !== undefined) throw new TypeError('SSH 命令必须使用配置的登录身份');
     if (input !== undefined) {
       throw Object.assign(new Error('远端 SSH 执行不接受标准输入'), { statusCode: 400 });
     }
@@ -420,14 +423,14 @@ async function execInRunner(container, cmd, { input, onOutput = () => {}, onExec
     }, timeoutMs);
   });
   try {
-    return await Promise.race([executeDockerCommand(container, cmd, { input, onOutput, onExec, abortSignal: controller.signal }), timedOut, aborted]);
+    return await Promise.race([executeDockerCommand(container, cmd, { input, onOutput, onExec, abortSignal: controller.signal, user }), timedOut, aborted]);
   } finally {
     clearTimeout(timer); signal?.removeEventListener('abort', abort);
     controller.signal.removeEventListener('abort', rejectAborted); controller.abort();
   }
 }
 
-async function executeDockerCommand(container, cmd, { input, onOutput, onExec, abortSignal }) {
+async function executeDockerCommand(container, cmd, { input, onOutput, onExec, abortSignal, user }) {
   abortSignal.throwIfAborted();
   const instance = await container.exec({
     abortSignal,
@@ -436,6 +439,7 @@ async function executeDockerCommand(container, cmd, { input, onOutput, onExec, a
     AttachStdout: true,
     AttachStderr: true,
     Tty: false,
+    ...(user === undefined ? {} : { User: user }),
     Env: ['COMPOSE_HTTP_TIMEOUT=300', 'COMPOSE_PROGRESS=plain'],
   });
   abortSignal.throwIfAborted();

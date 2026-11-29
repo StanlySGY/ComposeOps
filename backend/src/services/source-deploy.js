@@ -116,17 +116,34 @@ export async function executeSourceDeployment(project, { runCommand: executeComm
   return result;
 }
 
+/** Git checkout must keep the host directory owner's UID/GID, not the helper's root user. */
+export async function sourceGitUser(runner, project, execute = execInRunner) {
+  if (runner.__ssh) return undefined; // SSH already uses the configured remote account.
+  let result;
+  try { result = await execute(runner, ['stat', '-c', '%u:%g', '--', project.workingDir], { timeoutMs: 15000 }); }
+  catch (error) { error.executionStarted = false; error.outcomeUnknown = false; throw error; }
+  const user = String(result?.stdout || '').trim();
+  if (result?.code !== 0 || !/^\d{1,10}:\d{1,10}$/.test(user) || user.split(':').some(value => Number(value) >= 4294967295)) {
+    throw Object.assign(new Error('无法确认源码目录所有者，本次未执行 Git 更新；请先检查目录权限。'),
+      { statusCode: 409, code: 'SOURCE_DEPLOY_OWNER_UNAVAILABLE', executionStarted: false, outcomeUnknown: false });
+  }
+  return user;
+}
+
 /** 在项目互斥锁和对应 Docker 节点的安全工作区中执行 Git + Compose。 */
 export async function runSourceDeployment(project, { onOutput = () => {}, onExec, beforeCommand = () => {} } = {}) {
   return withProjectOperationLock(project.id, async () => {
     assertProjectHostUnchanged(project);
     await beforeCommand();
     return withRunner(project, async (runner) => {
+      await beforeCommand();
+      const gitUser = await sourceGitUser(runner, project);
       const result = await executeSourceDeployment(project, {
         beforeCommand,
         onOutput: (stream, chunk) => onOutput(stream, redactSecrets(String(chunk ?? ''))),
         runCommand: (args, options) => execInRunner(runner, args, {
           timeoutMs: options.timeoutMs,
+          ...(args[0] === 'git' && gitUser !== undefined ? { user: gitUser } : {}),
           onOutput: (stream, chunk) => onOutput(stream, redactSecrets(String(chunk ?? ''))),
           onExec,
         }),

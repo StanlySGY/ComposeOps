@@ -114,6 +114,7 @@ jobs:
           node scripts/project-workspace-browser.mjs composeops:ci-test
           node scripts/project-workspace-browser.mjs composeops:ci-test --workspace
           node scripts/reviewed-deployment-integration.mjs
+          COMPOSEOPS_DOCKER_ACCEPTANCE=1 COMPOSEOPS_RUNNER_IMAGE=composeops:ci-test node scripts/source-deployment-integration.mjs
           node scripts/terminal-search-browser.mjs composeops:ci-test
       - name: Fresh installation, online backup and encrypted restore
         run: node scripts/image-smoke.mjs composeops:ci-test
@@ -125,6 +126,15 @@ jobs:
         run: node scripts/image-smoke.mjs composeops:ci-test stanly1997/opsdash:1.4.0
       - name: Upgrade and rollback from previous stable release
         run: node scripts/image-smoke.mjs composeops:ci-test stanly1997/opsdash:1.5.1
+      - name: Preserve failed source deployment fixture
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-deployment-failure
+          path: /tmp/composeops-source-acceptance-*/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Export tested amd64 image
         if: inputs.export-images
         run: |
