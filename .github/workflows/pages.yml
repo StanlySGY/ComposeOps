@@ -15,19 +15,51 @@ jobs:
   deploy:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PAGES_ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: composeops-preview
           path: preview
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      # Match deploy-pages v5.0.1's locked SDK/backend. This temporary tool is
+      # isolated from the application workspaces and never changes their lockfile.
+      - name: Prepare artifact visibility client
+        timeout-minutes: 3
+        run: npm install --prefix "$RUNNER_TEMP/pages-artifact-client" --ignore-scripts --no-package-lock --no-audit --no-fund --registry=https://registry.npmjs.org @actions/artifact@2.1.8
+      - uses: actions/upload-pages-artifact@v5.0.0
+        id: upload
         with:
           path: preview
-      - uses: actions/deploy-pages@v4
+          name: ${{ env.PAGES_ARTIFACT_NAME }}
+      - name: Wait for this upload on the Pages artifact backend
+        uses: actions/github-script@v9.0.0
+        timeout-minutes: 3
+        env:
+          PAGES_ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        with:
+          script: |
+            const { DefaultArtifactClient } = require(process.env.RUNNER_TEMP + '/pages-artifact-client/node_modules/@actions/artifact');
+            const { waitForPagesArtifact } = require('./scripts/pages-artifact-visibility.cjs');
+            const client = new DefaultArtifactClient();
+            await waitForPagesArtifact({
+              listArtifacts: () => client.listArtifacts(),
+              artifactId: process.env.PAGES_ARTIFACT_ID,
+              artifactName: process.env.PAGES_ARTIFACT_NAME,
+              log: message => core.info(message),
+            });
+      - uses: actions/deploy-pages@v5.0.1
         id: deployment
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
