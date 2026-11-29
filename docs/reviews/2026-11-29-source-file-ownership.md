@@ -24,3 +24,6 @@ https://github.com/moby/moby/blob/v28.5.2/docs/api/v1.51.yaml
 测试夹具的初次问题也保留：旧 Docker 顶层 IP 字段已移除、临时 Git daemon 目录所有者不符，以及宿主写入 EACCES。前两项修正夹具；EACCES 导致上面的产品修复。对应原日志为 `source-real-git-docker.log`、`source-real-git-docker2.log`、`source-real-git-docker3.log`；临时失败目录保留，无运行中的测试服务遗留。
 
 尚未部署生产，不宣称已修复已有项目的混合所有权；此变更也不向工作容器暴露宿主用户凭据或家目录。
+
+云端精确提交 `9f17c9f`：CI `46257775315` 全部成功，其中 AMD64 的 Real Docker project workflows 步骤包含新增源码部署验收；ARM64 安装/恢复及全部浏览器片也成功，随后 Pages `46259169105` 成功。原始 job 状态与步骤状态保存在 `ci-9f17c9f-jobs.json`，不将未运行的失败夹具上传步骤算作测试通过。
+- 已取回独立 AMD64 job 日志 `ci-owner-image.log`：真实 fixture 的初始 UID/GID 为 1001:1001，`hostFileOwnershipPreserved: true`，结束后明确输出临时项目、Git 服务和 workspace helper 已清理。

@@ -118,6 +118,7 @@ import { projectToolLocation } from '../../lib/project-navigation.js';
 import { api, streamProjectStats } from '../../api/client.js';
 import ConfirmDialog from '../common/ConfirmDialog.vue';
 import { useToastStore } from '../../stores/toast.js';
+import { getAuthEpoch, onAuthEpochChange } from '../../lib/auth-context.js';
 
 const props = defineProps({
   project: { type: Object, required: true },
@@ -138,12 +139,15 @@ const intentSaving = ref(false);
 const intentDraft = ref('unknown');
 watch(() => props.project.operationalIntent, value => { intentDraft.value = value || 'unknown'; }, { immediate: true });
 async function saveIntent(operationalIntent) {
-  if (intentSaving.value) return;
-  const project = props.project;
+  if (!cardActive || intentSaving.value) return;
+  const context = mutationContext();
   intentSaving.value = true;
-  try { const saved = await api.saveProjectPreference(project.id, { operationalIntent }); project.operationalIntent = saved.operationalIntent; emit('refresh'); }
-  catch (error) { toast.error(`运行意图保存失败：${error.message}`); }
-  finally { intentSaving.value = false; intentDraft.value = props.project.operationalIntent || 'unknown'; }
+  try {
+    const saved = await api.saveProjectPreference(context.projectId, { operationalIntent });
+    if (context.current()) { const project = props.project; project.operationalIntent = saved.operationalIntent; emit('refresh'); }
+  }
+  catch (error) { if (context.current()) toast.error(`运行意图保存失败：${error.message}`); }
+  finally { if (context.current()) { intentSaving.value = false; intentDraft.value = props.project.operationalIntent || 'unknown'; } }
 }
 const noteOpen = ref(false);
 const noteDraft = ref('');
@@ -190,7 +194,7 @@ const serviceConfirmationMessage = computed(() => {
     : `将重启 Compose 服务「${item.service}」的全部 ${item.count} 个容器副本，期间服务会短暂中断。`;
 });
 async function runServiceAction(service, action) {
-  if (locked.value || !props.project.managed) return;
+  if (!cardActive || locked.value || !props.project.managed) return;
   const group = serviceGroups.value.find(item => item.name === service);
   if (!group) return;
   if (action === 'start') {
@@ -205,15 +209,17 @@ async function confirmServiceAction() {
   if (item) await executeServiceAction(item.service, item.action);
 }
 async function executeServiceAction(service, action) {
-  if (serviceActionRunning.value) return;
+  if (!cardActive || locked.value || !props.project.managed || !serviceGroups.value.some(group => group.name === service)) return;
+  const context = mutationContext();
   serviceActionRunning.value = true;
   try {
-    await api.runComposeServiceAction(props.project.id, service, action);
+    await api.runComposeServiceAction(context.projectId, service, action);
+    if (!context.current()) return;
     toast.success(`服务 ${service} 已${action === 'start' ? '启动' : action === 'stop' ? '停止' : '重启'}`);
     emit('refresh');
   } catch (error) {
-    toast.error(`服务操作失败：${error.message}`);
-  } finally { serviceActionRunning.value = false; }
+    if (context.current()) toast.error(`服务操作失败：${error.message}`);
+  } finally { if (context.current()) serviceActionRunning.value = false; }
 }
 const attentionSummary = computed(() => projectAttention(props.project));
 const attentionContainer = computed(() => props.project.containers.find(c => c.state !== 'running') || props.project.containers.find(c => c.health === 'unhealthy'));
@@ -243,6 +249,22 @@ let webuiEpoch = 0;
 const dependencyMap = ref(new Map());
 let statsAbort = null;
 let cardActive = true;
+let mutationGeneration = 0;
+function mutationContext() {
+  const generation = mutationGeneration, projectId = props.project.id, hostId = props.project.hostId, authEpoch = getAuthEpoch();
+  return { projectId, current: () => cardActive && generation === mutationGeneration && projectId === props.project.id
+    && hostId === props.project.hostId && authEpoch === getAuthEpoch() };
+}
+function invalidateMutations() {
+  mutationGeneration++;
+  pendingAction.value = ''; pendingServiceAction.value = null;
+  serviceActionRunning.value = false; intentSaving.value = false; favoriteSaving.value = false; noteSaving.value = false;
+  noteOpen.value = false; noteDraft.value = ''; noteError.value = '';
+  intentDraft.value = props.project.operationalIntent || 'unknown';
+}
+const stopAuthListener = onAuthEpochChange(invalidateMutations);
+window.addEventListener('composeops:host-changed', invalidateMutations);
+watch([() => props.project.id, () => props.project.hostId], invalidateMutations, { flush: 'sync' });
 
 watch(() => props.expanded, expanded => { if (expanded && cardActive) loadDependencies(); });
 watch(() => props.project.id, () => { loadWebUi(); if (props.expanded && cardActive) loadDependencies(); });
@@ -255,8 +277,11 @@ onActivated(() => {
   if (!activatedBefore) { activatedBefore = true; return; }
   if (props.expanded) openStats();
 });
-onDeactivated(() => { cardActive = false; closeStats(); webuiOpen.value = false; });
-onBeforeUnmount(() => { cardActive = false; closeStats(); webuiEpoch++; });
+onDeactivated(() => { cardActive = false; invalidateMutations(); closeStats(); webuiOpen.value = false; });
+onBeforeUnmount(() => {
+  cardActive = false; invalidateMutations(); closeStats(); webuiEpoch++; stopAuthListener();
+  window.removeEventListener('composeops:host-changed', invalidateMutations);
+});
 
 
 
@@ -349,38 +374,42 @@ const imageState = computed(() => {
 });
 
 function trigger(action) {
-  if (!props.project.managed || locked.value) return;
+  if (!cardActive || !props.project.managed || locked.value) return;
   if (['pull', 'source-deploy'].includes(action) && !props.project.editable) return;
   if (['stop', 'restart', 'source-deploy'].includes(action) || (action === 'up' && props.project.editable)) { pendingAction.value = action; return; }
   emit('action', action);
 }
-function confirmAction() { const action = pendingAction.value; pendingAction.value = ''; if (!locked.value && props.project.managed && (!['pull', 'source-deploy'].includes(action) || props.project.editable) && action) emit('action', action); }
+function confirmAction() { const action = pendingAction.value; pendingAction.value = ''; if (cardActive && !locked.value && props.project.managed && (!['pull', 'source-deploy'].includes(action) || props.project.editable) && action) emit('action', action); }
 async function toggleFavorite(project) {
-  if (favoriteSaving.value) return;
+  if (!cardActive || favoriteSaving.value) return;
+  const context = mutationContext();
   favoriteSaving.value = true;
   const favorite = !project.favorite;
   try {
-    await api.saveProjectPreference(project.id, { favorite });
-    project.favorite = favorite;
+    await api.saveProjectPreference(context.projectId, { favorite });
+    if (!context.current()) return;
+    const currentProject = props.project; currentProject.favorite = favorite;
     emit('refresh');
   } catch (error) {
-    toast.error(`收藏未保存：${error.message}`);
-  } finally { favoriteSaving.value = false; }
+    if (context.current()) toast.error(`收藏未保存：${error.message}`);
+  } finally { if (context.current()) favoriteSaving.value = false; }
 }
 function editNote() { noteDraft.value = props.project.note || ''; noteError.value = ''; noteOpen.value = true; }
 async function saveNote() {
-  if (noteSaving.value) return;
+  if (!cardActive || noteSaving.value) return;
+  const context = mutationContext();
   noteSaving.value = true;
   noteError.value = '';
   const note = noteDraft.value.slice(0, 500);
   try {
-    await api.saveProjectPreference(props.project.id, { note });
+    await api.saveProjectPreference(context.projectId, { note });
+    if (!context.current()) return;
     emit('note-saved', note);
     noteOpen.value = false;
     toast.success('项目备注已保存');
     emit('refresh');
-  } catch (error) { noteError.value = `备注未保存：${error.message}`; }
-  finally { noteSaving.value = false; }
+  } catch (error) { if (context.current()) noteError.value = `备注未保存：${error.message}`; }
+  finally { if (context.current()) noteSaving.value = false; }
 }
 function timeAgo(ts) {
   if (!ts) return '';

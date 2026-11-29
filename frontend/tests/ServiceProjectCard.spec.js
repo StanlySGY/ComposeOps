@@ -10,8 +10,11 @@ const { api, streamProjectStats } = vi.hoisted(() => ({
 vi.mock('../src/api/client.js', () => ({ api, streamProjectStats }));
 import Card from '../src/components/services/ServiceProjectCard.vue';
 import ConfirmDialog from '../src/components/common/ConfirmDialog.vue';
+import { useToastStore } from '../src/stores/toast.js';
+import { advanceAuthEpoch } from '../src/lib/auth-context.js';
 let wrapper;
 let project;
+const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 async function start(overrides = {}, expanded = true) {
   project = { id: 'p', projectName: 'web', managed: true, editable: true, status: 'partial', note: '原备注', containers: [{ id: 'stopped', name: 'web', state: 'exited', health: 'healthy', image: 'nginx', ports: [] }, { id: 'running', name: 'worker', state: 'running', image: 'nginx', ports: [] }], ...overrides };
   const router = createRouter({ history: createMemoryHistory(), routes: ['/services', '/logs', '/shell', '/compose', '/agent', '/review'].map(path => ({ path, component: {} })) });
@@ -133,6 +136,69 @@ describe('项目卡片操作契约', () => {
     expect(signal.aborted).toBe(false);
     await wrapper.setProps({ expanded: false });
     expect(signal.aborted).toBe(true);
+  });
+
+  it('切换项目后旧服务确认不能用于新项目', async () => {
+    await start({ containers: [{ id: 'c', name: 'api', service: 'api', state: 'running', image: 'nginx', ports: [] }] });
+    await wrapper.get('[aria-label="api 服务级操作（作用于全部副本）"]').findAll('button').find(b => b.text().includes('重启')).trigger('click');
+    const dialog = wrapper.findAllComponents(ConfirmDialog).find(d => d.props('show'));
+    expect(dialog).toBeTruthy();
+    await wrapper.setProps({ project: { ...project, id: 'new-project', hostId: 'second' } });
+    expect(dialog.props('show')).toBe(false);
+    dialog.vm.$emit('confirm'); await flushPromises();
+    expect(api.runComposeServiceAction).not.toHaveBeenCalled();
+  });
+
+  it('切换节点后旧服务操作不发成功提示，旧收尾不能解锁新操作', async () => {
+    const first = deferred(), second = deferred();
+    api.runComposeServiceAction.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    await start({ containers: [{ id: 'c', name: 'api', service: 'api', state: 'exited', image: 'nginx', ports: [] }] });
+    const startButton = () => wrapper.get('[aria-label="api 服务级操作（作用于全部副本）"]').findAll('button').find(b => b.text().includes('启动'));
+    const success = vi.spyOn(useToastStore(), 'success');
+    await startButton().trigger('click');
+    window.dispatchEvent(new Event('composeops:host-changed')); await flushPromises();
+    expect(startButton().attributes('disabled')).toBeUndefined();
+    await startButton().trigger('click'); expect(api.runComposeServiceAction).toHaveBeenCalledTimes(2);
+    first.resolve({ ok: true }); await flushPromises();
+    expect(success).not.toHaveBeenCalled(); expect(wrapper.emitted('refresh')).toBeUndefined();
+    expect(startButton().attributes('disabled')).toBeDefined();
+    second.resolve({ ok: true }); await flushPromises();
+    expect(success).toHaveBeenCalledOnce(); expect(wrapper.emitted('refresh')).toHaveLength(1);
+    expect(startButton().attributes('disabled')).toBeUndefined();
+  });
+
+  it('旧备注保存回执不能关闭或修改新项目的备注草稿', async () => {
+    const save = deferred(); api.saveProjectPreference.mockReturnValueOnce(save.promise);
+    await start(); await wrapper.get('[aria-label="编辑备注"]').trigger('click'); await flushPromises();
+    const textarea = document.querySelector('[aria-label="项目备注"]'); textarea.value = '旧项目备注'; textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('#project-note-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await flushPromises();
+    await wrapper.setProps({ project: { ...project, id: 'new-project', note: '新项目原备注' } });
+    await wrapper.get('[aria-label="编辑备注"]').trigger('click'); await flushPromises();
+    save.resolve({}); await flushPromises();
+    expect(document.querySelector('[aria-label="项目备注"]').value).toBe('新项目原备注');
+    expect(wrapper.emitted('note-saved')).toBeUndefined(); expect(wrapper.emitted('refresh')).toBeUndefined();
+  });
+  it('身份变化后的旧运行意图响应不改写新卡片', async () => {
+    const old = deferred(); api.saveProjectPreference.mockReturnValueOnce(old.promise);
+    await start({ operationalIntent: 'maintenance' });
+    await wrapper.get('select').setValue('running');
+    advanceAuthEpoch(); await flushPromises();
+    old.resolve({ operationalIntent: 'running' }); await flushPromises();
+    expect(project.operationalIntent).toBe('maintenance'); expect(wrapper.emitted('refresh')).toBeUndefined();
+    expect(wrapper.get('select').element.value).toBe('maintenance');
+  });
+
+  it('离开缓存卡片后旧收藏响应不更新新页面', async () => {
+    const visible = ref(true), saved = deferred(), refreshed = vi.fn();
+    const state = { id: 'kept', projectName: '缓存项目', managed: true, editable: true, status: 'running', favorite: false, containers: [] };
+    const router = createRouter({ history: createMemoryHistory(), routes: ['/', '/services'].map(path => ({ path, component: {} })) });
+    await router.push('/'); api.saveProjectPreference.mockReturnValueOnce(saved.promise);
+    wrapper = mount({ setup: () => () => h(KeepAlive, null, { default: () => visible.value ? h(Card, { project: state, onRefresh: refreshed }) : null }) }, { global: { plugins: [router, createPinia()], stubs: { ConfirmDialog: true, SparklineChart: true } } });
+    await flushPromises(); await wrapper.get('[aria-label="收藏项目"]').trigger('click');
+    visible.value = false; await flushPromises(); visible.value = true; await flushPromises();
+    saved.resolve({}); await flushPromises();
+    expect(state.favorite).toBe(false); expect(refreshed).not.toHaveBeenCalled();
+    expect(wrapper.get('[aria-label="收藏项目"]').attributes('disabled')).toBeUndefined();
   });
 });
 
