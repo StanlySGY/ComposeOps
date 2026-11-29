@@ -5,7 +5,7 @@ import ConfirmDialog from '../src/components/common/ConfirmDialog.vue';
 
 const mocks = vi.hoisted(() => ({
   api: Object.fromEntries(['listCronJobs', 'getCronHistory', 'previewCronSchedule', 'createCronJob', 'updateCronJob', 'runCronJob', 'deleteCronJob'].map(key => [key, vi.fn()])),
-  route: { query: {} }, replace: vi.fn(), toast: { success: vi.fn(), error: vi.fn() },
+  route: { query: {} }, replace: vi.fn(), toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 vi.mock('../src/api/client.js', () => ({ api: mocks.api }));
 vi.mock('vue-router', () => ({ useRoute: () => mocks.route, useRouter: () => ({ replace: mocks.replace }) }));
@@ -128,6 +128,32 @@ it('成功记录能展开执行摘要与备份警告，旧记录继续兼容', a
   expect(wrapper.get('tbody summary').text()).toBe('查看执行结果');
   expect(wrapper.get('tbody details p').text()).toContain('事件中心记录未确认');
   expect(wrapper.get('tbody').text()).toContain('旧任务');
+});
+
+it('执行完成但事件未记录时保留成功结果与独立警告，不显示执行失败', async () => {
+  await start();
+  mocks.api.runCronJob.mockResolvedValueOnce({ ok: true, summary: '已完成镜像检查', warnings: [{ code: 'event_not_recorded', message: '事件中心记录未确认，请检查平台数据库与日志。' }] });
+  mocks.api.getCronHistory.mockResolvedValueOnce({ history: [{ id: 'done', jobName: '夜间检查', at: Date.now(), status: 'success', summary: '已完成镜像检查', warnings: [{ code: 'event_not_recorded', message: '事件中心记录未确认，请检查平台数据库与日志。' }] }] });
+  await button('立即执行').trigger('click'); await flushPromises();
+  expect(wrapper.get('.cron-feedback').text()).toContain('已完成镜像检查');
+  expect(wrapper.get('.cron-recording-warnings').text()).toContain('事件中心记录未确认');
+  expect(wrapper.get('tbody').text()).toContain('事件中心记录未确认');
+  expect(mocks.toast.error).not.toHaveBeenCalled(); expect(mocks.toast.info).toHaveBeenCalled();
+  expect(mocks.api.runCronJob).toHaveBeenCalledTimes(1);
+});
+
+it('保存已完成但操作历史失败时关闭编辑器并保留提示', async () => {
+  await start();
+  await wrapper.get('button[aria-label="编辑定时任务 夜间检查"]').trigger('click');
+  await wrapper.get('#cron-name').setValue('已确认名称');
+  await vi.waitFor(() => expect(wrapper.findAll('.cron-preview time')).toHaveLength(3));
+  mocks.api.updateCronJob.mockResolvedValueOnce({ ...task(), name: '已确认名称', warnings: [{ code: 'operation_not_recorded', message: '操作历史记录未确认，请检查平台数据库与日志。' }] });
+  mocks.api.listCronJobs.mockRejectedValueOnce(new Error('刷新暂不可用'));
+  await button('保存修改').trigger('click'); await flushPromises();
+  expect(wrapper.find('[role=dialog]').exists()).toBe(false);
+  expect(wrapper.get('article').text()).toContain('已确认名称');
+  expect(wrapper.get('.cron-recording-warnings').text()).toContain('操作历史记录未确认');
+  expect(mocks.api.updateCronJob).toHaveBeenCalledTimes(1);
 });
 
 it('编辑使用独立草稿，取消不更改原任务；保存成功即显示服务端确认结果', async () => {

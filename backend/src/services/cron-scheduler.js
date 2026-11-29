@@ -1,4 +1,5 @@
 import { redactSecrets } from '../lib/secret-redactor.js';
+import { addCronWarning, withCronFailureWarnings } from './cron-outcomes.js';
 import { volumeWarningSummary } from './volume-backup-outcomes.js';
 import { recordEvent } from './event-center.js';
 import { readFile } from 'fs/promises';
@@ -225,7 +226,7 @@ async function recordRun(job, status, error = '', duration, summary = '') {
   job.lastRunAt = Date.now();
   job.lastStatus = status;
   job.lastError = error ? String(error).slice(0, 300) : null;
-  history.unshift({
+  const run = {
     id: randomBytes(4).toString('hex'),
     jobId: job.id,
     jobName: job.name,
@@ -237,10 +238,21 @@ async function recordRun(job, status, error = '', duration, summary = '') {
     error: error ? String(error).slice(0, 500) : '',
     durationMs: Math.round(duration),
     at: Date.now(),
-  });
+  };
+  history.unshift(run);
   history = history.slice(0, 200);
   await persist();
-  recordEvent({ eventType: 'cron', source: 'cron', title: `定时任务${status === 'success' ? '完成' : '失败'} · ${job.name}`, detail: error || safeSummary || `${Math.round(duration)} ms`, severity: status === 'success' ? 'info' : 'warning', status: status === 'success' ? 'resolved' : 'open', payload: { jobId: job.id, runId: history[0].id, to: `/cron?job=${encodeURIComponent(job.id)}&from=ops-center` } });
+  const warnings = [];
+  try {
+    recordEvent({ eventType: 'cron', source: 'cron', title: `定时任务${status === 'success' ? '完成' : '失败'} · ${job.name}`, detail: error || safeSummary || `${Math.round(duration)} ms`, severity: status === 'success' ? 'info' : 'warning', status: status === 'success' ? 'resolved' : 'open', payload: { jobId: job.id, runId: run.id, to: `/cron?job=${encodeURIComponent(job.id)}&from=ops-center` } });
+  } catch (recordError) {
+    addCronWarning(warnings, 'event_not_recorded', recordError);
+    run.warnings = warnings;
+    // The main run and schedule anchor were saved already. Report a failed
+    // warning update without changing that confirmed execution result.
+    try { persist(); }
+    catch (saveError) { addCronWarning(warnings, 'warning_not_saved', saveError); }
+  }
   // 失败告警:通过既有通知渠道
   if (status === 'failed') {
     try {
@@ -254,6 +266,7 @@ async function recordRun(job, status, error = '', duration, summary = '') {
       }
     } catch { /* 单个任务状态异常不应阻断其他任务。 */ }
   }
+  return warnings;
 }
 
 async function executeJob(job) {
@@ -265,8 +278,10 @@ async function executeJob(job) {
     });
     return await executeJobBody(job);
   } catch (error) {
-    await recordRun(job, 'failed', error.message, Date.now() - started);
-    throw error;
+    let warnings;
+    try { warnings = await recordRun(job, 'failed', error.message, Date.now() - started); }
+    catch (recordError) { warnings = []; addCronWarning(warnings, 'run_not_recorded', recordError); }
+    throw withCronFailureWarnings(error, warnings);
   }
 }
 
@@ -381,8 +396,8 @@ export async function runJobNow(id) {
   const started = Date.now();
   try {
     const summary = await executeJob(job);
-    await recordRun(job, 'success', '', Date.now() - started, summary);
-    return { ok: true, summary };
+    const warnings = await recordRun(job, 'success', '', Date.now() - started, summary);
+    return { ok: true, summary, ...(warnings.length ? { warnings } : {}) };
   } finally {
     running.delete(job.id);
   }

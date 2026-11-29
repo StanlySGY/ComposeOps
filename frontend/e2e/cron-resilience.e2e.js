@@ -8,7 +8,7 @@ async function installCronFixture(page, { historyFailure = false } = {}) {
     window.cronFixture = {
       historyFailure, listFailure: false, failAfterWrite: false, blockedWrite: false, writeFailure: false,
       blockedDelete: false, deleteFailure: false, blockedRun: false, releaseWrite: null, releaseDelete: null, releaseRun: null,
-      writes: [], listReads: 0, historyReads: 0,
+      writes: [], listReads: 0, historyReads: 0, warnings: [], runSuccess: false,
       jobs: [
         { id: 'nightly', name: '夜间镜像检查', type: 'images-check', typeLabel: '镜像更新检查', cron: '*/15 * * * *', enabled: true, nextRunAt: 1794171600000, lastRunAt: 1794080000000, lastStatus: 'failed', lastError: '远端仓库连接超时。'.repeat(30) },
         { id: 'backup', name: '数据库归档', type: 'db-backup', typeLabel: '数据库自动备份', cron: '0 3 * * *', enabled: false, nextRunAt: null },
@@ -42,7 +42,7 @@ async function installCronFixture(page, { historyFailure = false } = {}) {
         Object.assign(job, body);
         if (!job.enabled) job.nextRunAt = null;
         if (f.failAfterWrite) f.listFailure = true;
-        return json(job);
+        return json({ ...job, warnings: f.warnings });
       }
       if (/\/api\/v1\/cron\/[^/]+$/.test(path) && method === 'DELETE') {
         const id = path.split('/').pop();
@@ -51,11 +51,15 @@ async function installCronFixture(page, { historyFailure = false } = {}) {
         if (f.deleteFailure) return json({ message: '删除暂不可用，请重试' }, 503);
         f.jobs = f.jobs.filter(item => item.id !== id);
         if (f.failAfterWrite) f.listFailure = true;
-        return json({ ok: true });
+        return json({ ok: true, warnings: f.warnings });
       }
       if (/\/api\/v1\/cron\/[^/]+\/run$/.test(path) && method === 'POST') {
         f.writes.push({ method, run: true });
         if (f.blockedRun) await new Promise(resolve => { f.releaseRun = resolve; });
+        if (f.runSuccess) {
+          f.history.unshift({ id: 'manual-success', jobId: 'nightly', jobName: '夜间镜像检查', at: Date.now(), status: 'success', summary: '已完成镜像检查', warnings: f.warnings });
+          return json({ ok: true, summary: '已完成镜像检查', warnings: f.warnings });
+        }
         f.history.unshift({ id: 'manual', jobId: 'nightly', jobName: '夜间镜像检查', at: Date.now(), status: 'failed', error: '本次执行连接超时', durationMs: 2333 });
         return json({ message: '本次执行连接超时' }, 502);
       }
@@ -71,6 +75,23 @@ test('成功历史可用键盘展开备份记录警告', async ({ page }) => {
   const summary = page.locator('tbody summary').filter({ hasText: '查看执行结果' });
   await summary.focus(); await page.keyboard.press('Enter');
   await expect(page.getByText('数据卷备份完成,共 1 个卷；事件中心记录未确认，无需重复执行。', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('已完成执行保留记录警告，成功删除后不要求重复确认', async ({ page }) => {
+  await installCronFixture(page);
+  await page.evaluate(() => { window.cronFixture.runSuccess = true; window.cronFixture.warnings = [{ code: 'event_not_recorded', message: '事件中心记录未确认，请检查平台数据库与日志。' }]; });
+  await page.locator('[data-job-id="nightly"]').getByRole('button', { name: '立即执行', exact: true }).click();
+  await expect(page.locator('.cron-feedback')).toContainText('已完成镜像检查');
+  await expect(page.locator('.cron-recording-warnings')).toContainText('事件中心记录未确认');
+  await expect(page.locator('tbody')).toContainText('事件中心记录未确认');
+  await page.getByRole('button', { name: '删除定时任务 夜间镜像检查', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '删除定时任务', exact: true });
+  await dialog.getByRole('button', { name: '删除任务', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.locator('[data-job-id="nightly"]')).toHaveCount(0);
+  await expect(page.locator('.cron-recording-warnings')).toContainText('已完成项无需重复执行');
+  expect(await page.evaluate(() => window.cronFixture.writes.length)).toBe(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 

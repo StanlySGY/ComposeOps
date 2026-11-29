@@ -10,6 +10,7 @@
     <p v-if="error" class="alert-error" role="alert">{{ error }}<span v-if="jobs.length">。任务清单保留了上次确认的数据。</span> <button class="underline" :disabled="jobsLoading" @click="loadJobs">重试加载</button></p>
     <p v-if="message" ref="feedbackEl" class="alert-success cron-feedback" role="status" tabindex="-1" aria-live="polite" aria-atomic="true"><CircleCheck class="h-4 w-4 shrink-0" /><span>{{ message }}</span><button class="icon-btn ml-auto" aria-label="关闭任务反馈" @click="message = ''"><X class="h-3.5 w-3.5" /></button></p>
     <p v-if="actionError" class="alert-error" role="alert">{{ actionError }}</p>
+    <div v-if="recordingWarnings.length" class="cron-recording-warnings rounded-xl border border-status-warn/25 bg-status-warn/5 p-3 text-xs text-status-warn" role="status" aria-live="polite" aria-atomic="true"><p class="font-medium">附加提示 · 已完成项无需重复执行</p><ul class="mt-1 space-y-1 break-words"><li v-for="warning in recordingWarnings" :key="warning">{{ warning }}</li></ul></div>
 
     <section v-if="jobs.length" class="cron-overview" aria-label="调度概览">
       <div class="min-w-0"><p class="cron-eyebrow"><Clock3 class="h-3.5 w-3.5" />下一个计划</p><h2>{{ nextJob?.name || (enabledCount ? '暂无后续执行时间' : '所有计划已停用') }}</h2><p class="text-muted">{{ nextJob ? formatTimestamp(nextJob.nextRunAt) : enabledCount ? '请检查已启用任务的周期设置。' : '启用任务后，会从新的计划时间开始执行。' }}</p></div>
@@ -85,7 +86,7 @@
         <div v-if="filteredHistory.length" class="table-wrap"><table class="data-table"><thead><tr>
           <th v-for="option in sortOptions" :key="option.key" :aria-sort="ariaSort(option.key)"><button class="inline-flex items-center gap-1 py-1" @click="sortBy(option.key)">{{ option.label }}<span v-if="sortKey === option.key" aria-hidden="true">{{ descending ? '↓' : '↑' }}</span></button></th><th>说明</th>
         </tr></thead><tbody><tr v-for="item in pagedRows" :key="item.id">
-          <td data-label="执行时间" class="whitespace-nowrap">{{ formatTimestamp(item.at) }}</td><td data-label="任务名称">{{ item.jobName }}<p class="text-xs text-muted">{{ item.hostName || (item.scope === 'all' ? '全部节点' : '历史记录未保存范围') }}{{ item.projectName ? ' · 仅 ' + item.projectName : '' }}</p></td><td data-label="状态"><StatusBadge :status="item.status" /></td><td data-label="耗时">{{ item.durationMs ?? '—' }} ms</td><td data-label="说明" class="cron-history-detail"><details v-if="item.error"><summary class="cursor-pointer text-status-error">查看错误</summary><p class="whitespace-pre-wrap text-xs">{{ item.error }}</p></details><details v-else-if="item.summary"><summary class="cursor-pointer text-surface-300">查看执行结果</summary><p class="whitespace-pre-wrap break-words text-xs">{{ item.summary }}</p></details><span v-else class="text-muted">—</span></td>
+          <td data-label="执行时间" class="whitespace-nowrap">{{ formatTimestamp(item.at) }}</td><td data-label="任务名称">{{ item.jobName }}<p class="text-xs text-muted">{{ item.hostName || (item.scope === 'all' ? '全部节点' : '历史记录未保存范围') }}{{ item.projectName ? ' · 仅 ' + item.projectName : '' }}</p></td><td data-label="状态"><StatusBadge :status="item.status" /></td><td data-label="耗时">{{ item.durationMs ?? '—' }} ms</td><td data-label="说明" class="cron-history-detail"><details v-if="item.error"><summary class="cursor-pointer text-status-error">查看错误</summary><p class="whitespace-pre-wrap text-xs">{{ item.error }}</p></details><details v-else-if="item.summary"><summary class="cursor-pointer text-surface-300">查看执行结果</summary><p class="whitespace-pre-wrap break-words text-xs">{{ item.summary }}</p></details><span v-else class="text-muted">—</span><p v-for="warning in item.warnings || []" :key="warning.code" class="mt-1 break-words text-xs text-status-warn">{{ warning.message }}</p></td>
         </tr></tbody></table></div>
         <EmptyState v-else-if="!historyLoading && !historyError" compact icon="History" title="暂无执行记录" description="任务按计划或手动执行后，结果会出现在这里。" action-label="刷新记录" @action="loadHistory" />
       </section>
@@ -177,6 +178,11 @@ const error = ref('');
 const historyError = ref('');
 const actionError = ref('');
 const message = ref('');
+const recordingWarnings = ref([]);
+function showRecordingWarnings(result) {
+  recordingWarnings.value = [...new Set((Array.isArray(result?.warnings) ? result.warnings : []).map(warning => typeof warning?.message === 'string' ? warning.message.slice(0, 500) : '').filter(Boolean))].slice(0, 5);
+  return recordingWarnings.value.length > 0;
+}
 const feedbackEl = ref(null);
 const editor = ref(null);
 const editingId = ref('');
@@ -318,6 +324,7 @@ function closeEditor(force = false) { if (!saving.value || force) { resetAgentCo
 async function saveEditor() {
   if (!editor.value || saving.value || !schedulePreview.value || previewLoading.value) return;
   saving.value = true;
+  recordingWarnings.value = [];
   editorError.value = '';
   try {
     if (editor.value.cron === 'custom') editor.value.cron = '';
@@ -333,7 +340,8 @@ async function saveEditor() {
     applyConfirmedJob(job);
     message.value = `「${job?.name || editor.value.name}」${id ? '已保存修改' : '已创建'}。`;
     actionError.value = '';
-    toast.success(id ? '定时任务已更新' : '定时任务已创建');
+    if (showRecordingWarnings(job)) toast.info('计划已保存，有附加提示');
+    else toast.success(id ? '定时任务已更新' : '定时任务已创建');
     closeEditor(true);
     await load();
   } catch (e) {
@@ -345,13 +353,15 @@ async function saveEditor() {
 async function runNow(job) {
   if (runningId.value || pendingJobs.value.has(job.id)) return;
   runningId.value = job.id;
+  recordingWarnings.value = [];
   actionError.value = '';
   message.value = '';
   try {
     const result = await api.runCronJob(job.id);
     if (disposed) return;
     message.value = `「${job.name}」${result.summary || '执行成功'}。`;
-    toast.success(result.summary || '执行成功');
+    if (showRecordingWarnings(result)) toast.info('执行完成，有附加提示');
+    else toast.success(result.summary || '执行成功');
   } catch (e) {
     if (!disposed) { actionError.value = `「${job.name}」执行失败：${e.message}`; toast.error(e); }
   } finally {
@@ -364,10 +374,12 @@ async function toggleEnabled(job, event) {
   if (event?.target) event.target.checked = job.enabled;
   if (pendingJobs.value.has(job.id) || runningId.value === job.id) return;
   pendingJobs.value.add(job.id);
+  recordingWarnings.value = [];
   try {
     const updated = await api.updateCronJob(job.id, { enabled: !job.enabled });
     if (disposed) return;
     applyConfirmedJob(updated);
+    showRecordingWarnings(updated);
     message.value = `「${job.name}」${updated?.enabled ? '已启用' : '已停用'}。`;
     actionError.value = '';
     await load();
@@ -385,15 +397,17 @@ async function confirmRemove() {
   if (!job || removing.value || pendingJobs.value.has(job.id) || runningId.value === job.id) return;
   removing.value = true;
   pendingJobs.value.add(job.id);
+  recordingWarnings.value = [];
   removeError.value = '';
   try {
-    await api.deleteCronJob(job.id);
+    const result = await api.deleteCronJob(job.id);
     if (disposed) return;
     jobs.value = jobs.value.filter(item => item.id !== job.id);
     removeTarget.value = null;
     message.value = `「${job.name}」已删除，执行历史仍可回看。`;
     actionError.value = '';
-    toast.success('任务已删除');
+    if (showRecordingWarnings(result)) toast.info('任务已删除，有附加提示');
+    else toast.success('任务已删除');
     await nextTick();
     feedbackEl.value?.focus({ preventScroll: true });
     feedbackEl.value?.scrollIntoView?.({ block: 'nearest' });

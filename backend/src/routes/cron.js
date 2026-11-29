@@ -8,7 +8,7 @@ import {
   JOB_TYPES,
 } from '../services/cron-scheduler.js';
 import { previewSchedule } from '../lib/cron-expression.js';
-import { addOperation } from '../lib/db.js';
+import { recordCronOperation, withCronFailureWarnings } from '../services/cron-outcomes.js';
 import { captureScheduledHost, listScheduledHosts } from '../services/scheduled-host-scope.js';
 
 /**
@@ -54,8 +54,7 @@ export default async function cronRoutes(fastify) {
   }, async (request, reply) => {
     try {
       const job = await createJob(request.body || {});
-      addOperation({ action: 'cron.create', status: 'success', projectId: job.target?.projectId, projectName: job.target?.projectName, detail: `${job.name} (${job.cron}) · ${job.scope === 'project' ? `仅 ${job.target.hostName}/${job.target.projectName}` : job.scope === 'host' ? job.target.hostName : '全部节点的纳管项目'}` });
-      return job;
+      return recordCronOperation(job, { action: 'cron.create', status: 'success', projectId: job.target?.projectId, projectName: job.target?.projectName, detail: `${job.name} (${job.cron}) · ${job.scope === 'project' ? `仅 ${job.target.hostName}/${job.target.projectName}` : job.scope === 'host' ? job.target.hostName : '全部节点的纳管项目'}` });
     } catch (error) {
       return reply.code(error.statusCode || 400).send({ error: 'cron_create_failed', message: error.message });
     }
@@ -74,8 +73,7 @@ export default async function cronRoutes(fastify) {
   }, async (request, reply) => {
     try {
       const job = await updateJob(request.params.id, request.body || {});
-      addOperation({ action: 'cron.update', status: 'success', projectId: job.target?.projectId, projectName: job.target?.projectName, detail: `${job.name} · ${job.scope === 'project' ? `仅 ${job.target.hostName}/${job.target.projectName}` : job.scope === 'host' ? job.target?.hostName || '待确认节点' : '全部节点的纳管项目'}` });
-      return job;
+      return recordCronOperation(job, { action: 'cron.update', status: 'success', projectId: job.target?.projectId, projectName: job.target?.projectName, detail: `${job.name} · ${job.scope === 'project' ? `仅 ${job.target.hostName}/${job.target.projectName}` : job.scope === 'host' ? job.target?.hostName || '待确认节点' : '全部节点的纳管项目'}` });
     } catch (error) {
       return reply.code(error.statusCode || 400).send({ error: 'cron_update_failed', message: error.message });
     }
@@ -84,8 +82,7 @@ export default async function cronRoutes(fastify) {
   fastify.delete('/:id', { schema: { params: idParams } }, async (request, reply) => {
     try {
       const result = await deleteJob(request.params.id);
-      addOperation({ action: 'cron.delete', status: 'success', detail: request.params.id });
-      return result;
+      return recordCronOperation(result, { action: 'cron.delete', status: 'success', detail: request.params.id });
     } catch (error) {
       return reply.code(error.statusCode || 404).send({ error: 'cron_delete_failed', message: error.message });
     }
@@ -94,10 +91,10 @@ export default async function cronRoutes(fastify) {
   fastify.post('/:id/run', { schema: { params: idParams } }, async (request, reply) => {
     try {
       const result = await runJobNow(request.params.id);
-      addOperation({ action: 'cron.run', status: 'success', detail: result.summary || '' });
-      return result;
+      return recordCronOperation(result, { action: 'cron.run', status: 'success', detail: result.summary || '' });
     } catch (error) {
-      addOperation({ action: 'cron.run', status: 'failed', detail: error.message });
+      const recorded = recordCronOperation({}, { action: 'cron.run', status: 'failed', detail: error.message });
+      withCronFailureWarnings(error, recorded.warnings || []);
       return reply.code(error.statusCode || 502).send({ error: 'cron_run_failed', message: error.message });
     }
   });
