@@ -330,12 +330,14 @@ export default async function opsRoutes(fastify, { blueprintDeployer = deployBlu
     return { events: config.events || [] };
   });
 
-  // 与 personal.js 的 /notifications 共用同一份键集:此处会真的落库,漏键即存不上。
+  // The compatibility endpoint tests a draft just like /personal/notifications/test.
+  // Persisting settings requires the dedicated save operation.
   fastify.post('/notifications/test', { schema: { body: notificationConfigBody } }, async (request, reply) => {
     try {
-      const config = saveNotificationConfig(request.body || {});
-      await sendNotification('ComposeOps 测试通知', '多渠道告警配置成功。', getNotificationConfig(false));
-      return { ok: true, config };
+      const result = await sendNotification('ComposeOps 测试通知', '多渠道告警测试。', request.body || {});
+      const config = getNotificationConfig(true);
+      if (result.skipped) return { ok: false, skipped: true, config, message: '通知未发送：通知功能或所有通知渠道均未启用。' };
+      return { ok: true, skipped: false, config, results: result.results || [] };
     } catch (error) {
       return reply.code(502).send({ error: 'notification_failed', message: error.message });
     }

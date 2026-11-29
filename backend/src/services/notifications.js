@@ -131,7 +131,7 @@ export function saveNotificationConfig(input = {}) {
       if (incoming.smtpPassword === undefined || incoming.smtpPassword === 'configured') merged.smtpPassword = prev.smtpPassword;
       return merged;
     });
-  } else {
+  } else if (['type', 'endpoint', 'token', 'chatId', 'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser', 'smtpPassword', 'emailFrom', 'emailTo'].some(key => Object.hasOwn(input, key))) {
     const type = CHANNEL_TYPES.includes(next.type) ? next.type : 'bark';
     next.channels = current.channels.map((channel) => {
       if (channel.type !== type) return { ...channel, enabled: false };

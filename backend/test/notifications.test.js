@@ -227,3 +227,16 @@ test('notifications: 触发事件默认三项,自定义勾选可持久化', () =
   saveNotificationConfig({ events: [] });
   assert.deepEqual(enabledAlertEvents(getNotificationConfig(false)), ['exit', 'oom', 'unhealthy']);
 });
+
+test('notifications: 只更新事件、阈值或总开关不会隐式禁用其他渠道', () => {
+  saveNotificationConfig({ enabled: true, channels: [
+    { type: 'webhook', enabled: true, endpoint: 'https://fixture.invalid/webhook' },
+    { type: 'telegram', enabled: true, token: 'fixture-preserved-token', chatId: 'fixture' },
+    { type: 'email', enabled: true, smtpHost: 'fixture.invalid', smtpPassword: 'fixture-preserved-password', emailTo: 'fixture@localhost.test' },
+  ] });
+  const before = getNotificationConfig(false).channels;
+  for (const patch of [{ events: ['oom'] }, { memoryThreshold: 85, intervalSeconds: 120 }, { enabled: false }, { enabled: true }, {}]) {
+    saveNotificationConfig(patch);
+    assert.deepEqual(getNotificationConfig(false).channels, before);
+  }
+});

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import http from 'node:http';
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composeops-inspection-routes-'));
 process.env.DB_PATH = path.join(tempDir, 'test.db');
@@ -73,6 +74,34 @@ test('notifications: 测试接口明确返回 skipped,不伪报发送成功', as
   assert.equal(response.json().ok, false);
   assert.equal(response.json().skipped, true);
   assert.match(response.json().message, /未发送/);
+});
+
+test('notifications: 旧测试入口只测试临时配置并返回逐渠道结果', async t => {
+  const { getSetting, setSetting } = await import('../src/lib/db.js');
+  const prior = getSetting('notifications.config', '{}');
+  const stored = JSON.stringify({ enabled: false, channels: [{ type: 'webhook', enabled: false, endpoint: 'https://stored.invalid', token: 'fixture-stored-secret' }] });
+  setSetting('notifications.config', stored); t.after(() => setSetting('notifications.config', prior));
+  let calls = 0;
+  const receiver = http.createServer((request, response) => {
+    request.resume(); request.on('end', () => { calls++; response.writeHead(request.url === '/reject' ? 401 : 204).end(); });
+  });
+  await new Promise(resolve => receiver.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { receiver.closeAllConnections(); await new Promise(resolve => receiver.close(resolve)); });
+  const cookie = await login(), endpoint = `http://127.0.0.1:${receiver.address().port}`;
+  const post = payload => app.inject({ method: 'POST', url: '/api/v1/ops/notifications/test', headers: { ...authHeaders, ...auth(cookie) }, payload });
+  const skipped = await post({ enabled: false });
+  assert.equal(skipped.statusCode, 200); assert.equal(skipped.json().skipped, true); assert.equal(skipped.json().ok, false);
+  assert.equal(calls, 0); assert.equal(getSetting('notifications.config'), stored);
+  const result = await post({ enabled: true, channels: [
+    { type: 'webhook', enabled: true, endpoint: endpoint + '/accept' },
+    { type: 'bark', enabled: true, endpoint: endpoint + '/reject' },
+  ] });
+  assert.equal(result.statusCode, 200); assert.equal(result.json().results.find(item => item.type === 'webhook').ok, true);
+  assert.equal(result.json().results.find(item => item.type === 'bark').ok, false);
+  assert.equal(calls, 2); assert.equal(getSetting('notifications.config'), stored);
+  assert.doesNotMatch(result.body, /fixture-stored-secret/);
+  const failed = await post({ enabled: true, channels: [{ type: 'webhook', enabled: true, endpoint: endpoint + '/reject' }] });
+  assert.equal(failed.statusCode, 502); assert.equal(calls, 3); assert.equal(getSetting('notifications.config'), stored);
 });
 
 test('inspection: 执行巡检并写入报告(移除前保持数据最小)', async () => {
