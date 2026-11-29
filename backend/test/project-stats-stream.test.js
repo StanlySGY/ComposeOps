@@ -51,7 +51,7 @@ test('指标客户端持续不读取时，队列有界并关闭该连接', async
 });
 
 
-test('关闭项目指标流时取消在途 Docker 采样，迟到结果不再写入', async t => {
+test('关闭项目指标流时取消在途 Docker 采样，迟到结果不再写入', { timeout: 5000 }, async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'composeops-stats-stream-')), file = path.join(root, 'compose.yml');
   await writeFile(file, 'services: {}\n'); t.after(() => rm(root, { recursive: true, force: true }));
   const docker = getDockerForHost('local');
@@ -61,9 +61,12 @@ test('关闭项目指标流时取消在途 Docker 采样，迟到结果不再写
   t.mock.method(docker, 'listContainers', async () => rows);
   invalidateScanCache(); const [project] = await scanProjects('local'); setProjectPreference(project.id, { managed: true });
   let signal, release;
-  t.mock.method(docker, 'getContainer', () => ({ stats: ({ abortSignal }) => { signal = abortSignal; return new Promise(resolve => { release = resolve; }); } }));
+  const started = Promise.withResolvers();
+  t.mock.method(docker, 'getContainer', () => ({ stats: ({ abortSignal }) => { signal = abortSignal; started.resolve(); return new Promise(resolve => { release = resolve; }); } }));
   const raw = await fixture(t, async () => rows, [project.id]);
-  for (let i = 0; i < 20 && !signal; i++) await new Promise(resolve => setImmediate(resolve));
+  // Filesystem scanning may need more than twenty event-loop turns under load.
+  // Synchronize on the actual operation; keep the assertion and a test deadline.
+  await started.promise;
   assert.ok(signal); raw.destroy();
   assert.equal(signal.aborted, true);
   const count = raw.frames.length;

@@ -64,6 +64,40 @@ test('通知并发派发合并，恢复后旧触发通知失效', async () => {
   await deliverSreAlerts({ config: () => notifications, now: () => base + 150000, send: async () => ({ ok: true }) });
   assert.equal(listAlertDeliveries().find(row => row.alertKey === 'b' && row.transition === 'firing').status, 'superseded');
 });
+test('维护暂停阻止之前已排队的通知，结束后重新观测才恢复发送', async () => {
+  observe('maintenance', 'bad', base); observe('maintenance', 'bad', base + 30000);
+  observe('maintenance', 'bad', base + 60000, { suppressed: true });
+  let clock = base + 90000, calls = 0;
+  const options = { now: () => clock, config: () => notifications, send: async () => { calls++; return { ok: true }; } };
+  await deliverSreAlerts(options); assert.equal(calls, 0);
+  const paused = listAlertDeliveries()[0]; assert.equal(paused.paused, true); assert.equal(paused.status, 'pending'); assert.equal(paused.attempts, 0);
+  clock += 30000; observe('maintenance', 'bad', clock);
+  await deliverSreAlerts(options); assert.equal(calls, 1); assert.equal(listAlertDeliveries()[0].status, 'sent');
+  assert.equal(listAlertDeliveries()[0].paused, false);
+});
+test('大量维护中的旧通知不能占满批次挡住其他告警', async () => {
+  for (let i = 0; i < 10; i++) {
+    observe('paused-' + i, 'bad', base); observe('paused-' + i, 'bad', base + 30000);
+    observe('paused-' + i, 'bad', base + 60000, { suppressed: true });
+  }
+  observe('live', 'bad', base + 90000); observe('live', 'bad', base + 120000);
+  const sent = [];
+  await deliverSreAlerts({ now: () => base + 150000, config: () => notifications, send: async (_title, body) => { sent.push(body); return { ok: true }; } });
+  assert.equal(sent.length, 1); assert.match(sent[0], /事件 live /);
+  assert.equal(listAlertDeliveries().filter(row => row.paused).length, 10);
+});
+test('派发期间进入维护，后续渠道需重新核对；恢复后旧触发通知被替代', async () => {
+  const channels = { enabled: true, channels: [{ type: 'webhook', enabled: true }, { type: 'bark', enabled: true }] };
+  for (const delta of [0, 30000]) observeSreAlert({ key: 'race', scope: 'test', revision: '1', title: 'fixture', condition: 'bad', at: base + delta }, { notifications: channels, event: () => {} });
+  let calls = 0;
+  const options = { now: () => base + 60000, config: () => channels, send: async () => { calls++; observe('race', 'bad', base + 60000, { suppressed: true }); return { ok: true }; } };
+  await deliverSreAlerts(options); assert.equal(calls, 1);
+  assert.equal(listAlertDeliveries().filter(row => row.status === 'sent').length, 1);
+  assert.equal(listAlertDeliveries().filter(row => row.paused).length, 1);
+  for (const delta of [90000, 120000, 150000]) observe('race', 'good', base + delta);
+  await deliverSreAlerts({ now: () => base + 180000, config: () => channels, send: async () => ({ ok: true }) });
+  assert.equal(listAlertDeliveries().filter(row => row.transition === 'firing' && row.status === 'superseded').length, 1);
+});
 test('接收端已确认但成功记录写入失败时保留未知，不再次发送', async () => {
   observe('receipt', 'bad', base); observe('receipt', 'bad', base + 30000);
   let calls = 0, clock = base + 60000;

@@ -59,3 +59,11 @@ it('通知未知与未配置状态可见，凭据轮换必须通过确认并且�
   expect(api.sreOperation).not.toHaveBeenCalled(); button('生成新凭据').click(); await flushPromises();
   expect(document.querySelector('textarea').value).toBe('preview-token'); expect(localStorage.length).toBe(0);
 });
+it('已排队通知维护暂停与下次重试时间分别可见', async () => {
+  data.deliveries = [
+    { id: 'paused', alertKey: 'platform:paused', status: 'pending', channel: 'webhook', attempts: 0, paused: true, nextAt: Date.now() },
+    { id: 'retry', alertKey: 'platform:retry', status: 'retry', channel: 'bark', attempts: 1, paused: false, nextAt: Date.now() + 120000 },
+  ];
+  await render(); expect(wrapper.text()).toContain('维护暂停，等待新观测'); expect(wrapper.text()).toContain('下次尝试不早于');
+  expect(wrapper.text()).not.toContain('等待发送');
+});

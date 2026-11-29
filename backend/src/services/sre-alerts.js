@@ -9,7 +9,10 @@ const view = row => row && ({ key: row.key, scope: row.scope, revision: row.revi
   state: row.state, condition: row.condition, episode: row.episode, observedAt: row.observed_at,
   changedAt: row.changed_at, suppressed: !!row.suppressed, detail: JSON.parse(row.detail_json) });
 export const listSreAlerts = (scope = '') => db.prepare('SELECT * FROM sre_alert_states WHERE (? = \'\' OR scope = ?) ORDER BY changed_at DESC LIMIT 300').all(scope, scope).map(view);
-export const listAlertDeliveries = () => db.prepare('SELECT id,alert_key AS alertKey,transition,channel,status,attempts,updated_at AS updatedAt,error FROM sre_alert_deliveries ORDER BY created_at DESC LIMIT 200').all();
+export const listAlertDeliveries = () => db.prepare(`SELECT d.id,d.alert_key AS alertKey,d.transition,d.channel,d.status,d.attempts,d.updated_at AS updatedAt,d.error,
+  d.next_at AS nextAt,COALESCE(s.suppressed,0) AS suppressed
+  FROM sre_alert_deliveries d LEFT JOIN sre_alert_states s ON s.key=d.alert_key ORDER BY d.created_at DESC LIMIT 200`)
+  .all().map(({ suppressed, ...row }) => ({ ...row, paused: !!suppressed && ['pending', 'retry'].includes(row.status) }));
 
 function queueDelivery(row, transition, now, config) {
   const title = `ComposeOps：${transition === 'firing' ? '告警' : '恢复'} · ${row.title}`;
@@ -75,13 +78,20 @@ let delivering;
 export function deliverSreAlerts({ send = sendNotification, now = Date.now, config = getNotificationConfig } = {}) {
   if (delivering) return delivering;
   delivering = (async () => {
-    const rows = db.prepare("SELECT * FROM sre_alert_deliveries WHERE status IN ('pending','retry') AND next_at<=? ORDER BY created_at,id LIMIT 8").all(now());
+    // Filter paused records before the batch limit so a maintenance window
+    // cannot starve unrelated notifications. Keep their original retry deadline.
+    const rows = db.prepare(`SELECT d.* FROM sre_alert_deliveries d LEFT JOIN sre_alert_states s ON s.key=d.alert_key
+      WHERE d.status IN ('pending','retry') AND d.next_at<=? AND COALESCE(s.suppressed,0)=0
+      ORDER BY d.created_at,d.id LIMIT 8`).all(now());
     for (const row of rows) {
       // Recheck state: a later transition/configuration may supersede a pending notification.
-      const live = db.prepare('SELECT state,episode FROM sre_alert_states WHERE key=?').get(row.alert_key);
+      const live = db.prepare('SELECT state,episode,suppressed FROM sre_alert_states WHERE key=?').get(row.alert_key);
       if (!live || live.state === 'closed' || live.episode !== row.episode || (row.transition === 'firing' && live.state !== 'firing')) {
         db.prepare("UPDATE sre_alert_deliveries SET status='superseded',updated_at=? WHERE id=? AND status IN ('pending','retry')").run(now(), row.id); continue;
       }
+      // Another channel can await network I/O while a fresh observation pauses
+      // this alert. Recheck each record immediately before claiming it.
+      if (live.suppressed) continue;
       const settings = config(true), channel = settings.channels.find(item => item.type === row.channel && item.enabled);
       if (!settings.enabled || !channel) {
         db.prepare("UPDATE sre_alert_deliveries SET status='unconfigured',updated_at=? WHERE id=?").run(now(), row.id); continue;

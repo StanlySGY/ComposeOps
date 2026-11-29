@@ -65,3 +65,35 @@ test('平台观测与诊断质量页面桌面手机可读', async ({ page }) => 
   await page.goto('./#/reliability?tab=evaluations'); await expect(page.getByText('执行完成 · 质量需改进', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true); expect(errors).toEqual([]);
 });
+
+test('维护暂停与限流截止时间在窄屏可读，返回页面读取新通知状态', async ({ page }, testInfo) => {
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto('./#/dashboard'); await expect(page.locator('.app-header')).toBeVisible();
+  await page.evaluate(() => {
+    const original = window.fetch; window.maintenanceNotificationPaused = true;
+    window.fetch = async (input, init) => {
+      const response = await original(input, init);
+      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+      if (url.pathname !== '/api/v1/sre/platform') return response;
+      const data = await response.json();
+      data.deliveries = [
+        { id: 'paused', alertKey: 'platform:paused', status: window.maintenanceNotificationPaused ? 'pending' : 'sent', paused: window.maintenanceNotificationPaused, channel: 'webhook', attempts: window.maintenanceNotificationPaused ? 0 : 1, nextAt: Date.now(), updatedAt: Date.now() },
+        { id: 'retry', alertKey: 'platform:retry', status: 'retry', paused: false, channel: 'bark', attempts: 1, nextAt: Date.now() + 120000, updatedAt: Date.now() },
+      ];
+      return new Response(JSON.stringify(data), { status: response.status, headers: { 'Content-Type': 'application/json' } });
+    };
+  });
+  await page.goto('./#/reliability?tab=platform');
+  const notifications = page.locator('section').filter({ has: page.getByRole('heading', { name: '通知发送记录', exact: true }) });
+  await expect(notifications).toContainText('维护暂停，等待新观测');
+  await expect(notifications).toContainText('下次尝试不早于');
+  await notifications.scrollIntoViewIfNeeded();
+  expect(await notifications.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('notification-maintenance-320.png') });
+  await page.evaluate(() => { window.maintenanceNotificationPaused = false; });
+  await page.goto('./#/dashboard'); await expect(page.locator('.app-header')).toBeVisible();
+  await page.goto('./#/reliability?tab=platform');
+  await expect(notifications).not.toContainText('维护暂停，等待新观测');
+  await expect(notifications).toContainText('已发送'); expect(errors).toEqual([]);
+});
