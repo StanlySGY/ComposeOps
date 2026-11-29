@@ -8,10 +8,10 @@ import { createJob, getJob, listHistory, runJobNow } from '../src/services/cron-
 import cronRoutes from '../src/routes/cron.js';
 
 db.prepare('INSERT OR REPLACE INTO cron_state(id,payload) VALUES(1,?)').run(JSON.stringify({ jobs: [], history: [] }));
-function dockerFixture(t, fail = false) {
+function dockerFixture(t, fail = false, onEffect = () => {}) {
   const docker = getDockerForHost('local'), calls = [];
   t.mock.method(docker, 'info', async () => ({ ID: 'cron-outcome-engine' }));
-  t.mock.method(docker, 'pruneImages', async () => { calls.push('images'); if (fail) throw Object.assign(new Error('Docker fixture disconnected'), { statusCode: 503 }); return { SpaceReclaimed: 1024 }; });
+  t.mock.method(docker, 'pruneImages', async () => { calls.push('images'); onEffect(); if (fail) throw Object.assign(new Error('Docker fixture disconnected'), { statusCode: 503 }); return { SpaceReclaimed: 1024 }; });
   t.mock.method(docker.modem, 'dial', (options, done) => { assert.equal(options.path, '/build/prune?'); calls.push('builder'); done(null, { SpaceReclaimed: 0 }); });
   return calls;
 }
@@ -52,9 +52,11 @@ test('真实执行失败不会被事件记录异常替换', async t => {
   assert.deepEqual(calls, ['images']); assert.equal((await getJob(job.id)).lastStatus, 'failed');
 });
 test('失败历史主存储异常时仍保留执行器的原始错误', async t => {
-  const calls = dockerFixture(t, true), job = await create('失败历史不可写'); fault(t, 'cron_state', 'UPDATE');
+  const calls = dockerFixture(t, true, () => fault(t, 'cron_state', 'UPDATE')), job = await create('失败历史不可写');
   await assert.rejects(runJobNow(job.id), error => error.statusCode === 503 && /Docker fixture disconnected/.test(error.message) && /执行历史.*未.*保存/.test(error.message));
   assert.deepEqual(calls, ['images']);
+  assert.match((await getJob(job.id)).pendingRun.observedError, /Docker fixture disconnected/);
+  assert.match((await listHistory()).find(item => item.jobId === job.id).observedError, /Docker fixture disconnected/);
 });
 test('并发完成的计划事件必须引用自己的历史行', async t => {
   dockerFixture(t); const a = await create('并发甲'), b = await create('并发乙');

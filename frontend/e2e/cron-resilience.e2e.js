@@ -8,7 +8,7 @@ async function installCronFixture(page, { historyFailure = false } = {}) {
     window.cronFixture = {
       historyFailure, listFailure: false, failAfterWrite: false, blockedWrite: false, writeFailure: false,
       blockedDelete: false, deleteFailure: false, blockedRun: false, releaseWrite: null, releaseDelete: null, releaseRun: null,
-      writes: [], listReads: 0, historyReads: 0, warnings: [], runSuccess: false,
+      writes: [], listReads: 0, historyReads: 0, warnings: [], runSuccess: false, reviewFailure: false, blockedReview: false, releaseReview: null,
       jobs: [
         { id: 'nightly', name: '夜间镜像检查', type: 'images-check', typeLabel: '镜像更新检查', cron: '*/15 * * * *', enabled: true, nextRunAt: 1794171600000, lastRunAt: 1794080000000, lastStatus: 'failed', lastError: '远端仓库连接超时。'.repeat(30) },
         { id: 'backup', name: '数据库归档', type: 'db-backup', typeLabel: '数据库自动备份', cron: '0 3 * * *', enabled: false, nextRunAt: null },
@@ -52,6 +52,17 @@ async function installCronFixture(page, { historyFailure = false } = {}) {
         f.jobs = f.jobs.filter(item => item.id !== id);
         if (f.failAfterWrite) f.listFailure = true;
         return json({ ok: true, warnings: f.warnings });
+      }
+      if (/\/api\/v1\/cron\/[^/]+\/reconcile$/.test(path) && method === 'POST') {
+        const id = path.split('/').at(-2), body = JSON.parse(init.body);
+        f.writes.push({ id, method, review: true, body });
+        if (f.blockedReview) await new Promise(resolve => { f.releaseReview = resolve; });
+        if (f.reviewFailure) return json({ message: '核对记录暂不可写，请重试' }, 503);
+        const job = f.jobs.find(item => item.id === id);
+        f.history.unshift({ id: body.runId, jobId: id, jobName: job.name, at: job.pendingRun.startedAt, status: 'outcome_unknown', error: '执行结果未完整保存', review: { at: Date.now(), actor: 'admin', note: body.note } });
+        Object.assign(job, { pendingRun: null, enabled: false, nextRunAt: null });
+        if (f.failAfterWrite) f.listFailure = true;
+        return json(job);
       }
       if (/\/api\/v1\/cron\/[^/]+\/run$/.test(path) && method === 'POST') {
         f.writes.push({ method, run: true });
@@ -212,4 +223,55 @@ test('窄屏任务与历史可读，失败详情键盘展开，素材按需加�
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(321);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await summary.locator('svg').evaluate(el => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(.001);
+});
+
+async function showInterruptedJob(page) {
+  await installCronFixture(page);
+  await page.evaluate(() => Object.assign(window.cronFixture.jobs[0], { enabled: false, nextRunAt: null, lastStatus: 'outcome_unknown', lastError: '执行结果未完整保存', pendingRun: { id: 'f'.repeat(24), status: 'outcome_unknown', startedAt: Date.now() } }));
+  await page.getByRole('button', { name: '刷新', exact: true }).click();
+  await expect(page.locator('.cron-review-notice')).toBeVisible();
+}
+test('待核对任务阻止重做，核对失败保留说明，成功仍停用且未知记录可追溯', async ({ page }) => {
+  await showInterruptedJob(page);
+  const row = page.locator('[data-job-id=nightly]');
+  for (const name of ['编辑定时任务 夜间镜像检查', '立即执行', '删除定时任务 夜间镜像检查']) await expect(row.getByRole('button', { name, exact: true })).toBeDisabled();
+  await expect(row.getByRole('checkbox')).toBeDisabled();
+  await row.getByRole('button', { name: '核对执行结果', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '核对执行结果', exact: true });
+  const save = dialog.getByRole('button', { name: '保存核对说明' });
+  await expect(save).toBeDisabled();
+  await dialog.getByLabel('核对说明', { exact: true }).fill('已检查备份文件和节点日志，保留证据继续排查');
+  await expect(save).toBeDisabled();
+  await dialog.getByRole('checkbox').check();
+  await page.evaluate(() => { window.cronFixture.reviewFailure = true; window.cronFixture.blockedReview = true; });
+  await save.click(); await expect(save).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: '取消', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape'); await expect(dialog).toBeVisible();
+  await page.evaluate(() => window.cronFixture.releaseReview());
+  await expect(dialog.getByRole('alert')).toContainText('核对记录暂不可写');
+  await expect(dialog.getByLabel('核对说明', { exact: true })).toHaveValue('已检查备份文件和节点日志，保留证据继续排查');
+  await page.evaluate(() => { window.cronFixture.reviewFailure = false; window.cronFixture.blockedReview = false; window.cronFixture.failAfterWrite = true; });
+  await save.click(); await expect(dialog).not.toBeVisible();
+  await expect(page.locator('.cron-feedback')).toContainText('已核对，计划仍停用');
+  await expect(row.getByRole('checkbox')).not.toBeChecked();
+  await expect(page.locator('tbody')).toContainText('结果未确认');
+  await page.getByText('已人工核对 · 查看说明', { exact: true }).click();
+  await expect(page.getByText('已检查备份文件和节点日志，保留证据继续排查', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.cronFixture.writes.every(write => write.review))).toBe(true);
+  expect(await page.evaluate(() => window.cronFixture.writes.length)).toBe(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+test('核对弹窗可取消且恢复焦点，手机布局无横向溢出', async ({ page }, testInfo) => {
+  await showInterruptedJob(page);
+  const open = page.getByRole('button', { name: '核对执行结果', exact: true });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: '核对执行结果', exact: true });
+  await dialog.getByLabel('核对说明', { exact: true }).fill('这是尚未提交的核对草稿');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(dialog).toHaveCSS('opacity', '1');
+  await expect(page.locator('.modal-backdrop')).toHaveCSS('opacity', '1');
+  await expect(dialog.getByRole('button', { name: '保存核对说明' })).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath('cron-review.png') });
+  await page.keyboard.press('Escape'); await expect(dialog).not.toBeVisible(); await expect(open).toBeFocused();
+  expect(await page.evaluate(() => window.cronFixture.writes.length)).toBe(0);
 });

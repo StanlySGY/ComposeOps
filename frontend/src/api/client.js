@@ -285,6 +285,7 @@ export const api = {
   updateCronJob: (id, payload) => request(`/cron/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteCronJob: (id) => request(`/cron/${id}`, { method: 'DELETE' }),
   runCronJob: (id) => request(`/cron/${id}/run`, { method: 'POST' }),
+  reconcileCronJob: (id, payload) => request(`/cron/${id}/reconcile`, { method: 'POST', body: JSON.stringify(payload) }),
   getCronHistory: (limit = 50, signal) => request(`/cron/history?limit=${limit}`, { signal }),
   // gitops
   getGitOpsRepos: (signal) => request('/gitops', { signal }),

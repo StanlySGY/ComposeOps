@@ -4,7 +4,7 @@ import CronTasksView from '../src/views/CronTasksView.vue';
 import ConfirmDialog from '../src/components/common/ConfirmDialog.vue';
 
 const mocks = vi.hoisted(() => ({
-  api: Object.fromEntries(['listCronJobs', 'getCronHistory', 'previewCronSchedule', 'createCronJob', 'updateCronJob', 'runCronJob', 'deleteCronJob'].map(key => [key, vi.fn()])),
+  api: Object.fromEntries(['listCronJobs', 'getCronHistory', 'previewCronSchedule', 'createCronJob', 'updateCronJob', 'runCronJob', 'deleteCronJob', 'reconcileCronJob'].map(key => [key, vi.fn()])),
   route: { query: {} }, replace: vi.fn(), toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 vi.mock('../src/api/client.js', () => ({ api: mocks.api }));
@@ -188,4 +188,61 @@ it('创建成功后的刷新失败仍显示新任务，避免误以为没保存�
   expect(wrapper.findAll('article')).toHaveLength(2);
   expect(wrapper.text()).toContain('新增备份');
   expect(wrapper.find('[role=dialog]').exists()).toBe(false);
+});
+
+const interrupted = () => ({ ...task(), enabled: false, nextRunAt: null, lastStatus: 'outcome_unknown', lastRunAt: Date.now(), pendingRun: { id: 'f'.repeat(24), status: 'outcome_unknown', startedAt: Date.now(), scope: 'all' } });
+it('未确认任务与执行中任务阻止所有重做入口，未知结果不显示为失败', async () => {
+  mocks.api.listCronJobs.mockResolvedValue({ jobs: [interrupted(), { ...task(), id: 'active', name: '活跃任务', pendingRun: { status: 'running' } }], types });
+  await start();
+  for (const row of wrapper.findAll('article')) for (const control of row.findAll('.cron-job-actions button, .cron-job-actions input')) expect(control.attributes('disabled')).toBeDefined();
+  expect(wrapper.get('article').text()).toContain('暂停 · 待核对');
+  expect(wrapper.get('article').text()).toContain('结果未确认');
+  expect(wrapper.findAll('button').filter(item => item.text() === '核对执行结果')).toHaveLength(1);
+  expect(mocks.api.runCronJob).not.toHaveBeenCalled();
+});
+it('人工核对要求说明与显式确认，提交时不可关闭或重复，失败保留输入', async () => {
+  mocks.api.listCronJobs.mockResolvedValue({ jobs: [interrupted()], types });
+  let reject;
+  mocks.api.reconcileCronJob.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+  await start(); await button('核对执行结果').trigger('click');
+  expect(button('保存核对说明').attributes('disabled')).toBeDefined();
+  await wrapper.get('#cron-review-note').setValue('已检查实际目标，结果仍待进一步确认');
+  expect(button('保存核对说明').attributes('disabled')).toBeDefined();
+  await wrapper.get('[role=dialog] input[type=checkbox]').setValue(true);
+  await button('保存核对说明').trigger('click'); await button('保存核对说明').trigger('click');
+  expect(mocks.api.reconcileCronJob).toHaveBeenCalledTimes(1);
+  expect(button('取消').attributes('disabled')).toBeDefined();
+  wrapper.findAllComponents({ name: 'BaseModal' }).find(c => c.props('show'))?.vm.$emit('close');
+  expect(wrapper.find('[role=dialog]').exists()).toBe(true);
+  reject(new Error('核对记录暂不可写')); await flushPromises();
+  expect(wrapper.get('#cron-review-note').element.value).toBe('已检查实际目标，结果仍待进一步确认');
+  expect(wrapper.get('[role=dialog]').text()).toContain('核对记录暂不可写');
+  expect(wrapper.get('article .cron-job-actions input').attributes('disabled')).toBeDefined();
+});
+it('人工核对成功在刷新失败后仍保持停用，并保留原始未知历史与核对说明', async () => {
+  const job = interrupted();
+  mocks.api.listCronJobs.mockResolvedValue({ jobs: [job], types });
+  await start(); await button('核对执行结果').trigger('click');
+  await wrapper.get('#cron-review-note').setValue('确认已有部分完成，保持暂停继续排查');
+  await wrapper.get('[role=dialog] input[type=checkbox]').setValue(true);
+  mocks.api.reconcileCronJob.mockResolvedValueOnce({ ...job, pendingRun: null, enabled: false, nextRunAt: null });
+  mocks.api.listCronJobs.mockRejectedValueOnce(new Error('任务清单暂不可读'));
+  mocks.api.getCronHistory.mockResolvedValueOnce({ history: [{ id: job.pendingRun.id, jobId: job.id, jobName: job.name, status: 'outcome_unknown', at: Date.now(), review: { actor: 'admin', at: Date.now(), note: '确认已有部分完成，保持暂停继续排查' } }] });
+  await button('保存核对说明').trigger('click'); await flushPromises();
+  expect(wrapper.find('[role=dialog]').exists()).toBe(false);
+  expect(wrapper.get('.cron-feedback').text()).toContain('已核对，计划仍停用');
+  expect(wrapper.get('article input[type=checkbox]').element.checked).toBe(false);
+  expect(wrapper.get('tbody').text()).toContain('结果未确认'); expect(wrapper.get('tbody').text()).toContain('确认已有部分完成');
+  expect(mocks.api.runCronJob).not.toHaveBeenCalled(); expect(mocks.api.updateCronJob).not.toHaveBeenCalled();
+  expect(mocks.api.reconcileCronJob).toHaveBeenCalledWith(job.id, { runId: job.pendingRun.id, confirm: 'ACKNOWLEDGE_CRON_RUN', note: '确认已有部分完成，保持暂停继续排查' });
+});
+it('执行响应要求核对时，即使清单刷新失败也立即锁定重做入口', async () => {
+  await start();
+  mocks.api.runCronJob.mockResolvedValueOnce({ ok: true, summary: '操作已完成', requiresReview: true, job: interrupted(), warnings: [{ code: 'run_not_recorded', message: '执行历史未保存，计划已暂停待核对' }] });
+  mocks.api.listCronJobs.mockRejectedValueOnce(new Error('列表暂不可读'));
+  await button('立即执行').trigger('click'); await flushPromises();
+  expect(wrapper.get('.cron-review-notice').text()).toContain('执行结果待核对');
+  expect(button('立即执行').attributes('disabled')).toBeDefined();
+  expect(wrapper.get('article input[type=checkbox]').element.checked).toBe(false);
+  expect(mocks.api.runCronJob).toHaveBeenCalledTimes(1);
 });

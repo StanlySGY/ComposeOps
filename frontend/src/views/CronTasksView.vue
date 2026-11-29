@@ -54,25 +54,31 @@
             <h3 :id="`cron-title-${job.id}`" class="cron-job-title">{{ job.name }}</h3>
             <span class="count-badge">{{ job.typeLabel }}</span>
             <span class="count-badge font-mono text-xs">{{ job.cron }}</span>
-            <span class="cron-enabled" :class="{ 'is-enabled': job.enabled }"><span></span>{{ job.targetError ? '等待确认目标' : job.enabled ? '启用' : '停用' }}</span>
+            <span class="cron-enabled" :class="{ 'is-enabled': job.enabled && !job.pendingRun }"><span></span>{{ job.pendingRun ? (job.pendingRun.status === 'outcome_unknown' ? '暂停 · 待核对' : '正在执行') : job.targetError ? '等待确认目标' : job.enabled ? '启用' : '停用' }}</span>
           </div>
           <p class="mt-2 text-xs text-muted">执行范围：{{ jobScopeLabel(job) }}</p>
-          <p v-if="job.targetError" class="text-xs text-status-warn mt-2">{{ job.targetError }}，请通过编辑重新确认。</p>
+          <p v-if="job.targetError" class="text-xs text-status-warn mt-2">{{ job.targetError }}{{ job.pendingRun ? '，请先核对本次执行。' : '，请通过编辑重新确认。' }}</p>
+          <div v-if="job.pendingRun?.status === 'outcome_unknown'" class="cron-review-notice mt-3 rounded-lg border border-status-warn/25 bg-status-warn/5 p-3 text-xs text-status-warn" role="status">
+            <p class="font-medium">执行结果待核对，已暂停自动调度</p>
+            <p class="mt-1">{{ formatTimestamp(job.pendingRun.startedAt) }} 开始的执行未完整保存结果。请检查实际目标、备份或执行日志后记录核对说明。</p>
+            <p v-if="job.pendingRun.observedStatus" class="mt-1">{{ job.pendingRun.observedStatus === 'success' ? '本进程曾收到完成结果，但结果记录未能保存。' : '本进程曾收到失败结果，可能已有部分操作完成。' }}</p>
+            <button class="btn-secondary mt-2" :disabled="pendingJobs.has(job.id)" @click="openReview(job)">核对执行结果</button>
+          </div>
           <div class="cron-timing">
-            <span><Clock3 class="h-3.5 w-3.5" />下次执行：{{ job.enabled ? formatTimestamp(job.nextRunAt) : '已停用' }}</span>
+            <span><Clock3 class="h-3.5 w-3.5" />下次执行：{{ job.pendingRun ? '等待本次执行确认' : job.enabled ? formatTimestamp(job.nextRunAt) : '已停用' }}</span>
             <template v-if="job.lastRunAt">
-              <span :class="job.lastStatus === 'success' ? 'text-status-ok' : 'text-status-error'">最近:{{ job.lastStatus === 'success' ? '成功' : '失败' }}</span>
+              <span>最近：<StatusBadge :status="job.lastStatus" /></span>
               <span>{{ formatTimestamp(job.lastRunAt) }}</span>
             </template>
           </div>
-          <details v-if="job.lastError" class="cron-last-error"><summary>查看最近失败原因<ChevronDown class="h-3 w-3" /></summary><p>{{ job.lastError }}</p></details>
-          <p v-if="runningId === job.id" class="cron-running" role="status"><Loader2 class="h-3.5 w-3.5 animate-spin" />正在执行，结果将记录在下方历史中。</p>
+          <details v-if="job.lastError" class="cron-last-error"><summary>{{ job.lastStatus === 'outcome_unknown' ? '查看结果未确认原因' : '查看最近失败原因' }}<ChevronDown class="h-3 w-3" /></summary><p>{{ job.lastError }}</p></details>
+          <p v-if="runningId === job.id || job.pendingRun?.status === 'running'" class="cron-running" role="status"><Loader2 class="h-3.5 w-3.5 animate-spin" />正在执行，结果将记录在下方历史中。可刷新查看最新状态。</p>
         </div>
         <div class="cron-job-actions">
-          <button class="btn-ghost" :disabled="pendingJobs.has(job.id) || runningId === job.id" :aria-label="`编辑定时任务 ${job.name}`" @click="openEdit(job)"><Pencil class="h-3.5 w-3.5" />编辑</button>
-          <button class="btn-secondary" :disabled="!!runningId || pendingJobs.has(job.id) || !!job.targetError" @click="runNow(job)"><Loader2 v-if="runningId === job.id" class="w-4 h-4 animate-spin" /><Play v-else class="w-4 h-4" />{{ runningId === job.id ? '执行中' : '立即执行' }}</button>
-          <label class="toggle-label" :title="job.enabled ? '点击停用' : '点击启用'"><input type="checkbox" :checked="job.enabled" :disabled="pendingJobs.has(job.id) || runningId === job.id || (!!job.targetError && !job.enabled)" :aria-label="job.enabled ? `停用定时任务 ${job.name}` : `启用定时任务 ${job.name}`" @change="toggleEnabled(job, $event)" /></label>
-          <button class="icon-btn" :disabled="pendingJobs.has(job.id) || runningId === job.id" title="删除任务" :aria-label="`删除定时任务 ${job.name}`" @click="removeJob(job)"><Trash2 class="w-4 h-4 text-status-error" /></button>
+          <button class="btn-ghost" :disabled="!!job.pendingRun || pendingJobs.has(job.id) || runningId === job.id" :aria-label="`编辑定时任务 ${job.name}`" @click="openEdit(job)"><Pencil class="h-3.5 w-3.5" />编辑</button>
+          <button class="btn-secondary" :disabled="!!job.pendingRun || !!runningId || pendingJobs.has(job.id) || !!job.targetError" @click="runNow(job)"><Loader2 v-if="runningId === job.id" class="w-4 h-4 animate-spin" /><Play v-else class="w-4 h-4" />{{ runningId === job.id ? '执行中' : '立即执行' }}</button>
+          <label class="toggle-label" :title="job.pendingRun ? '本次执行确认后可更改计划' : job.enabled ? '点击停用' : '点击启用'"><input type="checkbox" :checked="job.enabled" :disabled="!!job.pendingRun || pendingJobs.has(job.id) || runningId === job.id || (!!job.targetError && !job.enabled)" :aria-label="job.enabled ? `停用定时任务 ${job.name}` : `启用定时任务 ${job.name}`" @change="toggleEnabled(job, $event)" /></label>
+          <button class="icon-btn" :disabled="!!job.pendingRun || pendingJobs.has(job.id) || runningId === job.id" title="删除任务" :aria-label="`删除定时任务 ${job.name}`" @click="removeJob(job)"><Trash2 class="w-4 h-4 text-status-error" /></button>
         </div>
       </article>
 
@@ -86,7 +92,7 @@
         <div v-if="filteredHistory.length" class="table-wrap"><table class="data-table"><thead><tr>
           <th v-for="option in sortOptions" :key="option.key" :aria-sort="ariaSort(option.key)"><button class="inline-flex items-center gap-1 py-1" @click="sortBy(option.key)">{{ option.label }}<span v-if="sortKey === option.key" aria-hidden="true">{{ descending ? '↓' : '↑' }}</span></button></th><th>说明</th>
         </tr></thead><tbody><tr v-for="item in pagedRows" :key="item.id">
-          <td data-label="执行时间" class="whitespace-nowrap">{{ formatTimestamp(item.at) }}</td><td data-label="任务名称">{{ item.jobName }}<p class="text-xs text-muted">{{ item.hostName || (item.scope === 'all' ? '全部节点' : '历史记录未保存范围') }}{{ item.projectName ? ' · 仅 ' + item.projectName : '' }}</p></td><td data-label="状态"><StatusBadge :status="item.status" /></td><td data-label="耗时">{{ item.durationMs ?? '—' }} ms</td><td data-label="说明" class="cron-history-detail"><details v-if="item.error"><summary class="cursor-pointer text-status-error">查看错误</summary><p class="whitespace-pre-wrap text-xs">{{ item.error }}</p></details><details v-else-if="item.summary"><summary class="cursor-pointer text-surface-300">查看执行结果</summary><p class="whitespace-pre-wrap break-words text-xs">{{ item.summary }}</p></details><span v-else class="text-muted">—</span><p v-for="warning in item.warnings || []" :key="warning.code" class="mt-1 break-words text-xs text-status-warn">{{ warning.message }}</p></td>
+          <td data-label="执行时间" class="whitespace-nowrap">{{ formatTimestamp(item.at) }}</td><td data-label="任务名称">{{ item.jobName }}<p class="text-xs text-muted">{{ item.hostName || (item.scope === 'all' ? '全部节点' : '历史记录未保存范围') }}{{ item.projectName ? ' · 仅 ' + item.projectName : '' }}</p></td><td data-label="状态"><StatusBadge :status="item.status === 'running' ? 'task' : item.status" /></td><td data-label="耗时">{{ item.durationMs ?? '—' }} ms</td><td data-label="说明" class="cron-history-detail"><details v-if="item.error"><summary class="cursor-pointer text-status-error">{{ item.status === 'outcome_unknown' ? '查看未确认原因' : '查看错误' }}</summary><p class="whitespace-pre-wrap text-xs">{{ item.error }}</p></details><details v-else-if="item.summary"><summary class="cursor-pointer text-surface-300">查看执行结果</summary><p class="whitespace-pre-wrap break-words text-xs">{{ item.summary }}</p></details><span v-else class="text-muted">—</span><details v-if="item.review" class="mt-1"><summary class="cursor-pointer text-surface-300">已人工核对 · 查看说明</summary><p class="whitespace-pre-wrap break-words text-xs">{{ item.review.note }}</p><p class="mt-1 text-xs text-muted">{{ formatTimestamp(item.review.at) }} · {{ item.review.actor }}。核对保留原始未知状态。</p></details><p v-if="item.observedError || item.observedSummary" class="mt-1 whitespace-pre-wrap break-words text-xs text-status-warn">中断前观察：{{ item.observedError || item.observedSummary }}</p><p v-for="warning in item.warnings || []" :key="warning.code" class="mt-1 break-words text-xs text-status-warn">{{ warning.message }}</p></td>
         </tr></tbody></table></div>
         <EmptyState v-else-if="!historyLoading && !historyError" compact icon="History" title="暂无执行记录" description="任务按计划或手动执行后，结果会出现在这里。" action-label="刷新记录" @action="loadHistory" />
       </section>
@@ -125,6 +131,19 @@
         <button class="btn-secondary" :disabled="saving" @click="closeEditor()">取消</button>
         <button class="btn-primary" :disabled="saving || previewLoading || !schedulePreview || !types[editor?.type] || (isNodeJob(editor?.type) && editorTargetChanged)" @click="saveEditor"><Loader2 v-if="saving" class="w-4 h-4 animate-spin" /><Save v-else class="w-4 h-4" />{{ editingId ? '保存修改' : '创建任务' }}</button>
       </template>
+    </BaseModal>
+    <BaseModal :show="!!reviewTarget" :close-disabled="reviewing" title="核对执行结果" size-class="max-w-[calc(100vw-2rem)] sm:max-w-lg flex max-h-[88vh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4 space-y-3" @close="closeReview">
+      <template v-if="reviewTarget">
+        <p class="text-sm text-surface-200">{{ reviewTarget.name }} · {{ jobScopeLabel(reviewTarget) }}</p>
+        <p class="text-xs text-muted break-words">开始于 {{ formatTimestamp(reviewTarget.pendingRun.startedAt) }}<br />运行记录：{{ reviewTarget.pendingRun.id }}</p>
+        <p class="scope-callout">请先检查实际目标和执行日志。保存核对说明仅解除本次阻塞，计划保持停用；不会再次执行，也不会把原始记录标为成功。</p>
+        <p v-if="reviewError" class="alert-error" role="alert">{{ reviewError }}</p>
+        <fieldset :disabled="reviewing" class="space-y-3">
+          <div class="cron-field"><label for="cron-review-note">核对说明</label><textarea id="cron-review-note" v-model="reviewNote" class="input min-h-28" maxlength="2000" placeholder="记录检查了哪些目标、确认的实际结果和后续处理（至少 5 字）" /></div>
+          <label class="flex items-start gap-2 text-sm"><input v-model="reviewConfirmed" type="checkbox" class="mt-1" />我已检查实际结果，理解保存后计划仍保持停用。</label>
+        </fieldset>
+      </template>
+      <template #footer><button class="btn-secondary" :disabled="reviewing" @click="closeReview">取消</button><button class="btn-primary" :disabled="reviewing || !reviewConfirmed || reviewNote.trim().length < 5" @click="confirmReview"><Loader2 v-if="reviewing" class="h-4 w-4 animate-spin" />保存核对说明</button></template>
     </BaseModal>
     <ConfirmDialog
       :show="!!removeTarget"
@@ -182,6 +201,26 @@ const recordingWarnings = ref([]);
 function showRecordingWarnings(result) {
   recordingWarnings.value = [...new Set((Array.isArray(result?.warnings) ? result.warnings : []).map(warning => typeof warning?.message === 'string' ? warning.message.slice(0, 500) : '').filter(Boolean))].slice(0, 5);
   return recordingWarnings.value.length > 0;
+}
+const reviewTarget = ref(null), reviewNote = ref(''), reviewConfirmed = ref(false), reviewError = ref(''), reviewing = ref(false);
+function openReview(job) {
+  if (job.pendingRun?.status !== 'outcome_unknown' || pendingJobs.value.has(job.id)) return;
+  reviewTarget.value = job; reviewNote.value = ''; reviewConfirmed.value = false; reviewError.value = '';
+}
+function closeReview() { if (!reviewing.value) reviewTarget.value = null; }
+async function confirmReview() {
+  const job = reviewTarget.value;
+  if (!job || reviewing.value || !reviewConfirmed.value || reviewNote.value.trim().length < 5) return;
+  reviewing.value = true; pendingJobs.value.add(job.id); reviewError.value = ''; recordingWarnings.value = [];
+  try {
+    const updated = await api.reconcileCronJob(job.id, { runId: job.pendingRun.id, confirm: 'ACKNOWLEDGE_CRON_RUN', note: reviewNote.value.trim() });
+    if (disposed) return;
+    applyConfirmedJob(updated); reviewTarget.value = null;
+    message.value = `「${job.name}」已核对，计划仍停用。`; actionError.value = '';
+    showRecordingWarnings(updated); toast.success('已保存核对说明，计划仍停用');
+    await load();
+  } catch (e) { if (!disposed) reviewError.value = e.message || '核对说明保存失败，请保留内容后重试'; }
+  finally { reviewing.value = false; pendingJobs.value.delete(job.id); }
 }
 const feedbackEl = ref(null);
 const editor = ref(null);
@@ -301,7 +340,7 @@ function openCreate(preset) {
   editorError.value = '';
 }
 function openEdit(job) {
-  if (pendingJobs.value.has(job.id) || runningId.value === job.id) return;
+  if (job.pendingRun || pendingJobs.value.has(job.id) || runningId.value === job.id) return;
   resetAgentContext();
   editingId.value = job.id;
   editor.value = { name: job.name, type: job.type, cron: job.cron, enabled: job.enabled, hostId: job.target?.hostId || currentTarget.value?.hostId || '', connectionRevision: job.target?.connectionRevision || '',
@@ -351,7 +390,7 @@ async function saveEditor() {
   }
 }
 async function runNow(job) {
-  if (runningId.value || pendingJobs.value.has(job.id)) return;
+  if (job.pendingRun || runningId.value || pendingJobs.value.has(job.id)) return;
   runningId.value = job.id;
   recordingWarnings.value = [];
   actionError.value = '';
@@ -359,6 +398,7 @@ async function runNow(job) {
   try {
     const result = await api.runCronJob(job.id);
     if (disposed) return;
+      if (result.requiresReview && result.job) applyConfirmedJob(result.job);
     message.value = `「${job.name}」${result.summary || '执行成功'}。`;
     if (showRecordingWarnings(result)) toast.info('执行完成，有附加提示');
     else toast.success(result.summary || '执行成功');
@@ -372,7 +412,7 @@ async function runNow(job) {
 async function toggleEnabled(job, event) {
   // Native checkboxes toggle before change fires; keep the confirmed value until the write succeeds.
   if (event?.target) event.target.checked = job.enabled;
-  if (pendingJobs.value.has(job.id) || runningId.value === job.id) return;
+  if (job.pendingRun || pendingJobs.value.has(job.id) || runningId.value === job.id) return;
   pendingJobs.value.add(job.id);
   recordingWarnings.value = [];
   try {
@@ -388,13 +428,13 @@ async function toggleEnabled(job, event) {
   } finally { pendingJobs.value.delete(job.id); }
 }
 async function removeJob(job) {
-  if (removing.value || pendingJobs.value.has(job.id) || runningId.value === job.id) return;
+  if (job.pendingRun || removing.value || pendingJobs.value.has(job.id) || runningId.value === job.id) return;
   removeError.value = '';
   removeTarget.value = job;
 }
 async function confirmRemove() {
   const job = removeTarget.value;
-  if (!job || removing.value || pendingJobs.value.has(job.id) || runningId.value === job.id) return;
+  if (!job || job.pendingRun || removing.value || pendingJobs.value.has(job.id) || runningId.value === job.id) return;
   removing.value = true;
   pendingJobs.value.add(job.id);
   recordingWarnings.value = [];

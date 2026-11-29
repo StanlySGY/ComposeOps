@@ -4,6 +4,7 @@ import {
   updateJob,
   deleteJob,
   runJobNow,
+  reconcileJob,
   listHistory,
   JOB_TYPES,
 } from '../services/cron-scheduler.js';
@@ -85,6 +86,18 @@ export default async function cronRoutes(fastify) {
       return recordCronOperation(result, { action: 'cron.delete', status: 'success', detail: request.params.id });
     } catch (error) {
       return reply.code(error.statusCode || 404).send({ error: 'cron_delete_failed', message: error.message });
+    }
+  });
+
+  fastify.post('/:id/reconcile', { schema: { params: idParams, body: {
+    type: 'object', additionalProperties: false, required: ['runId', 'confirm', 'note'],
+    properties: { runId: { type: 'string', minLength: 1, maxLength: 64 }, confirm: { const: 'ACKNOWLEDGE_CRON_RUN' }, note: { type: 'string', minLength: 5, maxLength: 2000 } },
+  } } }, async (request, reply) => {
+    try {
+      const job = await reconcileJob(request.params.id, request.body, request.principal?.username || request.principal?.id || 'admin');
+      return recordCronOperation(job, { action: 'cron.reconcile', status: 'success', projectId: job.target?.projectId, projectName: job.target?.projectName, detail: `${job.name} · 已核对运行 ${request.body.runId}，计划保持停用` });
+    } catch (error) {
+      return reply.code(error.statusCode || 503).send({ error: 'cron_reconcile_failed', message: error.statusCode ? error.message : '核对记录未能保存，计划仍暂停，请检查平台数据库后重试' });
     }
   });
 

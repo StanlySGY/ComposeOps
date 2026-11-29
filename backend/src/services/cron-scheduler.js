@@ -55,11 +55,19 @@ async function ensureFile() {
 }
 
 async function loadFile() {
-  const saved = db.prepare('SELECT payload FROM cron_state WHERE id = 1').get();
+  let data, saved;
   try {
+    saved = db.prepare('SELECT payload FROM cron_state WHERE id = 1').get();
     const raw = saved?.payload ?? await readFile(CRON_DATA_FILE, 'utf8');
-    const data = JSON.parse(raw);
-    if (!Array.isArray(data.jobs) || !Array.isArray(data.history)) throw new Error('任务文件结构无效');
+    data = JSON.parse(raw);
+    if (!Array.isArray(data?.jobs) || !Array.isArray(data?.history)) throw new SyntaxError('任务文件结构无效');
+  } catch (err) {
+    if (err.code === 'ENOENT') { fileState.loaded = true; return; }
+    const message = err instanceof SyntaxError ? '定时任务数据损坏，已阻止覆盖原文件' : '定时任务读取失败，已暂停调度，请检查平台数据库与文件权限';
+    try { addAlertEvent({ key: 'cron:persistence', title: '定时任务读取失败', detail: message, priority: 'danger', to: '/cron' }); } catch { /* Do not replace the original read failure. */ }
+    throw new Error(message, { cause: err });
+  }
+  try {
     jobs = data.jobs;
     history = data.history;
     // 升级时为从未运行过的旧任务建立固定起点，避免补跑历史任务。
@@ -68,14 +76,16 @@ async function loadFile() {
       if (JOB_TYPES[job.type]?.scope === 'host' && !job.target) {
         job.wasEnabledBeforeTargetBinding ??= job.enabled; job.enabled = false; job.targetRequired = true; initialized = true;
       }
+      if (job.pendingRun && (job.pendingRun.status !== 'outcome_unknown' || job.enabled)) {
+        markOutcomeUnknown(job, job.pendingRun, job.pendingRun.observedStatus || null, '进程中断或执行结果尚未确认，请核对实际目标后解除暂停');
+        initialized = true;
+      }
       if (!job.scheduleFromAt && !job.lastRunAt) { job.scheduleFromAt = Date.now(); initialized = true; }
     }
-    if (!saved || initialized) await persist();
+    if (!saved || initialized) persist();
     fileState.loaded = true;
   } catch (err) {
-    if (err.code === 'ENOENT') { fileState.loaded = true; return; }
-    addAlertEvent({ key: 'cron:persistence', title: '定时任务读取失败', detail: '原始任务文件已保留，请修复后重试', priority: 'danger', to: '/cron' });
-    throw new Error('定时任务数据损坏，已阻止覆盖原文件', { cause: err });
+    throw new Error('定时任务恢复状态保存失败，已暂停调度；请修复平台数据库后重试', { cause: err });
   }
 }
 
@@ -167,6 +177,7 @@ export async function updateJob(id, patch = {}) {
   const job = jobs.find(item => item.id === id);
   if (!job) throw Object.assign(new Error('任务不存在'), { statusCode: 404 });
   if (running.has(id) || editingJobs.has(id)) throw Object.assign(new Error('任务正在执行或修改，请稍后再编辑'), { statusCode: 409 });
+  assertRunReviewed(job);
   editingJobs.add(id);
   try {
     if (patch.cron !== undefined) validateCron(patch.cron);
@@ -196,6 +207,7 @@ export async function deleteJob(id) {
   if (running.has(id) || editingJobs.has(id)) throw Object.assign(new Error('任务正在执行或修改，请稍后再删除'), { statusCode: 409 });
   const index = jobs.findIndex((job) => job.id === id);
   if (index < 0) throw Object.assign(new Error('任务不存在'), { statusCode: 404 });
+  assertRunReviewed(jobs[index]);
   const nextJobs = jobs.filter((_, position) => position !== index);
   persist(nextJobs);
   jobs = nextJobs;
@@ -208,7 +220,7 @@ export async function listHistory(limit = 50) {
 }
 
 export function nextScheduledRun(job) {
-  if (!job.enabled) return null;
+  if (!job.enabled || job.pendingRun) return null;
   const anchor = Math.max(Number(job.scheduleFromAt) || Number(job.createdAt) || 0, Number(job.lastRunAt) || 0);
   return anchor > 0 ? nextRunTime(job.cron, new Date(anchor)) : null;
 }
@@ -221,27 +233,63 @@ function enrich(job) {
 
 /* ---------------- 执行 ---------------- */
 
-async function recordRun(job, status, error = '', duration, summary = '') {
+function assertRunReviewed(job) {
+  if (job.pendingRun) throw Object.assign(new Error('上次执行结果待核对，请先检查实际目标并完成核对，不能直接重做、编辑或删除计划'), { statusCode: 409, code: 'cron_review_required' });
+}
+function runRow(job, run) {
+  return { id: run.id, jobId: job.id, jobName: job.name, type: run.type, scope: run.scope,
+    target: run.target,
+    hostId: run.target?.hostId || null, hostName: run.target?.hostName || null,
+    projectId: run.target?.projectId || null, projectName: run.target?.projectName || null,
+    status: run.status, error: run.reason || '', summary: '', observedStatus: run.observedStatus || null,
+    observedError: run.observedError || '', observedSummary: run.observedSummary || '', durationMs: null, at: run.startedAt, trigger: run.trigger };
+}
+function replaceRunHistory(row) {
+  return [row, ...history.filter(item => item.id !== row.id)].slice(0, 200);
+}
+function markOutcomeUnknown(job, run, observedStatus, reason, evidence = {}) {
+  const pending = { ...run, ...evidence, status: 'outcome_unknown', observedStatus, reason, interruptedAt: run.interruptedAt || Date.now() };
+  Object.assign(job, { pendingRun: pending, enabled: false, lastStatus: 'outcome_unknown', lastRunAt: run.startedAt, lastError: reason });
+  const previous = history.find(item => item.id === run.id) || runRow(job, run);
+  history = replaceRunHistory({ ...previous, ...evidence, status: 'outcome_unknown', error: reason, observedStatus });
+}
+function beginRun(job, trigger) {
+  assertRunReviewed(job);
+  const run = { id: randomBytes(12).toString('hex'), status: 'running', startedAt: Date.now(), trigger,
+    type: job.type, scope: jobScope(job), target: job.target ? structuredClone(job.target) : null };
+  const next = { ...job, pendingRun: run }, nextHistory = replaceRunHistory(runRow(job, run));
+  try { persist(jobs.map(item => item === job ? next : item), nextHistory); }
+  catch (cause) { throw Object.assign(new Error('无法保存本次执行开始记录，尚未执行任务，请检查平台数据库后重试', { cause }), { statusCode: 503, code: 'cron_start_not_saved' }); }
+  Object.assign(job, next); history = nextHistory;
+  return run;
+}
+
+export async function reconcileJob(id, input = {}, actor = 'admin') {
+  const job = await getJob(id);
+  if (!job) throw Object.assign(new Error('任务不存在'), { statusCode: 404 });
+  if (running.has(id) || editingJobs.has(id)) throw Object.assign(new Error('任务正在执行或修改，不能提前核对'), { statusCode: 409 });
+  const pending = job.pendingRun;
+  if (!pending || pending.status !== 'outcome_unknown' || input.runId !== pending.id) throw Object.assign(new Error('待核对的执行记录已变化，请重新读取'), { statusCode: 409 });
+  const note = String(input.note || '').trim();
+  if (input.confirm !== 'ACKNOWLEDGE_CRON_RUN' || note.length < 5 || note.length > 2000) throw Object.assign(new Error('请确认已核对实际结果，并填写 5 至 2000 字的核对说明'), { statusCode: 400 });
+  const at = Date.now(), previous = history.find(item => item.id === pending.id) || runRow(job, pending);
+  const reviewed = { ...previous, status: 'outcome_unknown', review: { at, actor: String(actor).slice(0, 160), note: redactSecrets(note) } };
+  const next = { ...job, pendingRun: null, enabled: false, scheduleFromAt: at };
+  const nextHistory = replaceRunHistory(reviewed);
+  persist(jobs.map(item => item === job ? next : item), nextHistory);
+  Object.assign(job, next); history = nextHistory;
+  return enrich(job);
+}
+
+async function recordRun(job, pending, status, error = '', summary = '') {
   const safeSummary = redactSecrets(String(summary || '')).slice(0, 2000);
-  job.lastRunAt = Date.now();
-  job.lastStatus = status;
-  job.lastError = error ? String(error).slice(0, 300) : null;
-  const run = {
-    id: randomBytes(4).toString('hex'),
-    jobId: job.id,
-    jobName: job.name,
-    type: job.type,
-    scope: jobScope(job), hostId: job.target?.hostId || null, hostName: job.target?.hostName || null,
-    projectId: job.target?.projectId || null, projectName: job.target?.projectName || null,
-    status,
-    summary: safeSummary,
-    error: error ? String(error).slice(0, 500) : '',
-    durationMs: Math.round(duration),
-    at: Date.now(),
-  };
-  history.unshift(run);
-  history = history.slice(0, 200);
-  await persist();
+  const safeError = redactSecrets(String(error || '')).slice(0, 2000), duration = Date.now() - pending.startedAt;
+  const next = { ...job, pendingRun: null, lastRunAt: Date.now(), lastStatus: status, lastError: safeError ? safeError.slice(0, 300) : null };
+  const run = { ...(history.find(item => item.id === pending.id) || runRow(job, pending)), status,
+    summary: safeSummary, error: safeError.slice(0, 500), durationMs: Math.round(duration), finishedAt: Date.now() };
+  const nextHistory = replaceRunHistory(run);
+  persist(jobs.map(item => item === job ? next : item), nextHistory);
+  Object.assign(job, next); history = nextHistory;
   const warnings = [];
   try {
     recordEvent({ eventType: 'cron', source: 'cron', title: `定时任务${status === 'success' ? '完成' : '失败'} · ${job.name}`, detail: error || safeSummary || `${Math.round(duration)} ms`, severity: status === 'success' ? 'info' : 'warning', status: status === 'success' ? 'resolved' : 'open', payload: { jobId: job.id, runId: run.id, to: `/cron?job=${encodeURIComponent(job.id)}&from=ops-center` } });
@@ -270,19 +318,32 @@ async function recordRun(job, status, error = '', duration, summary = '') {
 }
 
 async function executeJob(job) {
-  const started = Date.now();
-  try {
-    if (jobScope(job) === 'project') return await withProjectOperationLock(job.target?.projectId, async () => {
-      const project = await resolveScheduledProject(job.target, job.type);
-      return executeJobBody(job, [project], () => assertScheduledProject(job.target, job.type));
-    });
-    return await executeJobBody(job);
-  } catch (error) {
+  if (jobScope(job) === 'project') return withProjectOperationLock(job.target?.projectId, async () => {
+    const project = await resolveScheduledProject(job.target, job.type);
+    return executeJobBody(job, [project], () => assertScheduledProject(job.target, job.type));
+  });
+  return executeJobBody(job);
+}
+function unrecordedOutcome(job, pending, status, recordError, evidence) {
+  markOutcomeUnknown(job, pending, status, `任务${status === 'success' ? '已完成' : '执行失败'}，但结果未能保存；计划已暂停，请核对实际目标后处理`, evidence);
+  const warnings = [];
+  addCronWarning(warnings, 'run_not_recorded', recordError);
+  return warnings;
+}
+async function executeTrackedJob(job, trigger) {
+  const pending = beginRun(job, trigger);
+  let summary;
+  try { summary = await executeJob(job); }
+  catch (error) {
     let warnings;
-    try { warnings = await recordRun(job, 'failed', error.message, Date.now() - started); }
-    catch (recordError) { warnings = []; addCronWarning(warnings, 'run_not_recorded', recordError); }
+    try { warnings = await recordRun(job, pending, 'failed', error.message); }
+    catch (recordError) { warnings = unrecordedOutcome(job, pending, 'failed', recordError, { observedError: redactSecrets(String(error.message || '')).slice(0, 2000) }); }
     throw withCronFailureWarnings(error, warnings);
   }
+  let warnings;
+  try { warnings = await recordRun(job, pending, 'success', '', summary); }
+  catch (recordError) { warnings = unrecordedOutcome(job, pending, 'success', recordError, { observedSummary: redactSecrets(String(summary || '')).slice(0, 2000) }); }
+  return { ok: true, summary, ...(warnings.length ? { warnings } : {}), ...(job.pendingRun ? { requiresReview: true, pendingRunId: pending.id, job: enrich(job) } : {}) };
 }
 
 async function executeJobBody(job, fixedProjects, beforeEffect = async () => {}) {
@@ -392,30 +453,24 @@ export async function runJobNow(id) {
   const job = await getJob(id);
   if (!job) throw Object.assign(new Error('任务不存在'), { statusCode: 404 });
   if (running.has(job.id) || editingJobs.has(job.id)) throw Object.assign(new Error('该任务正在执行中'), { statusCode: 409 });
+  assertRunReviewed(job);
   running.add(job.id);
-  const started = Date.now();
-  try {
-    const summary = await executeJob(job);
-    const warnings = await recordRun(job, 'success', '', Date.now() - started, summary);
-    return { ok: true, summary, ...(warnings.length ? { warnings } : {}) };
-  } finally {
-    running.delete(job.id);
-  }
+  try { return await executeTrackedJob(job, 'manual'); }
+  finally { running.delete(job.id); }
 }
 
 export async function tick() {
+  // A failed load/recovery must never dispatch from a partially populated cache.
+  try { await ensureFile(); }
+  catch (error) { console.error('[cron-scheduler] 调度状态未就绪，跳过本轮:', redactSecrets(error.message)); return; }
   const now = Date.now();
   for (const job of jobs) {
-    if (!job.enabled || running.has(job.id) || editingJobs.has(job.id) || targetError(job)) continue;
+    if (!job.enabled || job.pendingRun || running.has(job.id) || editingJobs.has(job.id) || targetError(job)) continue;
     const next = nextScheduledRun(job);
     if (!next || next.getTime() > now) continue;
     running.add(job.id);
-    const started = Date.now();
-    executeJob(job)
-      .then(async (summary) => { await recordRun(job, 'success', '', Date.now() - started, summary); return summary; })
-      .catch((err) => {
-        console.error(`[cron-scheduler] Job ${job.name} (${job.id}) execution failed:`, err.message);
-      })
+    void executeTrackedJob(job, 'schedule')
+      .catch(error => console.error(`[cron-scheduler] Job ${job.name} (${job.id}) execution failed:`, redactSecrets(error.message)))
       .finally(() => running.delete(job.id));
   }
 }
