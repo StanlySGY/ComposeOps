@@ -17,6 +17,7 @@ async function fixture(t, stage) {
         const channel = accept(); channel.on('error', () => {});
         if (stage === 'stream') return;
         if (stage === 'disconnect') { client.end(); return; }
+        if (stage === 'no-exit') { channel.write('completion unknown'); channel.end(); return; }
         channel.write('你好'); channel.stderr.write('diagnostic'); channel.exit(3); channel.end();
       });
     }));
@@ -47,4 +48,12 @@ test('SSH 回调失败有清理，不留下未处理异常', async t => {
 test('SSH 外部取消覆盖会话建立，不需要等到命令句柄回调', async t => {
   const host = await fixture(t, 'session');
   await assert.rejects(sshExec(host, ['true'], { signal: AbortSignal.timeout(200), timeoutMs: 1000 }), { name: 'TimeoutError' });
+});
+
+
+test('SSH 正常关闭但缺少退出状态时保留未知，不能替换成普通失败', async t => {
+  const host = await fixture(t, 'no-exit');
+  const result = await sshExec(host, ['true']);
+  assert.equal(result.code, null);
+  assert.equal(result.stdout, 'completion unknown');
 });

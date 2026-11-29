@@ -38,7 +38,7 @@ function finish(observation, result, output) {
   const { job } = observation;
   const status = result.outcomeUnknown ? 'interrupted' : result.ok ? 'success' : 'failed';
   job.status = status; job.completed = 1; job.finishedAt = new Date().toISOString(); job.result = result;
-  Object.assign(job.items[0], { status, output, exitCode: result.outcomeUnknown ? null : result.ok ? 0 : 1, finishedAt: job.finishedAt });
+  Object.assign(job.items[0], { status, output, exitCode: result.outcomeUnknown ? null : Number.isInteger(result.code) ? result.code : result.ok ? 0 : 1, finishedAt: job.finishedAt });
   observation.finished = true;
   try { persistFinal(observation); } catch {
     job.persistenceWarning = STORAGE_WARNING;
@@ -109,7 +109,9 @@ export async function runDeploymentJob(jobId, execute) {
       projectId: error?.projectId || progress.projectId || item.projectId,
       workingDir: error?.workingDir || job.context.workingDir,
       directoryCreated: !!error?.directoryCreated || !!progress.directoryCreated, filesCreated: !!error?.filesCreated || !!progress.filesCreated,
-      outcomeUnknown: error?.code === 'STREAM_CLOSED' || error?.name === 'AbortError' || error?.statusCode === 504,
+      stage: error?.stage, warnings: error?.warnings,
+      outcomeUnknown: typeof error?.outcomeUnknown === 'boolean' ? error.outcomeUnknown
+        : error?.code === 'STREAM_CLOSED' || error?.name === 'AbortError' || error?.statusCode === 504,
     });
   }
   accepting = false;
@@ -137,7 +139,7 @@ export function streamDeploymentJob(reply, jobId) {
     if (output !== previous) { send('output', output); previous = output; }
     if (job.result?.phase) send('phase', job.result);
     if (!['queued', 'running'].includes(job.status)) {
-      send('result', job.result); send('exit', { code: job.status === 'success' ? 0 : 1 });
+      send('result', job.result); send('exit', { code: job.result?.outcomeUnknown ? null : job.items[0]?.exitCode ?? (job.status === 'success' ? 0 : 1) });
       cleanup();
       try { reply.raw.end(); } catch { /* A broken observer cannot affect the task. */ }
     }

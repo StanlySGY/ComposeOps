@@ -55,7 +55,7 @@ function dependencies({ hostType = 'local', containers = [], codes = {} } = {}) 
     runWorkspaceComposeArgs: async (project, args, onOutput, options) => {
       state.composeCalls.push({ project, args, options });
       const phase = args[0];
-      const code = codes[phase] ?? 0;
+      const code = Object.hasOwn(codes, phase) ? codes[phase] : 0;
       if (code !== 0) onOutput('stderr', phase + ' failed\n');
       return code;
     },
@@ -198,4 +198,64 @@ test('节点切换或期望节点不匹配时拒绝部署', async () => {
     (error) => error.statusCode === 409 && error.code === 'HOST_CHANGED',
   );
   assert.equal(state.workspaceCalls, 0);
+});
+
+
+test('部署已完成时历史记录异常只能留下固定警告，不改写实际结果', async () => {
+  const { deps, state } = dependencies();
+  deps.addOperation = () => { throw new Error('SECRET=history-sensitive-value'); };
+  const output = [];
+  const result = await createCustomComposeProject(input(), { dependencies: deps, onOutput: (_, text) => output.push(text) });
+  assert.equal(result.ok, true);
+  assert.equal(state.composeCalls.filter(call => call.args[0] === 'up').length, 1);
+  assert.ok(result.warnings.some(warning => /操作历史/.test(warning)));
+  assert.match(output.join(''), /操作历史/);
+  assert.doesNotMatch(JSON.stringify({ result, output }), /history-sensitive-value/);
+});
+
+test('历史记录与最终缓存刷新失败不覆盖原始部署异常和已写文件证据', async () => {
+  const { deps, state } = dependencies();
+  const failure = Object.assign(new Error('compose failed'), { code: 'TEST_DEPLOY_FAILURE' });
+  const originalRun = deps.runWorkspaceComposeArgs;
+  deps.runWorkspaceComposeArgs = async (...args) => { await originalRun(...args); if (args[1][0] === 'up') throw failure; return 0; };
+  deps.addOperation = () => { throw new Error('history failed'); };
+  deps.invalidateScanCache = () => { if (++state.invalidations > 1) throw new Error('cache failed'); };
+  await assert.rejects(createCustomComposeProject(input(), { dependencies: deps }), error => {
+    assert.equal(error, failure);
+    assert.equal(error.filesCreated, true);
+    assert.equal(error.directoryCreated, true);
+    assert.equal(error.warnings.length, 2);
+    assert.equal(error.outcomeUnknown, true);
+    return true;
+  });
+  assert.equal(state.composeCalls.filter(call => call.args[0] === 'up').length, 1);
+});
+
+test('未知拉取与启动退出状态保留待核对结果，校验失败不会误报启动', async () => {
+  for (const phase of ['config', 'pull', 'up']) {
+    for (const code of [124, 137, 143, null, undefined]) {
+      const { deps, state } = dependencies({ codes: { [phase]: code } });
+      const result = await createCustomComposeProject(input(), { dependencies: deps });
+      assert.equal(result.ok, false, phase + ':' + code);
+      assert.equal(result.outcomeUnknown, phase !== 'config', phase + ':' + code);
+      assert.equal(state.composeCalls.at(-1).args[0], phase);
+      if (phase !== 'config') {
+        assert.match(result.message, /核对/);
+        assert.doesNotMatch(result.message, /后重试/);
+      }
+    }
+  }
+});
+
+test('明确的 Compose 失败仍报告失败，主配置登记异常不得被吞掉', async () => {
+  const { deps, state } = dependencies({ codes: { up: 17 } });
+  const failed = await createCustomComposeProject(input(), { dependencies: deps });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.outcomeUnknown, false);
+  assert.equal(failed.code, 17);
+  const failure = new Error('主项目登记失败');
+  deps.registerCustomComposeProject = () => { throw failure; };
+  deps.addOperation = () => { throw new Error('次要历史失败'); };
+  await assert.rejects(createCustomComposeProject(input(), { dependencies: deps }), error => error === failure);
+  assert.equal(state.composeCalls.filter(call => call.args[0] === 'up').length, 1);
 });

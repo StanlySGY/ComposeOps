@@ -166,3 +166,13 @@ test('workspace exec: 启动卡住后迟到的输出流立即销毁', async () =
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(stream.destroyed, true);
 });
+
+
+test('workspace exec: 未收到有效退出状态或进程仍在运行时不能假造结果', async () => {
+  for (const inspection of [{ ExitCode: null }, {}, { ExitCode: 0, Running: true }, { ExitCode: -1 }]) {
+    const result = await execInRunner({ async exec() { return {
+      async start() { return Readable.from([]); }, async inspect() { return inspection; },
+    }; } }, ['true'], { timeoutMs: 500 });
+    assert.equal(result.code, null, JSON.stringify(inspection));
+  }
+});

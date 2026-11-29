@@ -28,6 +28,11 @@
 - Agent 增强二批(借鉴 EnsoCode/OneSSH):**值级脱敏** `lib/secret-redactor.js`——工具结果/挂载日志/页面状态/用户消息先收割敏感值(KEY=VALUE 且键名命中敏感正则),出站文本统一 `redactSecrets`(已知值 + sk-/ghp_/xox/AKIA/Bearer 静态形态 → `[REDACTED]`);**后台任务** `agent/background-tasks.js`——`compose.up/pull` 支持 `background: true` 立即返回 taskId(后台路径超时放宽 15 分钟),`task.list/output/stop` 三工具,完成后同会话下一轮 LLM 调用前搭车注入 `<background-task-update>`(pre-call drain,无送达黑洞;compose 模式可真杀子进程,workspace 模式断流伪停止,containers 模式只标记);**静默轮次恢复**——模型空轮(无文本无工具)剔掉后 system 追加一次性 nudge 重跑,第二次静默按失败收场;**会话压缩** `agent/compaction.js`——确定性事实抽取为种子的固定格式摘要(模型失败回退纯事实),`POST /ai/agent/compact` 推进分界并落 `compact_summary`,引擎每轮把摘要注入 system,工作台会话菜单有"压缩历史"按钮;**记忆 OneSSH 式**——`listAiMemories` 按 importance×veracity 权重×72h 半衰期 recency 加权召回,`recordAiMemoryRecall` 只在 memory.search 显式检索时计数(被动注入不计数,防 recall_count 通胀),`sleepAiMemories` 去重/衰减(30 天未用 ×0.9)/清理(90 天未召回低价值),`memory.save` 支持 importance/veracity。
 - 路由层:`router.js` 的 `preloadRouteChunks()` 在空闲时预取全部 chunk;App.vue 对需要连续上下文的页面做 keep-alive,包括服务/日志/拓扑与重编辑页面。服务/日志页在 `onDeactivated` 中暂停 WebSocket/SSE/轮询,并在 `onActivated` 恢复;ServiceProjectCard 的容器指标订阅也必须配对释放/恢复。新增实时/定时页面时不得只加入缓存白名单,必须实现并测试激活/失活资源生命周期。共享 `.app-main` 滚动位置按路由名保存和恢复;服务/拓扑进入日志时传入 `from` 来源,日志查询变化只更新当前日志上下文,离开日志页或无查询参数的导航不得误清空上下文。页面切换走 `page-fade` 过渡。
 
+## 部署结果
+
+- 自定义 Compose 与源码部署通过 `deployment-outcomes.js` 保存固定的次要历史/最终缓存警告，不能覆盖主命令结果或原始异常；授权、项目登记、命令与主任务结果保存不得因此容错。warnings 需要保留在创建窗口、任务详情和输出中。
+- 拉取/启动变更阶段缺失退出码或超时/终止（124、137、143）标为 outcomeUnknown 并停止后续执行；只读校验错误显式标为非未知，不得推断启动已发生。SSH 无退出状态、Docker 仍运行时保留 null，不能用 1 或 0 代替；SSE 也保留未知退出码。
+
 ## 批量请求回执
 
 - 新批量请求使用 UUID requestId + expectedHostId，固定任务 ID 为 batch-UUID。有序去重项目列表、动作、节点共同绑定请求指纹；同请求只返回原任务，参数冲突拒绝。不得因为 queued、interrupted 或节点已切换而再次派发。

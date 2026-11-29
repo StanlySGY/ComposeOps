@@ -57,3 +57,32 @@ test('创建前失败保留无副作用状态，超时则标为结果未知', as
     assert.equal(result.status, unknown ? 'interrupted' : 'failed');
   }
 });
+
+
+test('任务保留执行器的结果判定、阶段与次要记录警告', async () => {
+  for (const unknown of [false, true]) {
+    const job = createDeploymentJob({ action: 'source.deploy', project, hostId: 'local', execute: async () => {
+      throw Object.assign(new Error('fixture error'), { statusCode: 504, outcomeUnknown: unknown,
+        stage: unknown ? '构建并启动' : '检查仓库', warnings: ['操作历史未保存，请勿仅因此重复部署。'] });
+    } });
+    const result = await finished(job.id);
+    assert.equal(result.status, unknown ? 'interrupted' : 'failed');
+    assert.equal(result.result.outcomeUnknown, unknown);
+    assert.equal(result.result.stage, unknown ? '构建并启动' : '检查仓库');
+    assert.equal(result.result.warnings.length, 1);
+  }
+});
+
+
+test('SSE 保留未知退出状态和真实非零退出码，观察不能制造命令结果', async () => {
+  for (const result of [{ ok: false, outcomeUnknown: true, code: 124 }, { ok: false, code: 17 }, { ok: true, warnings: ['操作历史未保存'] }]) {
+    const job = createDeploymentJob({ action: 'compose.create', project, hostId: 'local', execute: async () => result });
+    const persisted = await finished(job.id), frames = [];
+    const raw = Object.assign(new EventEmitter(), { writeHead() {}, write(frame) { frames.push(JSON.parse(frame.slice(6))); }, end() {} });
+    streamDeploymentJob({ raw }, job.id);
+    const expected = result.outcomeUnknown ? null : result.ok ? 0 : 17;
+    assert.equal(persisted.items[0].exitCode, expected);
+    assert.equal(frames.find(frame => frame.type === 'exit').data.code, expected);
+    assert.deepEqual(frames.find(frame => frame.type === 'result').data.warnings, result.warnings);
+  }
+});

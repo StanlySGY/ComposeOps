@@ -3,6 +3,9 @@ import { assertProjectHostUnchanged } from './docker-hosts.js';
 import { execInRunner, withRunner } from './compose-workspace.js';
 import { composeProjectOptions } from './compose-runner.js';
 import { withProjectOperationLock } from './project-operation-lock.js';
+import { addOperation } from '../lib/db.js';
+import { invalidateScanCache } from './scanner.js';
+import { recordDeploymentCompletion, isUncertainDeploymentExit } from './deployment-outcomes.js';
 
 const GIT_TIMEOUT_MS = 120_000;
 const COMPOSE_CONFIG_TIMEOUT_MS = 60_000;
@@ -12,14 +15,23 @@ function outputText(result) {
   return redactSecrets(String(result?.stderr || result?.stdout || '')).trim().slice(-4000);
 }
 
-async function runChecked(runCommand, onOutput, label, args, timeoutMs) {
+async function runChecked(runCommand, onOutput, label, args, timeoutMs, mutation = false) {
   onOutput('stdout', '\n[' + label + '] ' + args.join(' ') + '\n');
-  const result = await runCommand(args, { timeoutMs });
-  if (result.code !== 0) {
+  let result;
+  try { result = await runCommand(args, { timeoutMs }); }
+  catch (error) {
+    error.stage = label;
+    error.outcomeUnknown = mutation && error.executionStarted !== false;
+    if (error.outcomeUnknown) error.message = label + '执行结果需核对，远端命令可能仍在执行；请勿直接重复部署：' + redactSecrets(error.message || '命令连接中断');
+    throw error;
+  }
+  if (result?.code !== 0) {
     const detail = outputText(result);
+    const outcomeUnknown = mutation && isUncertainDeploymentExit(result?.code);
     throw Object.assign(
-      new Error(label + '失败 (exit ' + (result.code ?? 'unknown') + ')' + (detail ? '：\n' + detail : '')),
-      { statusCode: 422, code: 'SOURCE_DEPLOY_STEP_FAILED', stage: label },
+      new Error(label + (outcomeUnknown ? '执行结果需核对，远端命令可能仍在执行；请勿直接重复部署' : '失败') +
+        ' (exit ' + (result?.code ?? 'unknown') + ')' + (detail ? '：\n' + detail : '')),
+      { statusCode: 422, code: outcomeUnknown ? 'SOURCE_DEPLOY_OUTCOME_UNKNOWN' : 'SOURCE_DEPLOY_STEP_FAILED', stage: label, outcomeUnknown },
     );
   }
   return result;
@@ -50,7 +62,9 @@ export async function executeSourceDeployment(project, { runCommand, onOutput = 
   if (!branch) throw Object.assign(new Error('当前处于 detached HEAD，无法安全执行 git pull；请先切回跟踪分支'), { statusCode: 409, code: 'SOURCE_DEPLOY_DETACHED_HEAD' });
 
   onOutput('stdout', '\n[检查远端跟踪分支]\n');
-  const upstreamResult = await runCommand(git('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'), { timeoutMs: GIT_TIMEOUT_MS });
+  let upstreamResult;
+  try { upstreamResult = await runCommand(git('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'), { timeoutMs: GIT_TIMEOUT_MS }); }
+  catch (error) { error.outcomeUnknown = false; error.stage = '检查远端跟踪分支'; throw error; }
   const upstream = String(upstreamResult.stdout || '').trim();
   if (upstreamResult.code !== 0 || !upstream) {
     throw Object.assign(new Error('当前分支没有可用的 upstream，无法执行 git pull'), { statusCode: 409, code: 'SOURCE_DEPLOY_NO_UPSTREAM' });
@@ -74,7 +88,7 @@ export async function executeSourceDeployment(project, { runCommand, onOutput = 
     throw Object.assign(new Error('无法读取更新前的 Git commit，已停止部署'), { statusCode: 409, code: 'SOURCE_DEPLOY_INVALID_HEAD' });
   }
 
-  await runChecked(runCommand, onOutput, '拉取源码 (git pull --ff-only)', git('pull', '--ff-only'), GIT_TIMEOUT_MS);
+  await runChecked(runCommand, onOutput, '拉取源码 (git pull --ff-only)', git('pull', '--ff-only'), GIT_TIMEOUT_MS, true);
 
   const afterResult = await runChecked(runCommand, onOutput, '记录更新后版本', git('rev-parse', 'HEAD'), GIT_TIMEOUT_MS);
   const afterCommit = String(afterResult.stdout || '').trim();
@@ -89,7 +103,7 @@ export async function executeSourceDeployment(project, { runCommand, onOutput = 
 
   const compose = ['docker', 'compose', '--project-directory', root, ...composeProjectOptions(project, project.composeFiles)];
   await runChecked(runCommand, onOutput, '校验 Compose 配置', [...compose, 'config', '--quiet'], COMPOSE_CONFIG_TIMEOUT_MS);
-  await runChecked(runCommand, onOutput, '构建并启动服务 (docker compose up -d --build)', [...compose, 'up', '-d', '--build'], COMPOSE_BUILD_TIMEOUT_MS);
+  await runChecked(runCommand, onOutput, '构建并启动服务 (docker compose up -d --build)', [...compose, 'up', '-d', '--build'], COMPOSE_BUILD_TIMEOUT_MS, true);
 
   const result = { branch, upstream, beforeCommit, afterCommit, updated: beforeCommit !== afterCommit };
   onOutput('stdout', '\n源码更新与 Compose 构建启动命令已完成。\n分支：' + branch + ' (' + upstream + ')\n版本：' + beforeCommit.slice(0, 7) + ' → ' + afterCommit.slice(0, 7) + '\n请继续检查容器运行状态与应用健康情况；本操作不自动回退数据库或数据卷。\n');
@@ -113,4 +127,32 @@ export async function runSourceDeployment(project, { onOutput = () => {}, onExec
       return result;
     });
   });
+}
+
+
+/** The operation history is supplementary; the deployment job owns the result. */
+export async function runRecordedSourceDeployment(project, options = {}, dependencies = {}) {
+  const deploy = dependencies.runSourceDeployment || runSourceDeployment;
+  const warnings = [];
+  let output = '', ok = false;
+  const onOutput = (type, text) => {
+    output = (output + text).slice(-20000);
+    options.onOutput?.(type, text);
+  };
+  try {
+    const result = await deploy(project, { ...options, onOutput });
+    ok = true;
+    return { ...result, ok: true, warnings, projectId: project.id, workingDir: project.workingDir,
+      message: '源码更新与 Compose 构建启动命令已完成，请检查容器健康状态。' };
+  } catch (error) {
+    output = (output + '\n' + redactSecrets(error.message)).slice(-20000);
+    error.warnings = warnings;
+    throw error;
+  } finally {
+    recordDeploymentCompletion({ warnings, invalidate: dependencies.invalidateScanCache || invalidateScanCache,
+      recordOperation: dependencies.addOperation || addOperation, onOutput,
+      operation: { projectId: project.id, projectName: project.projectName, action: 'source.deploy',
+        status: ok ? 'success' : 'failed', detail: output },
+    });
+  }
 }

@@ -98,6 +98,7 @@
       <pre class="max-h-56 overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-[11px] leading-5 text-surface-300" aria-label="部署输出">{{ output || '等待输出…' }}</pre>
       <div v-if="result" class="border-t border-surface-800 p-3 text-xs leading-5" :class="result.ok ? 'text-status-ok' : 'text-status-warn'" role="status" aria-live="polite">
         {{ result.message }}
+        <ul v-if="result.warnings?.length" class="mt-2 space-y-1 text-status-warn" aria-label="部署附属记录警告"><li v-for="(warning, index) in result.warnings" :key="index">{{ warning }}</li></ul>
         <div v-if="persisted && result.projectId" class="mt-2 flex gap-3">
           <a class="text-status-info hover:underline" :href="'#' + deepLink('/compose', { projectId: result.projectId, hostId: resultHostId, from: 'services' })" @click="close">打开配置</a>
           <a class="text-status-info hover:underline" :href="'#' + deepLink('/services', { focus: result.projectId, hostId: resultHostId })" @click="close">查看项目</a>

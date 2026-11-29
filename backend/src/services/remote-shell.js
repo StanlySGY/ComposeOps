@@ -125,7 +125,7 @@ export function sshExec(host, args, { onOutput = () => {}, onExec = null, timeou
         if (stderrBytes < maxOutputBytes) { const part = chunk.subarray(0, maxOutputBytes - stderrBytes); stderr.push(part); stderrBytes += part.length; }
         try { onOutput('stderr', chunk.toString('utf8').slice(-20000)); } catch (failure) { finish(failure); }
       });
-      stream.on('close', code => finish(null, { code: code ?? 1, stdout: Buffer.concat(stdout).toString('utf8'), stderr: Buffer.concat(stderr).toString('utf8') }));
+      stream.on('close', code => finish(null, { code: Number.isInteger(code) && code >= 0 ? code : null, stdout: Buffer.concat(stdout).toString('utf8'), stderr: Buffer.concat(stderr).toString('utf8') }));
       if (typeof onExec === 'function') {
         try { onExec({ kill: () => finish(Object.assign(new Error('远端命令等待已取消，已执行操作需核对'), { name: 'AbortError' })) }); }
         catch (failure) { finish(failure); }

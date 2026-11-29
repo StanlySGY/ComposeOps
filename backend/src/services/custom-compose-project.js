@@ -8,6 +8,7 @@ import { composeProjectId } from './project-id.js';
 import { withNewWorkspace, putArchiveFile, runWorkspaceComposeArgs } from './compose-workspace.js';
 import { withProjectOperationLock } from './project-operation-lock.js';
 import { invalidateScanCache } from './scanner.js';
+import { recordDeploymentCompletion, isUncertainDeploymentExit } from './deployment-outcomes.js';
 import { validateYaml } from '../lib/files.js';
 
 const COMPOSE_FILE = 'docker-compose.yml';
@@ -147,6 +148,8 @@ export async function createCustomComposeProject(input = {}, options = {}) {
     let directoryCreated = false;
     let filesCreated = false;
     let operationSuccess = false;
+    let mutationPending = false, stage = 'preparing';
+    const warnings = [];
     const emitOutput = (type, text) => {
       const value = String(text || '');
       if (!value) return;
@@ -166,6 +169,7 @@ export async function createCustomComposeProject(input = {}, options = {}) {
 
       invalidate();
       assertCurrent();
+      stage = 'validating';
       onPhase({ phase: 'validating', projectId, projectName, workingDir });
       const validateCode = await runComposeArgs(project, ['config', '--quiet'], emitOutput, {
         onExec: (handle) => { onExec(handle); if (signal?.aborted) handle.kill?.('SIGTERM'); },
@@ -174,6 +178,7 @@ export async function createCustomComposeProject(input = {}, options = {}) {
       if (validateCode !== 0) {
         return {
           ok: false, code: validateCode, projectId, projectName, workingDir,
+          outcomeUnknown: false, stage, warnings,
           directoryCreated, filesCreated,
           message: 'Compose 配置校验失败；文件已保留，可在服务列表中打开配置修复。',
         };
@@ -181,30 +186,42 @@ export async function createCustomComposeProject(input = {}, options = {}) {
 
       assertCurrent();
       if (hasPullableImages(config)) {
+        stage = 'pulling';
         onPhase({ phase: 'pulling', projectId, projectName, workingDir });
+        mutationPending = true;
         const pullCode = await runComposeArgs(project, ['pull', '--ignore-buildable'], emitOutput, {
           onExec: (handle) => { onExec(handle); if (signal?.aborted) handle.kill?.('SIGTERM'); },
           timeoutMs: 15 * 60 * 1000,
         });
+        mutationPending = false;
         if (pullCode !== 0) {
+          const outcomeUnknown = isUncertainDeploymentExit(pullCode);
           return {
             ok: false, code: pullCode, projectId, projectName, workingDir,
+            outcomeUnknown, stage, warnings,
             directoryCreated, filesCreated,
-            message: '镜像拉取失败；项目目录和配置已保留，可检查镜像地址、凭据或网络后重试。',
+            message: outcomeUnknown
+              ? '镜像拉取结果需核对，远端命令可能仍在执行；文件已保留，本次未继续启动，请先检查节点上的拉取与镜像状态。'
+              : '镜像拉取失败；项目目录和配置已保留，可检查镜像地址、凭据或网络后重试。',
           };
         }
       }
 
       assertCurrent();
+      stage = 'starting';
       onPhase({ phase: 'starting', projectId, projectName, workingDir });
+      mutationPending = true;
       const code = await runComposeArgs(project, ['up', '-d', '--build'], emitOutput, {
         onExec: (handle) => { onExec(handle); if (signal?.aborted) handle.kill?.('SIGTERM'); },
         timeoutMs: 15 * 60 * 1000,
       });
+      mutationPending = false;
       assertCurrent();
       operationSuccess = code === 0;
+      const outcomeUnknown = isUncertainDeploymentExit(code);
       return {
         ok: operationSuccess,
+        outcomeUnknown, stage, warnings,
         code,
         projectId,
         projectName,
@@ -213,9 +230,14 @@ export async function createCustomComposeProject(input = {}, options = {}) {
         filesCreated,
         message: operationSuccess
           ? '项目配置已保存，镜像拉取与 Compose 启动命令已完成；请继续检查容器健康状态。'
+          : outcomeUnknown ? 'Compose 启动结果需核对，远端命令可能仍在执行；请检查项目与容器状态后再决定下一步。'
           : 'Compose 启动失败；项目目录和配置已保留，可在服务列表中打开配置修复。',
       };
     } catch (error) {
+      error.warnings = warnings;
+      error.stage = stage;
+      if (mutationPending) error.outcomeUnknown = error.executionStarted !== false;
+      else if (stage === 'validating') error.outcomeUnknown = false;
       error.directoryCreated ||= directoryCreated;
       error.projectId = projectId;
       error.projectName = projectName;
@@ -223,13 +245,9 @@ export async function createCustomComposeProject(input = {}, options = {}) {
       error.filesCreated = filesCreated;
       throw error;
     } finally {
-      invalidate();
-      recordOperation({
-        projectId,
-        projectName,
-        action: 'compose.create',
-        status: operationSuccess ? 'success' : 'failed',
-        detail: workingDir,
+      recordDeploymentCompletion({ warnings, invalidate, recordOperation, onOutput,
+        operation: { projectId, projectName, action: 'compose.create',
+          status: operationSuccess ? 'success' : 'failed', detail: workingDir },
       });
     }
   });

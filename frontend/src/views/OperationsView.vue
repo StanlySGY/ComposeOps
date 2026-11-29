@@ -100,6 +100,7 @@
           <p v-if="selectedJob.context?.hostName" class="my-2 text-xs text-muted">目标节点：{{ selectedJob.context.hostName }} · {{ selectedJob.context.workingDir }}</p>
           <p v-if="selectedJob.persistenceWarning" class="alert-warning my-2 text-xs" role="alert">{{ selectedJob.persistenceWarning }}</p>
           <p v-if="selectedJob.result?.message" class="my-2 text-xs" :class="selectedJob.result?.outcomeUnknown ? 'text-status-warn' : 'text-muted'">{{ selectedJob.result.message }}</p>
+          <ul v-if="selectedJob.result?.warnings?.length" class="my-2 space-y-1 text-xs text-status-warn" aria-label="部署附属记录警告"><li v-for="(warning, index) in selectedJob.result.warnings" :key="index">{{ warning }}</li></ul>
           <div class="progress"><span :style="{ width: `${jobProgress(selectedJob)}%` }"></span></div>
         </div>
         <div class="grid min-h-0 flex-1 md:grid-cols-[17rem_minmax(0,1fr)]">

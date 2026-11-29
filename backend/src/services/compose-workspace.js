@@ -492,7 +492,7 @@ async function executeDockerCommand(container, cmd, { input, onOutput, onExec, a
     // 退出检查也受同一命令期限约束。
     const result = await Promise.race([instance.inspect({ abortSignal }), cancelled]);
     return {
-      code: result.ExitCode ?? 1,
+      code: result.Running || !Number.isInteger(result.ExitCode) || result.ExitCode < 0 ? null : result.ExitCode,
       stdout: Buffer.concat(stdout).toString('utf8'),
       stderr: Buffer.concat(stderr).toString('utf8'),
     };

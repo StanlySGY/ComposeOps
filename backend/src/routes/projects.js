@@ -5,7 +5,7 @@ import { buildMountPlan } from '../services/mount-plan.js';
 import { readCompose, saveCompose } from '../services/compose-runner.js';
 import { browseHostDirectories, pruneWorkspaceRunners, readWorkspaceCompose, saveWorkspaceCompose } from '../services/compose-workspace.js';
 import { prepareProjectAction } from '../services/project-action-runner.js';
-import { runSourceDeployment } from '../services/source-deploy.js';
+import { runRecordedSourceDeployment } from '../services/source-deploy.js';
 import path from 'node:path';
 import { composeProjectId } from '../services/project-id.js';
 import { normalizeHostDirectory } from '../services/host-directory-paths.js';
@@ -744,18 +744,7 @@ export default async function projectRoutes(fastify, { imageUpgrade = upgradePro
     }
     const project = { ...found, host };
     const job = createDeploymentJob({ action: 'source.deploy', project, hostId: host.id, hostName: host.name,
-      execute: async options => {
-        let output = '', ok = false;
-        try {
-          const result = await runSourceDeployment(project, { onOutput: (type, text) => { output = (output + text).slice(-20000); options.onOutput(type, text); } });
-          ok = true;
-          return { ...result, ok: true, projectId: project.id, workingDir: project.workingDir, message: '源码更新与 Compose 构建启动命令已完成，请检查容器健康状态。' };
-        } catch (error) { output += '\n' + redactSecrets(error.message); throw error; }
-        finally {
-          invalidateScanCache();
-          addOperation({ projectId: project.id, projectName: project.projectName, action: 'source.deploy', status: ok ? 'success' : 'failed', detail: output });
-        }
-      },
+      execute: options => runRecordedSourceDeployment(project, options),
     });
     streamDeploymentJob(reply, job.id);
   });

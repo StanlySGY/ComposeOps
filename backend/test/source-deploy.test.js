@@ -1,7 +1,7 @@
 import './helpers/isolated-db.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { executeSourceDeployment } from '../src/services/source-deploy.js';
+import { executeSourceDeployment, runRecordedSourceDeployment } from '../src/services/source-deploy.js';
 
 const project = {
   id: 'source-deploy-test',
@@ -96,4 +96,91 @@ test('source deploy: build failure is reported and does not retry automatically'
   const { calls, runCommand } = commandHarness({ buildCode: 17 });
   await assert.rejects(executeSourceDeployment(project, { runCommand }), /构建并启动服务 .*失败/);
   assert.equal(calls.filter(call => call.args.includes('up')).length, 1);
+});
+
+
+test('source deploy: uncertain mutation completion requires reconciliation and never advances', async () => {
+  for (const command of ['pull', 'up']) {
+    for (const code of [124, 137, 143, null, undefined]) {
+      const harness = commandHarness();
+      const runCommand = async (args, options) => {
+        const result = await harness.runCommand(args, options);
+        return args.includes(command) ? { ...result, code } : result;
+      };
+      await assert.rejects(executeSourceDeployment(project, { runCommand }), error => {
+        assert.equal(error.outcomeUnknown, true, command + ':' + code);
+        assert.match(error.message, /核对/);
+        return true;
+      });
+      assert.equal(harness.calls.at(-1).args.includes(command), true);
+      assert.equal(harness.calls.filter(call => call.args.includes(command)).length, 1);
+    }
+  }
+});
+
+test('source deploy: transport loss distinguishes read-only preflight from mutations', async () => {
+  for (const command of ['--show-prefix', 'pull', 'config', 'up']) {
+    const harness = commandHarness();
+    const error = Object.assign(new Error('connection lost'), { statusCode: 504 });
+    const runCommand = async (args, options) => {
+      const result = await harness.runCommand(args, options);
+      if (args.includes(command)) throw error;
+      return result;
+    };
+    await assert.rejects(executeSourceDeployment(project, { runCommand }), failure => {
+      assert.equal(failure.outcomeUnknown, ['pull', 'up'].includes(command), command);
+      assert.equal(typeof failure.stage, 'string');
+      return true;
+    });
+    assert.equal(harness.calls.at(-1).args.includes(command), true);
+  }
+});
+
+
+test('source deploy: supplementary history and cache failures preserve completed deployment', async () => {
+  let calls = 0;
+  const output = [];
+  const result = await runRecordedSourceDeployment(project, { onOutput: (_, text) => output.push(text) }, {
+    runSourceDeployment: async () => { calls++; return { beforeCommit, afterCommit }; },
+    invalidateScanCache: () => { throw new Error('private-cache-detail'); },
+    addOperation: () => { throw new Error('private-history-detail'); },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.afterCommit, afterCommit);
+  assert.equal(result.warnings.length, 2);
+  assert.equal(calls, 1);
+  assert.match(output.join(''), /操作历史/);
+  assert.doesNotMatch(JSON.stringify({ result, output }), /private-(cache|history)-detail/);
+});
+
+test('source deploy: supplementary history failure cannot replace the original mutation error', async () => {
+  let calls = 0, recorded;
+  const failure = Object.assign(new Error('original command failure'), { outcomeUnknown: true, stage: '构建' });
+  await assert.rejects(runRecordedSourceDeployment(project, { onOutput: () => { throw new Error('observer failed'); } }, {
+    runSourceDeployment: async () => { calls++; throw failure; },
+    invalidateScanCache: () => {},
+    addOperation: operation => { recorded = operation; throw new Error('history failed'); },
+  }), error => {
+    assert.equal(error, failure);
+    assert.equal(error.outcomeUnknown, true);
+    assert.equal(error.stage, '构建');
+    assert.equal(error.warnings.length, 1);
+    return true;
+  });
+  assert.equal(calls, 1);
+  assert.equal(recorded.status, 'failed');
+});
+
+test('source deploy: completed steps keep normal history without warnings', async () => {
+  let recorded, invalidated = 0;
+  const result = await runRecordedSourceDeployment(project, {}, {
+    runSourceDeployment: async (_project, { onOutput }) => { onOutput('stdout', 'built fixture'); return { beforeCommit, afterCommit }; },
+    invalidateScanCache: () => { invalidated++; },
+    addOperation: operation => { recorded = operation; },
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.warnings, []);
+  assert.equal(invalidated, 1);
+  assert.equal(recorded.status, 'success');
+  assert.equal(recorded.detail, 'built fixture');
 });
