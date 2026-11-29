@@ -1,4 +1,5 @@
 import { getSetting, setSetting } from '../lib/db.js';
+import { verifyNotificationReceipt } from '../lib/notification-receipts.js';
 
 const CHANNEL_TYPES = ['bark', 'telegram', 'wecom', 'dingtalk', 'feishu', 'email', 'webhook'];
 
@@ -205,9 +206,12 @@ export async function postJson(url, body, headers = {}, options = {}) {
         body: payload,
         signal,
       });
-      // HTTP headers provide the receipt used by this generic transport. Release
-      // every response without buffering untrusted bodies or waiting for GC.
-      try { await response.body?.cancel(); } catch { /* Cleanup cannot invalidate a received acknowledgement. */ }
+      if (response.ok && options.receiptType) await verifyNotificationReceipt(response, options.receiptType);
+      else {
+        // Generic webhooks use HTTP acknowledgements. Release unused response
+        // bodies without buffering them or waiting for GC.
+        try { await response.body?.cancel(); } catch { /* Cleanup cannot invalidate a received acknowledgement. */ }
+      }
       if (!response.ok) {
         const retryAfter = response.headers?.get?.('retry-after');
         const seconds = retryAfter != null ? Number(retryAfter) : NaN;
@@ -227,6 +231,7 @@ export async function postJson(url, body, headers = {}, options = {}) {
           code: 'NOTIFICATION_OUTCOME_UNKNOWN', outcomeUnknown: true, retryable: false,
         });
       }
+      if (error.code === 'NOTIFICATION_OUTCOME_UNKNOWN' || error.code === 'NOTIFICATION_REJECTED') throw error;
       if (options.signal?.aborted) throw options.signal.reason || error;
       lastError = controller.signal.aborted ? controller.signal.reason || error : error;
       if (attempt + 1 >= attempts || !isRetryableNotificationError(lastError)) throw lastError;
@@ -241,22 +246,22 @@ export async function postJson(url, body, headers = {}, options = {}) {
 async function deliver(type, config, title, body) {
   if (type === 'bark') {
     if (!config.endpoint) throw new Error('未配置 Bark 地址');
-    await postJson(config.endpoint, { title, body, group: 'ComposeOps' });
+    await postJson(config.endpoint, { title, body, group: 'ComposeOps' }, {}, { receiptType: type });
   } else if (type === 'telegram') {
     if (!config.token || !config.chatId) throw new Error('未配置 Telegram Token/Chat ID');
     await postJson(`https://api.telegram.org/bot${config.token}/sendMessage`, {
       chat_id: config.chatId,
       text: `${title}\n${body}`,
-    });
+    }, {}, { receiptType: type });
   } else if (type === 'wecom') {
     if (!config.endpoint) throw new Error('未配置企业微信 Webhook');
-    await postJson(config.endpoint, { msgtype: 'text', text: { content: `${title}\n${body}` } });
+    await postJson(config.endpoint, { msgtype: 'text', text: { content: `${title}\n${body}` } }, {}, { receiptType: type });
   } else if (type === 'dingtalk') {
     if (!config.endpoint) throw new Error('未配置钉钉 Webhook');
-    await postJson(config.endpoint, { msgtype: 'text', text: { content: `${title}\n${body}` } });
+    await postJson(config.endpoint, { msgtype: 'text', text: { content: `${title}\n${body}` } }, {}, { receiptType: type });
   } else if (type === 'feishu') {
     if (!config.endpoint) throw new Error('未配置飞书 Webhook');
-    await postJson(config.endpoint, { msg_type: 'text', content: { text: `${title}\n${body}` } });
+    await postJson(config.endpoint, { msg_type: 'text', content: { text: `${title}\n${body}` } }, {}, { receiptType: type });
   } else if (type === 'webhook') {
     if (!config.endpoint) throw new Error('未配置 Webhook');
     await postJson(config.endpoint, { title, body, source: 'ComposeOps', timestamp: new Date().toISOString() });
