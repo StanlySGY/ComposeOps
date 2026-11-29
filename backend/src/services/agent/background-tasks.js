@@ -109,6 +109,8 @@ function toRuntimeTask(row) {
     resolveSettled: null,
     flushTimer: null,
     heartbeatTimer: null,
+    stopTimer: null,
+    executionStarted: false,
     dirtyOutput: false,
     result: row.result || {},
   };
@@ -123,21 +125,40 @@ function flushOutput(task) {
 function stopTimers(task) {
   if (task.flushTimer) clearInterval(task.flushTimer);
   if (task.heartbeatTimer) clearInterval(task.heartbeatTimer);
+  if (task.stopTimer) clearTimeout(task.stopTimer);
   task.flushTimer = null;
   task.heartbeatTimer = null;
+  task.stopTimer = null;
+}
+
+function requestChildStop(task) {
+  const child = task.child;
+  if (!child || typeof child.kill !== 'function' || child.exitCode !== null || child.signalCode != null || child.killed) return false;
+  let sent = false;
+  try { sent = child.kill('SIGTERM') === true; } catch { /* Do not expose OS errors or claim the signal was delivered. */ }
+  if (!sent) return false;
+  if (task.stopTimer) clearTimeout(task.stopTimer);
+  task.stopTimer = setTimeout(() => {
+    task.stopTimer = null;
+    if (task.status !== 'stopping' || task.child !== child || child.exitCode !== null || child.signalCode != null) return;
+    try { child.kill('SIGKILL'); } catch { /* Actual task settlement remains the source of truth. */ }
+  }, 5000);
+  task.stopTimer.unref?.();
+  return true;
 }
 
 function notifyTerminal(task) {
   emit(task, 'settled');
   emitDataEvent({ type: 'data_changed', source: 'background-task', projectId: task.projectId, hostId: task.hostId, taskId: task.id });
+  const resolved = ['completed', 'stopped'].includes(task.status);
   // 同时落入事件中心：用户不必重新打开原 Agent 会话才能看到后台任务结果。
   void import('../event-center.js').then(({ recordEvent }) => recordEvent({
     eventType: 'agent_task',
     source: 'agent_task',
-    title: `后台任务${task.status === 'completed' ? '完成' : task.status === 'failed' ? '失败' : '需要核对'} · ${task.label}`,
+    title: `后台任务${task.status === 'completed' ? '完成' : task.status === 'stopped' ? '已取消' : task.status === 'failed' ? '失败' : '需要核对'} · ${task.label}`,
     detail: task.error || `任务 ${task.id} · exit=${task.exitCode ?? 'unknown'}`,
-    severity: task.status === 'completed' ? 'info' : 'warning',
-    status: task.status === 'completed' ? 'resolved' : 'open',
+    severity: resolved ? 'info' : 'warning',
+    status: resolved ? 'resolved' : 'open',
     payload: { taskId: task.id, projectId: task.projectId, taskType: task.taskType, status: task.status },
   })).catch(() => {});
 }
@@ -184,17 +205,31 @@ export function createBackgroundTask({ id, sessionId = 0, projectId = null, host
   task.heartbeatTimer.unref?.();
 
   Promise.resolve()
-    .then(() => run((chunk) => { if (['running', 'stopping'].includes(task.status)) pushOutput(task, chunk); }, (child) => { task.child = child; }))
+    .then(() => {
+      if (task.status === 'stopping') {
+        task.status = 'stopped';
+        task.exitCode = null;
+        task.result = { cancelledBeforeStart: true };
+        task.error = '';
+        return;
+      }
+      task.executionStarted = true;
+      return run((chunk) => { if (['running', 'stopping'].includes(task.status)) pushOutput(task, chunk); }, (child) => {
+        task.child = child;
+        if (task.status === 'stopping') requestChildStop(task);
+      });
+    })
     .then((result) => {
+      if (!task.executionStarted) return;
       const exitCode = Number(result?.exitCode ?? result ?? 0);
       task.exitCode = Number.isFinite(exitCode) ? exitCode : 1;
       task.result = result && typeof result === 'object' ? result : { exitCode: task.exitCode };
+      if (result?.output) pushOutput(task, `\n${result.output}`);
       if (task.status === 'stopping') {
         task.status = 'outcome_unknown';
         task.error = '已请求终止，但执行环境未提供可验证的进程终止结果；请核对 Docker 实际状态。';
       } else {
         task.status = task.exitCode === 0 ? 'completed' : 'failed';
-        if (result?.output) pushOutput(task, `\n${result.output}`);
       }
     })
     .catch((error) => {
@@ -264,7 +299,7 @@ export async function waitForTaskOutput(taskId, waitMs = 0, { consume = true } =
   const task = getBackgroundTask(taskId);
   if (!task) throw Object.assign(new Error(`后台任务不存在:${taskId}`), { statusCode: 404 });
   const boundedWait = Math.min(Math.max(Number(waitMs) || 0, 0), 300000);
-  if (task.status === 'running' && task.settled && boundedWait > 0) {
+  if (['running', 'stopping'].includes(task.status) && task.settled && boundedWait > 0) {
     let timer;
     try {
       await Promise.race([
@@ -312,21 +347,15 @@ export function stopBackgroundTask(taskId) {
     return { stopped: true, killed: false, queued: true };
   }
   persist(task, { status: 'stopping' });
-  const child = task.child;
-  if (child && typeof child.kill === 'function' && child.exitCode === null && !child.killed) {
-    child.kill('SIGTERM');
-    setTimeout(() => {
-      try { if (child.exitCode === null) child.kill('SIGKILL'); } catch { /* 子进程可能已退出。 */ }
-    }, 5000).unref?.();
-    emit(task, 'stop_requested');
-    return { stopped: true, killed: true, pendingVerification: true };
-  }
+  const killed = requestChildStop(task);
   emit(task, 'stop_requested');
   return {
     stopped: true,
-    killed: false,
+    killed,
     pendingVerification: true,
-    note: '已记录终止请求，但该执行方式不提供可终止的进程句柄；任务结算后会标记为 outcome_unknown，请核对 Docker 实际状态。',
+    note: killed ? '已发送终止信号，仍需等待任务结算并核对 Docker 实际状态。'
+      : tasks.get(task.id) === task && !task.executionStarted ? '执行尚未开始，已请求取消；等待任务状态更新。'
+        : '已记录终止请求，但尚未确认发送进程终止信号；后续取得进程句柄时会尝试终止。任务结算后请核对 Docker 实际状态。',
   };
 }
 
@@ -356,7 +385,7 @@ export function subscribeBackgroundTaskEvents(listener) {
 export function resetBackgroundTasks() {
   for (const task of tasks.values()) {
     stopTimers(task);
-    if (task.status === 'running' && task.child?.kill) {
+    if (['running', 'stopping'].includes(task.status) && task.child?.kill) {
       try { task.child.kill('SIGKILL'); } catch { /* 退出竞态 */ }
     }
   }
