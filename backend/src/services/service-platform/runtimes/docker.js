@@ -1,71 +1,59 @@
-import { sampleContainers } from "../../container-sampler.js";
-import {
-  getDockerForHost,
-  hostConnectionRevision,
-} from "../../docker-hosts.js";
-import { getProjectPreference } from "../../../lib/db.js";
-import { readDockerLogSnapshot } from "../../../lib/docker-log-snapshot.js";
-import { redactLogSnapshot } from "../../../lib/secret-redactor.js";
-import { normalizeService, fail } from "../domain.js";
-export function groupDockerServices(
-  containers,
-  hostId,
-  revision,
-  portsById = {},
-) {
+import { sampleContainers } from '../../container-sampler.js';
+import { getDockerForHost, hostConnectionRevision } from '../../docker-hosts.js';
+import { getProjectPreference } from '../../../lib/db.js';
+import { readDockerLogSnapshot } from '../../../lib/docker-log-snapshot.js';
+import { redactLogSnapshot } from '../../../lib/secret-redactor.js';
+import { normalizeService, fail } from '../domain.js';
+export function groupDockerServices(containers, hostId, revision, portsById = {}) {
   const groups = new Map();
   for (const c of containers) {
-    const key =
-      c.projectId && c.service
-        ? `compose:${c.projectId}:${c.service}`
-        : `container:${c.id}`;
+    const key = c.projectId && c.service ? `compose:${c.projectId}:${c.service}` : `container:${c.id}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(c);
   }
   return [...groups].map(([key, rows]) => {
     const first = rows[0],
-      compose = key.startsWith("compose:"),
-      running = rows.filter((x) => x.state === "running").length;
-    const protectedService =
-      /^(opsdash|composeops[-_])|openvpn|tailscale/i.test(first.name);
-    const managed = compose
-      ? !!getProjectPreference(first.projectId).managed
-      : false;
-    const status = rows.some((x) => x.health === "unhealthy")
-      ? "degraded"
+      compose = key.startsWith('compose:'),
+      running = rows.filter((x) => x.state === 'running').length;
+    const application = rows.some((x) => /openvpn/i.test(`${x.name} ${x.image || ''}`)) ? 'OpenVPN' : null;
+    const protectedService = rows.some(
+      (x) =>
+        /^(opsdash|composeops[-_])|openvpn|tailscale|wireguard/i.test(x.name) ||
+        /openvpn|tailscale|wireguard/i.test(x.image || ''),
+    );
+    const managed = compose ? !!getProjectPreference(first.projectId).managed : false;
+    const status = rows.some((x) => x.health === 'unhealthy')
+      ? 'degraded'
       : running === rows.length
-        ? "running"
+        ? 'running'
         : running
-          ? "degraded"
-          : rows.some((x) => x.oomKilled || x.state === "dead")
-            ? "failed"
-            : "stopped";
-    const sum = (k) =>
-      rows.every((x) => Number.isFinite(x[k]))
-        ? rows.reduce((n, x) => n + x[k], 0)
-        : null;
+          ? 'degraded'
+          : rows.some((x) => x.oomKilled || x.state === 'dead')
+            ? 'failed'
+            : 'stopped';
+    const sum = (k) => (rows.every((x) => Number.isFinite(x[k])) ? rows.reduce((n, x) => n + x[k], 0) : null);
     return normalizeService({
-      id: `docker:${Buffer.from(hostId + ":" + key).toString("base64url")}`,
+      id: `docker:${Buffer.from(hostId + ':' + key).toString('base64url')}`,
       hostId,
-      runtime: "docker",
+      runtime: 'docker',
       runtimeId: key,
       name: compose ? first.service : first.name,
-      displayName: "",
-      category: compose ? "compose" : "container",
+      displayName: '',
+      category: compose ? 'compose' : 'container',
       projectId: first.projectId || null,
       projectName: first.projectName || null,
       status,
       pid: null,
       startedAt: first.startedAt || null,
       managed,
-      source: "docker-labels",
-      confidence: "verified",
+      source: 'docker-labels',
+      confidence: 'verified',
       ports: rows.flatMap((x) => portsById[x.id] || []),
       resources: {
-        cpuPercent: sum("cpuPercent"),
-        memoryBytes: sum("memUsage"),
-        networkRx: sum("networkRx"),
-        networkTx: sum("networkTx"),
+        cpuPercent: sum('cpuPercent'),
+        memoryBytes: sum('memUsage'),
+        networkRx: sum('networkRx'),
+        networkTx: sum('networkTx'),
       },
       capabilities: {
         inspect: true,
@@ -77,23 +65,22 @@ export function groupDockerServices(
         register: !compose,
       },
       health: {
-        status: rows.some((x) => x.health === "unhealthy")
-          ? "unhealthy"
-          : rows.every((x) => x.health === "healthy")
-            ? "healthy"
-            : "unknown",
-        source: "docker-healthcheck",
-        description: "未配置 HEALTHCHECK 时保留未知",
+        status: rows.some((x) => x.health === 'unhealthy')
+          ? 'unhealthy'
+          : rows.every((x) => x.health === 'healthy')
+            ? 'healthy'
+            : 'unknown',
+        source: 'docker-healthcheck',
+        description: '未配置 HEALTHCHECK 时保留未知',
       },
       dependencies: [],
       metadata: {
         containers: rows.map(({ raw: _raw, ...c }) => c),
         containerIds: rows.map((c) => c.id).sort(),
         hostRevision: revision,
-        managementReason: managed
-          ? "已纳管 Compose 项目"
-          : "尚未纳管，生命周期操作需先授权",
+        managementReason: managed ? '已纳管 Compose 项目' : '尚未纳管，生命周期操作需先授权',
         image: first.image,
+        application,
         protected: protectedService,
       },
     });
@@ -115,7 +102,7 @@ export class DockerAdapter {
         c.Id,
         (c.Ports || []).map((p) => ({
           protocol: p.Type,
-          address: p.IP || "",
+          address: p.IP || '',
           port: p.PublicPort || p.PrivatePort,
           containerPort: p.PrivatePort,
           published: !!p.PublicPort,
@@ -126,8 +113,8 @@ export class DockerAdapter {
       services: groupDockerServices(sample.containers, hostId, revision, ports),
       runtimes: [
         {
-          runtime: "docker",
-          status: "ready",
+          runtime: 'docker',
+          status: 'ready',
           hostId,
           engineId: sample.engine.id,
         },
@@ -136,13 +123,11 @@ export class DockerAdapter {
   }
   async inspect(id, hostId) {
     const s = (await this.discover(hostId)).services.find((x) => x.id === id);
-    if (!s) throw fail("Docker 服务不存在", 404);
+    if (!s) throw fail('Docker 服务不存在', 404);
     const docker = getDockerForHost(hostId);
     const details = [];
     for (const cid of s.metadata.containerIds.slice(0, 30)) {
-      const d = await docker
-        .getContainer(cid)
-        .inspect({ abortSignal: AbortSignal.timeout(5000) });
+      const d = await docker.getContainer(cid).inspect({ abortSignal: AbortSignal.timeout(5000) });
       details.push({
         id: cid,
         name: d.Name,
@@ -157,17 +142,13 @@ export class DockerAdapter {
           target: m.Destination,
           readOnly: !m.RW,
         })),
-        environmentKeys: (d.Config.Env || []).map((e) => e.split("=")[0]),
+        environmentKeys: (d.Config.Env || []).map((e) => e.split('=')[0]),
       });
-      for (const dep of (
-        d.Config.Labels?.["com.docker.compose.depends_on"] || ""
-      )
-        .split(",")
-        .filter(Boolean))
+      for (const dep of (d.Config.Labels?.['com.docker.compose.depends_on'] || '').split(',').filter(Boolean))
         s.dependencies.push({
-          name: dep.split(":")[0],
-          type: "declared",
-          relationship: "depends_on",
+          name: dep.split(':')[0],
+          type: 'declared',
+          relationship: 'depends_on',
         });
     }
     s.metadata.details = details;
@@ -175,46 +156,38 @@ export class DockerAdapter {
     return s;
   }
   async action(s, action) {
-    if (s.metadata.protected) throw fail("不能从通用服务入口操作面板自身", 403);
-    if (hostConnectionRevision(s.hostId) !== s.metadata.hostRevision)
-      throw fail("节点连接已变化", 409);
+    if (s.metadata.protected) throw fail('不能从通用服务入口操作面板自身', 403);
+    if (hostConnectionRevision(s.hostId) !== s.metadata.hostRevision) throw fail('节点连接已变化', 409);
     const docker = getDockerForHost(s.hostId);
     let dispatched = false;
     try {
       for (const id of s.metadata.containerIds) {
-        if (hostConnectionRevision(s.hostId) !== s.metadata.hostRevision)
-          throw fail("节点连接已变化", 409);
+        if (hostConnectionRevision(s.hostId) !== s.metadata.hostRevision) throw fail('节点连接已变化', 409);
         const c = docker.getContainer(id);
-        const state = (
-          await c.inspect({ abortSignal: AbortSignal.timeout(5000) })
-        ).State;
-        if (action === "start" && !state.Running) {
+        const state = (await c.inspect({ abortSignal: AbortSignal.timeout(5000) })).State;
+        if (action === 'start' && !state.Running) {
           dispatched = true;
           await c.start({ abortSignal: AbortSignal.timeout(30000) });
-        } else if (action === "stop" && state.Running) {
+        } else if (action === 'stop' && state.Running) {
           dispatched = true;
           await c.stop({ t: 10, abortSignal: AbortSignal.timeout(30000) });
-        } else if (action === "restart") {
+        } else if (action === 'restart') {
           dispatched = true;
           await c.restart({ t: 10, abortSignal: AbortSignal.timeout(30000) });
         }
       }
       const states = await Promise.all(
         s.metadata.containerIds.map((id) =>
-          docker
-            .getContainer(id)
-            .inspect({ abortSignal: AbortSignal.timeout(5000) }),
+          docker.getContainer(id).inspect({ abortSignal: AbortSignal.timeout(5000) }),
         ),
       );
       const verified = states.every((x) =>
-        action === "stop"
-          ? !x.State.Running
-          : x.State.Running && x.State.Health?.Status !== "unhealthy",
+        action === 'stop' ? !x.State.Running : x.State.Running && x.State.Health?.Status !== 'unhealthy',
       );
       return {
-        status: verified ? "succeeded" : "unverified",
+        status: verified ? 'succeeded' : 'unverified',
         verified,
-        message: "已核对容器运行状态；业务健康需以应用检查为准",
+        message: '已核对容器运行状态；业务健康需以应用检查为准',
       };
     } catch (error) {
       // A later replica or post-check may fail after an earlier mutation succeeded.
@@ -225,7 +198,7 @@ export class DockerAdapter {
   }
 
   async logs(s) {
-    let text = "";
+    let text = '';
     const docker = getDockerForHost(s.hostId);
     for (const id of s.metadata.containerIds.slice(0, 8)) {
       const c = docker.getContainer(id),
@@ -234,7 +207,7 @@ export class DockerAdapter {
           tail: 200,
           maxBytes: 1024 * 1024,
         });
-      let content = "";
+      let content = '';
       if (inspect.Config.Tty) content = buf.toString();
       else {
         let i = 0;
@@ -249,7 +222,7 @@ export class DockerAdapter {
     return {
       text: redactLogSnapshot(text, 128000).logs,
       bounded: true,
-      source: "docker",
+      source: 'docker',
     };
   }
 }
