@@ -4,7 +4,7 @@
     :class="[data.cls, sizeCls]"
     :data-pulse="data.pulse"
     :title="data.tip || undefined"
-    :aria-label="label || data.tip || data.label"
+    :aria-label="tUi(label || data.tip || data.label)"
   >
     <span class="relative inline-flex shrink-0" :class="dotSize">
       <span v-if="data.pulse" class="status-badge-pulse absolute inset-0 rounded-full" :class="data.dot"></span>
@@ -13,11 +13,13 @@
     <svg v-if="showIcon && iconPath" class="h-3.5 w-3.5 shrink-0" :class="{ 'animate-spin': isSpinning }" fill="currentColor" viewBox="0 0 20 20">
       <path :d="iconPath" clip-rule="evenodd" fill-rule="evenodd" />
     </svg>
-    <span v-if="showLabel" class="truncate">{{ label || data.label }}</span>
+    <span v-if="showLabel" class="truncate">{{ tUi(label || data.label) }}</span>
   </span>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed } from 'vue';
 
 const props = defineProps({

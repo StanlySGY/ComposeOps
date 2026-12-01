@@ -5,13 +5,13 @@
                   :stats="stats"
                   :exporting="exporting"
                   @export="handleExport" />
-    <p v-if="exportError" class="alert-error mb-3" role="alert"><span class="min-w-0 flex-1">{{ exportError }}</span><button class="text-link shrink-0" @click="handleExport(lastExportFormat)">重试导出</button></p>
+    <p v-if="exportError" class="alert-error mb-3" role="alert"><span class="min-w-0 flex-1">{{ exportError }}</span><button class="text-link shrink-0" @click="handleExport(lastExportFormat)">{{ tUi("重试导出") }}</button></p>
     <p v-else-if="exportFeedback" class="mb-3 text-xs text-surface-400" role="status">{{ exportFeedback }}</p>
     <!-- Main Chart Canvas -->
     <div class="chart-canvas-wrapper" ref="canvasWrapper">
       <svg :viewBox="`0 0 ${width} ${height}`" class="chart-canvas"
            role="img"
-           :aria-label="ariaLabel"
+           :aria-label="tUi(ariaLabel)"
            :aria-describedby="descriptionId"
            tabindex="0"
            @focus="enableKeyboardNav"
@@ -25,7 +25,7 @@
            @mousemove="onMouseMove"
            @mouseleave="onMouseLeave"
            @wheel="onWheel">
-        <desc :id="descriptionId">{{ ariaDescription || '使用左右方向键逐点查看，+ / - 缩放，R 重置。普通滚轮滚动页面，Ctrl 或 Command 加滚轮缩放图表。' }}</desc>
+        <desc :id="descriptionId">{{ ariaDescription || tUi("使用左右方向键逐点查看，+ / - 缩放，R 重置。普通滚轮滚动页面，Ctrl 或 Command 加滚轮缩放图表。") }}</desc>
         <defs>
           <!-- Area gradient (单指标) -->
           <linearGradient :id="gradientId" x1="0" y1="0" x2="0" y2="1">
@@ -186,16 +186,16 @@
     <!-- Zoom controls -->
     <div class="chart-range-labels" v-if="visiblePoints.length"><span>{{ pointTime(visiblePoints[0]) }}</span><span>{{ pointTime(visiblePoints.at(-1)) }}</span></div>
     <p v-if="keyboardEnabled && hoverIndex !== null && visiblePoints[hoverIndex]" class="sr-only" aria-live="polite">{{ pointTime(visiblePoints[hoverIndex]) }}，{{ formatValue(visiblePoints[hoverIndex].value) }}</p>
-    <p v-if="visiblePoints.some(p => p.stats_approximate)" class="text-xs text-muted">包含旧版数据或跨查询边界的压缩桶，峰值、均值与样本数为近似值。</p>
-    <div class="zoom-controls" role="group" aria-label="图表缩放">
-      <span class="chart-zoom-summary" aria-live="polite">{{ zoomLevel > 1 ? `已放大 ${zoomLevel.toFixed(1)} 倍 · ${visiblePoints.length} 个绘图点` : `${visiblePoints.length} 个绘图点` }}</span>
-      <button @click="zoomIn" :disabled="zoomLevel >= maxZoom || visiblePoints.length < 2" class="zoom-btn" title="放大" aria-label="放大图表">
+    <p v-if="visiblePoints.some(p => p.stats_approximate)" class="text-xs text-muted">{{ tUi("包含旧版数据或跨查询边界的压缩桶，峰值、均值与样本数为近似值。") }}</p>
+    <div class="zoom-controls" role="group" :aria-label='tUi("图表缩放")'>
+      <span class="chart-zoom-summary" aria-live="polite">{{ zoomLevel > 1 ? tUi("已放大 {0} 倍 · {1} 个绘图点", [zoomLevel.toFixed(1), visiblePoints.length]) : tUi("{0} 个绘图点", [visiblePoints.length]) }}</span>
+      <button @click="zoomIn" :disabled="zoomLevel >= maxZoom || visiblePoints.length < 2" class="zoom-btn" :title='tUi("放大")' :aria-label='tUi("放大图表")'>
         <ZoomIn class="w-4 h-4" />
       </button>
-      <button @click="zoomOut" :disabled="zoomLevel <= minZoom" class="zoom-btn" title="缩小" aria-label="缩小图表">
+      <button @click="zoomOut" :disabled="zoomLevel <= minZoom" class="zoom-btn" :title='tUi("缩小")' :aria-label='tUi("缩小图表")'>
         <ZoomOut class="w-4 h-4" />
       </button>
-      <button @click="resetZoom" class="zoom-btn" title="重置" aria-label="重置图表缩放">
+      <button @click="resetZoom" class="zoom-btn" :title='tUi("重置")' :aria-label='tUi("重置图表缩放")'>
         <Maximize2 class="w-4 h-4" />
       </button>
     </div>
@@ -203,6 +203,10 @@
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../../i18n/index.js';
+
+import { msg as tUi } from '../../i18n/index.js';
+
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { TrendingUp, BarChart3, Activity, ZoomIn, ZoomOut, Maximize2 } from 'lucide-vue-next';
 import ChartToolbar from './ChartToolbar.vue';
@@ -485,7 +489,7 @@ const tooltipY = computed(() => {
   return Math.max(0, Math.min(y > availableHeight / 2 ? y - tooltipHeight - 8 : y + 12, availableHeight - tooltipHeight));
 });
 function pointTime(point) {
-  return new Date(point.timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return new Date(point.timestamp).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 // Formatting

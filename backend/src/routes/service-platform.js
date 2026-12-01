@@ -10,6 +10,7 @@ import {
   reconcileServiceOperation,
 } from '../services/service-platform/platform.js';
 import { getActiveHostId } from '../services/docker-hosts.js';
+import { SERVICE_ACTIONS } from '../services/service-platform/domain.js';
 const id = {
   type: 'string',
   minLength: 1,
@@ -21,7 +22,7 @@ const object = (properties, required = []) => ({ type: 'object', additionalPrope
 const operation = {
   id,
   hostId,
-  action: { type: 'string', enum: ['start', 'stop', 'restart'] },
+  action: { type: 'string', enum: SERVICE_ACTIONS },
   requestId: { type: 'string', format: 'uuid' },
   expectedFingerprint: { type: 'string', pattern: '^[a-f0-9]{64}$' },
   confirmed: { type: 'boolean', const: true },
@@ -69,6 +70,7 @@ export default async function servicePlatformRoutes(app) {
             group: { type: 'string', maxLength: 100 },
             displayName: { type: 'string', maxLength: 100 },
             managed: { type: 'boolean' },
+            favorite: { type: 'boolean' },
             confirmed: { type: 'boolean' },
             healthCheck: {
               anyOf: [

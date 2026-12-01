@@ -1,23 +1,23 @@
 <template>
   <section
     class="service-detail"
-    aria-label="服务详情"
+    :aria-label='tUi("服务详情")'
     :data-unified-service-id="service.id"
     :data-runtime="service.runtime"
     :data-host-id="service.hostId"
   >
     <header class="detail-heading">
       <div>
-        <p class="eyebrow">{{ runtimeLabels[service.runtime] }} · {{ categoryLabels[service.category] || '服务' }}</p>
+        <p class="eyebrow">{{ tUi(runtimeLabels[service.runtime]) }} · {{ categoryLabels[service.category] || tUi("服务") }}</p>
         <h2>{{ service.displayName || service.name }}</h2>
         <p>
-          <span :class="['state', stateTone(service.status)]">{{ statusLabels[service.status] }}</span
+          <span :class="['state', stateTone(service.status)]">{{ tUi(statusLabels[service.status]) }}</span
           ><span v-if="service.pid"> · PID {{ service.pid }}</span>
         </p>
       </div>
-      <button class="icon-btn" aria-label="关闭服务详情" @click="$emit('close')">×</button>
+      <button class="icon-btn" :aria-label='tUi("关闭服务详情")' @click="$emit('close')">×</button>
     </header>
-    <p class="management-note">{{ service.metadata.managementReason }}</p>
+    <p class="management-note">{{ tUi(service.metadata.managementReason) }}</p>
     <div class="detail-actions">
       <button
         v-for="action in actions"
@@ -26,32 +26,29 @@
         :disabled="busy || uncertain"
         @click="ask(action.key)"
       >
-        {{ action.label }}</button
-      ><button class="btn-primary btn-sm" @click="diagnose">AI 诊断</button
-      ><button v-if="canEnroll" class="btn-secondary btn-sm" :disabled="busy" @click="ask('enroll')">纳入管理</button
+        {{ tUi(action.label) }}</button
+      ><button class="btn-primary btn-sm" @click="diagnose">{{ tUi("AI 诊断") }}</button
+      ><button v-if="canEnroll" class="btn-secondary btn-sm" :disabled="busy" @click="ask('enroll')">{{ tUi("纳入管理") }}</button
       ><button
         v-if="service.capabilities.register && service.runtime === 'process'"
         class="btn-secondary btn-sm"
         @click="$emit('register', service)"
-      >
-        登记启动定义
-      </button>
+      > {{ tUi("登记启动定义") }} </button>
     </div>
-    <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="notice" role="status">{{ notice }}</p>
-    <p v-if="uncertain" class="alert-error">
-      请求结果待核对，已锁定重复提交。<button class="text-link" @click="refreshOperations">查询原请求</button
-      ><button class="text-link" @click="reconcileOpen = true">人工核对</button>
+    <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}</p>
+    <p v-if="notice" class="notice" role="status">{{ tUi(notice) }}</p>
+    <p v-if="uncertain" class="alert-error"> {{ tUi("请求结果待核对，已锁定重复提交。") }}<button class="text-link" @click="refreshOperations">{{ tUi("查询原请求") }}</button
+      ><button class="text-link" @click="reconcileOpen = true">{{ tUi("人工核对") }}</button>
     </p>
     <div v-if="reconcileOpen" class="detail-body">
-      <p>核对原服务状态后填写说明。关闭未知回执不会重放操作，也不会将它记为成功。</p>
+      <p>{{ tUi("核对原服务状态后填写说明。关闭未知回执不会重放操作，也不会将它记为成功。") }}</p>
       <label class="field-label"
-        >核对结果<input v-model="reconcileReason" class="input" placeholder="至少 8 个字符" /></label
+        >{{ tUi("核对结果") }}<input v-model="reconcileReason" class="input" :placeholder='tUi("至少 8 个字符")' /></label
       ><label class="field-label"
-        >确认文本<input v-model="reconcileConfirmation" class="input" placeholder="输入：已人工核对，不重放" /></label
-      ><button class="btn-secondary" :disabled="busy" @click="reconcile">保存人工核对</button>
+        >{{ tUi("确认文本") }}<input v-model="reconcileConfirmation" class="input" :placeholder='tUi("输入：已人工核对，不重放")' /></label
+      ><button class="btn-secondary" :disabled="busy" @click="reconcile">{{ tUi("保存人工核对") }}</button>
     </div>
-    <nav class="detail-tabs" role="tablist" aria-label="服务详情标签" @keydown="moveTab">
+    <nav class="detail-tabs" role="tablist" :aria-label='tUi("服务详情标签")' @keydown="moveTab">
       <button
         v-for="t in tabs"
         :id="`service-tab-${t.key}`"
@@ -63,7 +60,7 @@
         :class="{ active: tab === t.key }"
         @click="tab = t.key"
       >
-        {{ t.label }}
+        {{ tUi(t.label) }}
       </button>
     </nav>
     <div
@@ -75,35 +72,37 @@
     >
       <template v-if="tab === 'overview'"
         ><dl class="facts">
-          <dt>运行时标识</dt>
+          <dt>{{ tUi("运行时标识") }}</dt>
           <dd>{{ service.runtimeId }}</dd>
-          <dt>最近启动</dt>
-          <dd>{{ service.startedAt ? formatTimestamp(service.startedAt) : '由运行时详情提供' }}</dd>
-          <dt>归属</dt>
+          <dt>{{ tUi("最近启动") }}</dt>
+          <dd>{{ service.startedAt ? formatTimestamp(service.startedAt) : tUi("由运行时详情提供") }}</dd>
+          <dt>{{ tUi("归属") }}</dt>
           <dd>
             {{
               service.projectName ||
               (service.runtime === 'docker'
-                ? '独立容器'
+                ? tUi("独立容器")
                 : service.metadata.scope === 'user'
-                  ? '用户服务'
+                  ? tUi("用户服务")
                   : service.metadata.scope === 'system'
-                    ? '系统服务'
-                    : '待识别进程')
+                    ? tUi("系统服务")
+                    : tUi("待识别进程"))
             }}
           </dd>
-          <dt>健康</dt>
+          <dt>{{ tUi('主机') }}</dt><dd>{{ service.hostId }}</dd>
+          <dt>{{ tUi('开机启动') }}</dt><dd>{{ service.autostart ? tUi(service.autostart.enabled ? '已启用' : '未启用') : tUi('由原生运行时决定') }} <span v-if="service.autostart?.policy">· {{ service.autostart.policy }}</span></dd>
+          <dt>{{ tUi("健康") }}</dt>
           <dd>
             {{
-              { healthy: '健康', unhealthy: '异常', unknown: '未配置或未知' }[service.health.status] ||
+              { healthy: tUi("健康"), unhealthy: tUi("异常"), unknown: tUi("未配置或未知") }[service.health.status] ||
               service.health.status
             }}
             · {{ service.health.description }}
           </dd>
-          <dt>发现依据</dt>
+          <dt>{{ tUi("发现依据") }}</dt>
           <dd>
-            {{ sourceLabels[service.source] || service.source }} ·
-            {{ service.confidence === 'unclassified' ? '归属待识别' : '已核对原生标识' }}
+            {{ tUi(sourceLabels[service.source] || service.source) }} ·
+            {{ service.confidence === 'unclassified' ? tUi("归属待识别") : tUi("已核对原生标识") }}
           </dd>
         </dl>
         <div class="resource-pair">
@@ -111,26 +110,24 @@
             <span>CPU</span><strong>{{ cpu(service.resources.cpuPercent) }}</strong>
           </div>
           <div>
-            <span>内存</span><strong>{{ bytes(service.resources.memoryBytes) }}</strong>
+            <span>{{ tUi("内存") }}</span><strong>{{ bytes(service.resources.memoryBytes) }}</strong>
           </div>
         </div>
         <label class="field-label"
-          >自定义分组<input v-model="group" class="input" maxlength="100" placeholder="例如：我的应用" /></label
-        ><button class="btn-secondary btn-sm" :disabled="busy" @click="saveGroup">保存分组</button></template
+          >{{ tUi("自定义分组") }}<input v-model="group" class="input" maxlength="100" :placeholder='tUi("例如：我的应用")' /></label
+        ><button class="btn-secondary btn-sm" :disabled="busy" @click="saveGroup">{{ tUi("保存分组") }}</button></template
       >
       <template v-if="tab === 'logs'"
         ><div class="log-toolbar">
-          <input v-model="logSearch" class="input" placeholder="过滤当前日志" aria-label="过滤日志" /><label
-            ><input v-model="follow" type="checkbox" />自动刷新</label
-          ><button class="btn-secondary btn-sm" :disabled="!service.capabilities.logs || logLoading" @click="loadLogs">
-            刷新
-          </button>
+          <input v-model="logSearch" class="input" :placeholder='tUi("过滤当前日志")' :aria-label='tUi("过滤日志")' /><label
+            ><input v-model="follow" type="checkbox" />{{ tUi("自动刷新") }}</label
+          ><label><input v-model="autoScroll" type="checkbox" />{{ tUi('自动滚动') }}</label>
+          <select v-model="logLevel" class="input" :aria-label="tUi('日志级别')"><option value="">{{ tUi('全部级别') }}</option><option value="error">ERROR</option><option value="warn">WARN</option><option value="info">INFO</option><option value="debug">DEBUG</option></select>
+          <button class="btn-secondary btn-sm" :disabled="!filteredLogs" @click="downloadLogs">{{ tUi('下载当前日志') }}</button><button class="btn-secondary btn-sm" :disabled="!service.capabilities.logs || logLoading" @click="loadLogs"> {{ tUi("刷新") }} </button>
         </div>
-        <p v-if="!service.capabilities.logs" class="empty">
-          此运行时没有可用日志来源。登记的服务可通过 journal 查看日志。
-        </p>
-        <pre v-else class="log-output" tabindex="0">{{ filteredLogs || (logLoading ? '读取中…' : '暂无日志') }}</pre>
-        <small>有界日志快照，最多 128 KB；自动刷新不会执行服务操作。</small></template
+        <p v-if="!service.capabilities.logs" class="empty"> {{ tUi("此运行时没有可用日志来源。登记的服务可通过 journal 查看日志。") }} </p>
+        <pre v-else ref="logOutput" class="log-output" tabindex="0">{{ filteredLogs || tUi(logLoading ? '读取中…' : '暂无日志') }}</pre>
+        <small>{{ tUi("有界日志快照，最多 128 KB；自动刷新不会执行服务操作。") }}</small></template
       >
       <template v-if="tab === 'monitor'"
         ><div class="resource-pair">
@@ -138,104 +135,105 @@
             <span>CPU</span><strong>{{ cpu(service.resources.cpuPercent) }}</strong>
           </div>
           <div>
-            <span>内存</span><strong>{{ bytes(service.resources.memoryBytes) }}</strong>
+            <span>{{ tUi("内存") }}</span><strong>{{ bytes(service.resources.memoryBytes) }}</strong>
           </div>
         </div>
-        <ResourceTrend :values="cpuHistory" label="CPU 趋势" :format="cpu" /><ResourceTrend
+        <ResourceTrend :values="cpuHistory" :label='tUi("CPU 趋势")' :format="cpu" /><ResourceTrend
           :values="memoryHistory"
-          label="内存趋势"
+          :label='tUi("内存趋势")'
           :format="bytes"
         />
         <div v-if="service.hostId === 'local' && healthPorts.length" class="health-config">
-          <h3>业务健康检查</h3>
+          <h3>{{ tUi("业务健康检查") }}</h3>
           <label class="field-label"
-            >检查方式<select v-model="healthType" class="input">
-              <option value="">使用运行时默认检查</option>
-              <option value="tcp">TCP 连接</option>
-              <option value="http">HTTP 成功响应</option>
+            >{{ tUi("检查方式") }}<select v-model="healthType" class="input">
+              <option value="">{{ tUi("使用运行时默认检查") }}</option>
+              <option value="tcp">{{ tUi("TCP 连接") }}</option>
+              <option value="http">{{ tUi("HTTP 成功响应") }}</option>
             </select></label
           ><label v-if="healthType" class="field-label"
-            >检查端口<select v-model.number="healthPort" class="input">
-              <option v-for="port in healthPorts" :key="port" :value="port">本机端口 {{ port }}</option>
+            >{{ tUi("检查端口") }}<select v-model.number="healthPort" class="input">
+              <option v-for="port in healthPorts" :key="port" :value="port">{{ tUi("本机端口 {0}", [port]) }}</option>
             </select></label
           ><label v-if="healthType === 'http'" class="field-label"
-            >请求路径<input v-model="healthPath" class="input" placeholder="/health" /></label
-          ><button class="btn-secondary btn-sm" :disabled="busy" @click="saveHealth">保存检查</button>
-          <p>每 30 秒从宿主检查本机端口；不跟随重定向。检查失败会提示降级。</p>
+            >{{ tUi("请求路径") }}<input v-model="healthPath" class="input" placeholder="/health" /></label
+          ><button class="btn-secondary btn-sm" :disabled="busy" @click="saveHealth">{{ tUi("保存检查") }}</button>
+          <p>{{ tUi("每 30 秒从宿主检查本机端口；不跟随重定向。检查失败会提示降级。") }}</p>
         </div>
-        <p class="management-note">CPU 按单核 100% 计量；未知指标显示“—”，不作零值处理。</p></template
+        <p class="management-note">{{ tUi("CPU 按单核 100% 计量；未知指标显示“—”，不作零值处理。") }}</p></template
       >
       <template v-if="tab === 'network'"
         ><table class="detail-table">
           <thead>
             <tr>
-              <th>协议</th>
-              <th>监听地址</th>
-              <th>端口</th>
+              <th>{{ tUi("协议") }}</th>
+              <th>{{ tUi("监听地址") }}</th>
+              <th>{{ tUi("端口") }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="(p, i) in service.ports" :key="i">
               <td>{{ p.protocol }}</td>
-              <td>{{ p.address || '运行时内部' }}</td>
+              <td>{{ p.address || tUi("运行时内部") }}</td>
               <td>{{ p.port }}</td>
             </tr>
           </tbody>
         </table>
-        <p v-if="!service.ports.length" class="empty">未发现监听端口，或当前采集身份不可见。</p>
+        <p v-if="!service.ports.length" class="empty">{{ tUi("未发现监听端口，或当前采集身份不可见。") }}</p>
         <template v-if="service.metadata.network">
-          <h3 class="network-heading">宿主网络快照</h3>
-          <p class="empty" v-if="service.metadata.network.status === 'unavailable'">当前无法读取网络接口和路由。</p>
-          <p class="network-note" v-else>用于 VPN 诊断；以下是宿主可见信息，不代表全部由此服务创建。</p>
+          <h3 class="network-heading">{{ tUi("宿主网络快照") }}</h3>
+          <p class="empty" v-if="service.metadata.network.status === 'unavailable'">{{ tUi("当前无法读取网络接口和路由。") }}</p>
+          <p class="network-note" v-else>{{ tUi("用于 VPN 诊断；以下是宿主可见信息，不代表全部由此服务创建。") }}</p>
           <dl class="facts">
             <template v-for="network in service.metadata.network.interfaces || []" :key="network.ifindex">
               <dt>{{ network.ifname }}</dt>
               <dd>
-                {{ network.operstate === 'UP' ? '已启用' : network.operstate === 'DOWN' ? '已停用' : '状态待确认' }} ·
-                {{ network.addr_info?.map((address) => address.local).join('、') || '未配置地址' }}
+                {{ network.operstate === 'UP' ? tUi("已启用") : network.operstate === 'DOWN' ? tUi("已停用") : tUi("状态待确认") }} ·
+                {{ network.addr_info?.map((address) => address.local).join('、') || tUi("未配置地址") }}
               </dd>
             </template>
           </dl>
           <ul class="dependency-list">
             <li v-for="(route, index) in service.metadata.network.routes || []" :key="index">
-              {{ route.dst === 'default' ? '默认路由' : route.dst }} → {{ route.gateway || '直连'
-              }}<span>接口 {{ route.dev || '未提供' }}</span>
+              {{ route.dst === 'default' ? tUi("默认路由") : route.dst }} → {{ route.gateway || tUi("直连")
+              }}<span>{{ tUi("接口 {0}", [route.dev || tUi("未提供")]) }}</span>
             </li>
           </ul>
         </template></template
       >
+      <StorageCenterPanel v-if="tab === 'storage'" :service-id="service.id" :container-ids="service.metadata.containerIds || []" />
       <ServiceConfiguration v-if="tab === 'config'" :service="service" @register="$emit('register', $event)" />
       <template v-if="tab === 'dependencies'"
         ><ul v-if="service.dependencies.length" class="dependency-list">
           <li v-for="(d, i) in service.dependencies" :key="i">
             <strong>{{ d.name }}</strong
             ><span
-              >{{ d.type === 'declared' ? '明确声明' : '观察关联' }} ·
-              {{ relationshipLabels[d.relationship] || d.relationship }}</span
+              >{{ d.type === 'declared' ? tUi("明确声明") : tUi("观察关联") }} ·
+              {{ tUi(relationshipLabels[d.relationship] || d.relationship) }}</span
             >
           </li>
         </ul>
-        <p v-else class="empty">没有已确认的依赖；不会将名称相似或端口重合视为确定依赖。</p></template
+        <p v-else class="empty">{{ tUi("没有已确认的依赖；不会将名称相似或端口重合视为确定依赖。") }}</p></template
       >
       <template v-if="tab === 'operations'"
-        ><button class="btn-secondary btn-sm" @click="refreshOperations">刷新记录</button>
+        ><button class="btn-secondary btn-sm" @click="refreshOperations">{{ tUi("刷新记录") }}</button>
         <ol class="operation-list">
           <li v-for="o in operations" :key="o.requestId">
             <strong
-              >{{ operationLabels[o.action] || o.action }} · {{ operationStatusLabels[o.status] || o.status }}</strong
+              >{{ tUi(operationLabels[o.action] || o.action) }} · {{ tUi(operationStatusLabels[o.status] || o.status) }}</strong
             ><time>{{ formatTimestamp(o.startedAt) }}</time>
-            <p>{{ o.error }}</p>
+            <p>{{ tUi(o.error) }}</p>
             <code>{{ o.requestId }}</code>
           </li>
         </ol>
-        <p v-if="!operations.length" class="empty">暂无操作记录</p></template
+        <p v-if="!operations.length" class="empty">{{ tUi("暂无操作记录") }}</p></template
       >
     </div>
     <ConfirmDialog
       :show="!!pending"
-      :title="pending === 'enroll' ? '确认纳管服务' : `确认${actionLabel(pending)}`"
-      :message="`对象：${reviewed?.displayName || service.name}（${runtimeLabels[reviewed?.runtime || service.runtime]}）。${pending === 'enroll' ? '纳管后允许经确认的生命周期操作。' : '此操作可能中断服务；将核对当前身份与执行后的状态。'}`"
-      confirm-text="确认执行"
+      :title="pending === 'enroll' ? tUi(&quot;确认纳管服务&quot;) : tUi(&quot;确认{0}&quot;, [tUi(actionLabel(pending))])"
+      :message="tUi(&quot;对象：{0}（{1}）。{2}&quot;, [reviewed?.displayName || service.name, tUi(runtimeLabels[reviewed?.runtime || service.runtime]), pending === 'enroll' ? tUi(&quot;纳管后允许经确认的生命周期操作。&quot;) : tUi(&quot;此操作可能中断服务；将核对当前身份与执行后的状态。&quot;)])"
+      :confirm-text='tUi("确认执行")'
       :busy="busy"
       @cancel="pending = ''"
       @confirm="execute"
@@ -243,6 +241,8 @@
   </section>
 </template>
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, ref, watch, onBeforeUnmount, onDeactivated, onActivated } from 'vue';
 import { readReceipt, saveReceipt, finishReceipt, clearServiceReceipts } from '../../lib/service-operation-receipt.js';
 import { onAuthEpochChange, getAuthEpoch } from '../../lib/auth-context.js';
@@ -254,11 +254,13 @@ import {
   cpu,
   stateTone,
   operationLabels,
+  lifecycleActions,
   operationStatusLabels,
   categoryLabels,
 } from '../../lib/service-platform.js';
 import { useAgentConsole } from '../../composables/useAgentConsole.js';
 import ConfirmDialog from '../common/ConfirmDialog.vue';
+import StorageCenterPanel from '../resources/StorageCenterPanel.vue';
 import ServiceConfiguration from './ServiceConfiguration.vue';
 import { formatTimestamp } from '../../lib/date-time.js';
 import { sourceLabels, relationshipLabels } from '../../lib/service-configuration.js';
@@ -277,6 +279,9 @@ const tab = ref('overview'),
   logs = ref(''),
   logSearch = ref(''),
   follow = ref(true),
+  autoScroll = ref(true),
+  logOutput = ref(null),
+  logLevel = ref(''),
   logLoading = ref(false),
   operations = ref([]),
   uncertain = ref(false);
@@ -302,12 +307,13 @@ const tabs = [
   { key: 'monitor', label: '监控' },
   { key: 'network', label: '网络' },
   { key: 'config', label: '配置' },
+  { key: 'storage', label: '存储' },
   { key: 'dependencies', label: '依赖' },
   { key: 'operations', label: '操作' },
 ];
-const actionLabel = (key) => ({ start: '启动', stop: '停止', restart: '重启' })[key] || key;
+const actionLabel = (key) => operationLabels[key] || key;
 const actions = computed(() =>
-  ['start', 'stop', 'restart']
+  lifecycleActions
     .filter((k) => props.service.capabilities[k])
     .map((key) => ({ key, label: actionLabel(key) }))
 );
@@ -320,14 +326,17 @@ const canEnroll = computed(
 );
 const memoryHistory = computed(() => (props.service.history || []).map((x) => x.memoryBytes));
 const cpuHistory = computed(() => (props.service.history || []).map((x) => x.cpuPercent).filter(Number.isFinite));
-const filteredLogs = computed(() =>
-  logSearch.value
-    ? logs.value
-        .split('\n')
-        .filter((x) => x.toLowerCase().includes(logSearch.value.toLowerCase()))
-        .join('\n')
-    : logs.value
-);
+const filteredLogs = computed(() => logs.value.split('\n').filter(line =>
+  (!logSearch.value || line.toLowerCase().includes(logSearch.value.toLowerCase())) &&
+  (!logLevel.value || new RegExp('\\b' + (logLevel.value === 'warn' ? 'warn(?:ing)?' : logLevel.value) + '\\b', 'i').test(line))
+).join('\n'));
+watch(filteredLogs, () => { if (autoScroll.value && logOutput.value) logOutput.value.scrollTop = logOutput.value.scrollHeight; }, { flush: 'post' });
+function downloadLogs() {
+  const url = URL.createObjectURL(new Blob([filteredLogs.value], { type: 'text/plain;charset=utf-8' }));
+  const link = document.createElement('a'); link.href = url;
+  link.download = (props.service.name || 'service').replace(/[^\w.-]/g, '_') + '-logs.txt';
+  link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 function moveTab(event) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
   event.preventDefault();

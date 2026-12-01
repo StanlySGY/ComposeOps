@@ -1,3 +1,4 @@
+import { msg } from '../i18n/index.js';
 function normalize(value) { return String(value || '').normalize('NFKC').toLocaleLowerCase(); }
 
 function matchScore(text, query) {
@@ -23,7 +24,7 @@ export function searchCommands(commands, query) {
   const tokens = normalize(query).trim().split(/\s+/).filter(Boolean);
   if (!tokens.length) return commands;
   return commands.map((command, index) => {
-    const fields = [[normalize(command.label), 3], [normalize(command.description), 2], [normalize(command.category), 1]];
+    const fields = [[normalize(command.label), 3], [normalize(msg(command.label)), 3], [normalize(command.description), 2], [normalize(msg(command.description)), 2], [normalize(command.category), 1]];
     const scores = tokens.map(token => Math.max(...fields.map(([text, weight]) => matchScore(text, token) * weight)));
     return { command, index, score: scores.every(score => score > 0) ? scores.reduce((sum, score) => sum + score, 0) : 0 };
   }).filter(result => result.score > 0)

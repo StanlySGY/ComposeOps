@@ -1,124 +1,124 @@
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-4">
-    <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
-    <p v-if="truncated" class="alert-warning" role="status">窗口内事件量超出后端单次批量上限,下方时长为截断后的部分结果。</p>
+    <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}</p>
+    <p v-if="truncated" class="alert-warning" role="status">{{ tUi("窗口内事件量超出后端单次批量上限,下方时长为截断后的部分结果。") }}</p>
 
     <!-- 窗口摘要 -->
     <div class="metric-grid">
-      <MetricTile title="容器数" :value="summary.containers || 0" :sub="rangeLabel" :icon="Boxes" tone="text-blue-300" />
-      <div class="metric-tile"><span class="metric-icon" :class="availabilityTone(summary.availability)"><Gauge class="h-5 w-5" /></span><span><strong>{{ availabilityText(summary.availability) }}</strong><small>整体可用率</small></span><span class="metric-meta">未知时长不计入分母</span></div>
-      <MetricTile title="异常退出" :value="summary.abnormalExits || 0" sub="退出码非 0" :icon="CircleX" tone="text-status-error" />
-      <MetricTile title="状态转换" :value="summary.transitions || 0" :sub="`共 ${summary.exits || 0} 次退出`" :icon="ArrowRightLeft" tone="text-violet-300" />
-      <MetricTile title="状态未知" :value="formatSeconds(summary.unknownSeconds)" :sub="`运行 ${formatSeconds(summary.upSeconds)}`" :icon="Clock3" tone="text-status-warn" />
+      <MetricTile :title='tUi("容器数")' :value="summary.containers || 0" :sub="tUi(rangeLabel)" :icon="Boxes" tone="text-blue-300" />
+      <div class="metric-tile"><span class="metric-icon" :class="availabilityTone(summary.availability)"><Gauge class="h-5 w-5" /></span><span><strong>{{ tUi(availabilityText(summary.availability)) }}</strong><small>{{ tUi("整体可用率") }}</small></span><span class="metric-meta">{{ tUi("未知时长不计入分母") }}</span></div>
+      <MetricTile :title='tUi("异常退出")' :value="summary.abnormalExits || 0" :sub='tUi("退出码非 0")' :icon="CircleX" tone="text-status-error" />
+      <MetricTile :title='tUi("状态转换")' :value="summary.transitions || 0" :sub="tUi(&quot;共 {0} 次退出&quot;, [summary.exits || 0])" :icon="ArrowRightLeft" tone="text-violet-300" />
+      <MetricTile :title='tUi("状态未知")' :value="formatSeconds(summary.unknownSeconds)" :sub="tUi(&quot;运行 {0}&quot;, [formatSeconds(summary.upSeconds)])" :icon="Clock3" tone="text-status-warn" />
     </div>
 
     <!-- 过滤器 -->
     <div class="toolbar-panel flex flex-wrap items-center gap-2">
-      <select v-model="hostFilter" class="input sm:w-40" aria-label="事件节点"><option value="">全部节点</option><option v-for="host in hostOptions" :key="host" :value="host">{{ host === 'local' ? '本地节点' : host }}</option></select>
-      <select v-model="projectId" class="input sm:w-44" aria-label="项目筛选" @change="load">
-        <option value="">全部纳管项目</option>
+      <select v-model="hostFilter" class="input sm:w-40" :aria-label='tUi("事件节点")'><option value="">{{ tUi("全部节点") }}</option><option v-for="host in hostOptions" :key="host" :value="host">{{ host === 'local' ? tUi("本地节点") : host }}</option></select>
+      <select v-model="projectId" class="input sm:w-44" :aria-label='tUi("项目筛选")' @change="load">
+        <option value="">{{ tUi("全部纳管项目") }}</option>
         <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.projectName }}</option>
       </select>
-      <select v-model="days" class="input sm:w-32" aria-label="时间窗口" @change="load">
-        <option :value="1">最近 1 天</option>
-        <option :value="7">最近 7 天</option>
-        <option :value="30">最近 30 天</option>
-        <option :value="90">最近 90 天</option>
+      <select v-model="days" class="input sm:w-32" :aria-label='tUi("时间窗口")' @change="load">
+        <option :value="1">{{ tUi("最近 1 天") }}</option>
+        <option :value="7">{{ tUi("最近 7 天") }}</option>
+        <option :value="30">{{ tUi("最近 30 天") }}</option>
+        <option :value="90">{{ tUi("最近 90 天") }}</option>
       </select>
-      <select v-model="actionFilter" class="input sm:w-36" aria-label="动作筛选" @change="load">
-        <option value="">全部动作</option>
-        <option v-for="action in ACTIONS" :key="action" :value="action">{{ actionLabel(action) }}</option>
+      <select v-model="actionFilter" class="input sm:w-36" :aria-label='tUi("动作筛选")' @change="load">
+        <option value="">{{ tUi("全部动作") }}</option>
+        <option v-for="action in ACTIONS" :key="action" :value="action">{{ tUi(actionLabel(action)) }}</option>
       </select>
-      <label class="search-field"><Search class="h-4 w-4" /><input v-model="query" aria-label="搜索容器或项目名" placeholder="搜索容器或项目名" /></label>
-      <button class="btn-secondary" :disabled="loading" @click="load"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />刷新</button>
-      <button class="btn-secondary" @click="showPruneConfirm = true"><Trash2 class="h-4 w-4" />清理历史</button>
-      <span class="ml-auto whitespace-nowrap text-muted">显示 {{ filteredContainers.length }} / {{ containers.length }} 个容器</span>
+      <label class="search-field"><Search class="h-4 w-4" /><input v-model="query" :aria-label='tUi("搜索容器或项目名")' :placeholder='tUi("搜索容器或项目名")' /></label>
+      <button class="btn-secondary" :disabled="loading" @click="load"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }}</button>
+      <button class="btn-secondary" @click="showPruneConfirm = true"><Trash2 class="h-4 w-4" />{{ tUi("清理历史") }}</button>
+      <span class="ml-auto whitespace-nowrap text-muted">{{ tUi("显示 {0} / {1} 个容器", [filteredContainers.length, containers.length]) }}</span>
     </div>
 
     <ConfirmDialog
       :show="showPruneConfirm"
-      title="清理状态历史"
-      :message="`确认删除 ${pruneDays} 天前的容器状态事件?宕机历史与可用率统计将一并丢失,该操作不可恢复。`"
+      :title='tUi("清理状态历史")'
+      :message="tUi(&quot;确认删除 {0} 天前的容器状态事件?宕机历史与可用率统计将一并丢失,该操作不可恢复。&quot;, [pruneDays])"
       tone="warning"
-      confirm-text="清理"
+      :confirm-text='tUi("清理")'
       @confirm="prune"
       @cancel="showPruneConfirm = false"
     />
 
-    <Skeleton v-if="loading && !containers.length" variant="table" :rows="6" label="状态历史加载中" class="flex-1" />
+    <Skeleton v-if="loading && !containers.length" variant="table" :rows="6" :label='tUi("状态历史加载中")' class="flex-1" />
     <EmptyState
       v-else-if="!containers.length && !error"
       icon="FileClock"
-      title="暂无状态历史"
-      description="状态记录器常驻后,容器的启动、退出、销毁会持续落库;有事件之后这里会给出逐容器可用率与宕机明细。"
+      :title='tUi("暂无状态历史")'
+      :description='tUi("状态记录器常驻后,容器的启动、退出、销毁会持续落库;有事件之后这里会给出逐容器可用率与宕机明细。")'
     />
-    <EmptyState v-else-if="!filteredContainers.length && !error" icon="Search" title="没有匹配的容器" description="调整项目、窗口或搜索条件后重试" action-label="清除筛选" @action="resetFilters" />
+    <EmptyState v-else-if="!filteredContainers.length && !error" icon="Search" :title='tUi("没有匹配的容器")' :description='tUi("调整项目、窗口或搜索条件后重试")' :action-label='tUi("清除筛选")' @action="resetFilters" />
 
     <!-- 逐容器可用率 -->
     <section v-if="filteredContainers.length" class="section-panel">
       <div class="mb-3 flex items-center justify-between gap-3">
-        <div><h2 class="section-title">可用率</h2><p class="mt-1 text-muted">按状态转换事件换算,不可判定的时长不计入分母</p></div>
-        <span class="count-badge">可用率升序</span>
+        <div><h2 class="section-title">{{ tUi("可用率") }}</h2><p class="mt-1 text-muted">{{ tUi("按状态转换事件换算,不可判定的时长不计入分母") }}</p></div>
+        <span class="count-badge">{{ tUi("可用率升序") }}</span>
       </div>
       <div class="table-wrap">
         <table class="data-table min-w-[720px]">
           <thead>
             <tr>
-              <th class="whitespace-nowrap">容器</th>
-              <th class="hidden sm:table-cell whitespace-nowrap">项目</th>
-              <th class="min-w-32 whitespace-nowrap">可用率</th>
-              <th class="text-right whitespace-nowrap">运行</th>
-              <th class="text-right whitespace-nowrap">宕机</th>
-              <th class="text-right whitespace-nowrap">转换</th>
-              <th class="whitespace-nowrap">最近状态</th>
+              <th class="whitespace-nowrap">{{ tUi("容器") }}</th>
+              <th class="hidden sm:table-cell whitespace-nowrap">{{ tUi("项目") }}</th>
+              <th class="min-w-32 whitespace-nowrap">{{ tUi("可用率") }}</th>
+              <th class="text-right whitespace-nowrap">{{ tUi("运行") }}</th>
+              <th class="text-right whitespace-nowrap">{{ tUi("宕机") }}</th>
+              <th class="text-right whitespace-nowrap">{{ tUi("转换") }}</th>
+              <th class="whitespace-nowrap">{{ tUi("最近状态") }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="item in visibleContainers" :key="`${item.hostId}:${item.containerId}`">
-              <td class="whitespace-nowrap">{{ item.containerName }}<span class="ml-2 text-xs text-muted">{{ item.hostId === 'local' ? '本地节点' : item.hostId }}</span></td>
+              <td class="whitespace-nowrap">{{ item.containerName }}<span class="ml-2 text-xs text-muted">{{ item.hostId === 'local' ? tUi("本地节点") : item.hostId }}</span></td>
               <td class="hidden max-w-40 truncate sm:table-cell">{{ item.projectName }}</td>
               <td class="min-w-32">
                 <div class="progress"><span :class="availabilityBarTone(item.availability)" :style="{ width: `${Math.max(0, Math.min(100, item.availability ?? 0))}%` }"></span></div>
-                <div class="mt-1 text-[11px]" :class="availabilityTone(item.availability)">{{ availabilityText(item.availability) }}</div>
+                <div class="mt-1 text-[11px]" :class="availabilityTone(item.availability)">{{ tUi(availabilityText(item.availability)) }}</div>
               </td>
               <td class="text-right whitespace-nowrap">{{ formatSeconds(item.upSeconds) }}</td>
               <td class="text-right whitespace-nowrap">{{ formatSeconds(item.downSeconds) }}</td>
               <td class="text-right whitespace-nowrap">{{ item.transitions }}</td>
               <td class="whitespace-nowrap">
-                <span class="count-badge" :class="actionTone(item.lastAction)">{{ actionLabel(item.lastAction) }}</span>
+                <span class="count-badge" :class="actionTone(item.lastAction)">{{ tUi(actionLabel(item.lastAction)) }}</span>
                 <span v-if="item.lastExitCode !== null && item.lastExitCode !== undefined" class="count-badge ml-1.5" :class="item.abnormalExits ? 'text-status-error' : 'text-status-ok'">exit {{ item.lastExitCode }}</span>
-                <span v-if="item.destroyed" class="count-badge ml-1.5 text-surface-400">已销毁</span>
+                <span v-if="item.destroyed" class="count-badge ml-1.5 text-surface-400">{{ tUi("已销毁") }}</span>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p v-if="filteredContainers.length > visibleContainers.length" class="mt-2 text-muted">仅显示前 {{ visibleContainers.length }} 个,其余 {{ filteredContainers.length - visibleContainers.length }} 个可用率更高。</p>
+      <p v-if="filteredContainers.length > visibleContainers.length" class="mt-2 text-muted">{{ tUi("仅显示前 {0} 个,其余 {1} 个可用率更高。", [visibleContainers.length, filteredContainers.length - visibleContainers.length]) }}</p>
     </section>
 
     <!-- 退出明细 -->
     <section v-if="filteredExits.length" class="section-panel">
       <div class="mb-3 flex items-center justify-between gap-3">
-        <div><h2 class="section-title">退出明细</h2><p class="mt-1 text-muted">异常退出置顶,用于定位"最近为什么挂过"</p></div>
-        <span class="count-badge">{{ exitsTotal }} 次退出</span>
+        <div><h2 class="section-title">{{ tUi("退出明细") }}</h2><p class="mt-1 text-muted">{{ tUi("异常退出置顶,用于定位\"最近为什么挂过\"") }}</p></div>
+        <span class="count-badge">{{ tUi("{0} 次退出", [exitsTotal]) }}</span>
       </div>
       <div class="space-y-1.5">
         <div v-for="exit in visibleExits" :key="`${exit.containerId}-${exit.timestamp}`" class="flex flex-wrap items-center gap-2 rounded-xl border border-surface-800 bg-surface-950/40 px-3 py-2">
-          <span class="count-badge shrink-0" :class="exit.abnormal ? 'text-status-error' : 'text-status-ok'">exit {{ exit.exitCode ?? '未知' }}</span>
+          <span class="count-badge shrink-0" :class="exit.abnormal ? 'text-status-error' : 'text-status-ok'">exit {{ exit.exitCode ?? tUi("未知") }}</span>
           <span class="text-sm font-medium text-surface-100">{{ exit.containerName }}</span>
           <span v-if="exit.projectName" class="truncate text-xs text-surface-400">{{ exit.projectName }}</span>
           <span class="ml-auto font-mono text-xs tabular-nums text-surface-400">{{ formatTime(exit.timestamp) }}</span>
-          <span class="count-badge shrink-0">存活 {{ formatSeconds(exit.execDuration) }}</span>
+          <span class="count-badge shrink-0">{{ tUi("存活 {0}", [formatSeconds(exit.execDuration)]) }}</span>
         </div>
-        <p v-if="filteredExits.length > visibleExits.length" class="text-muted">仅显示前 {{ visibleExits.length }} 条。</p>
+        <p v-if="filteredExits.length > visibleExits.length" class="text-muted">{{ tUi("仅显示前 {0} 条。", [visibleExits.length]) }}</p>
       </div>
     </section>
 
     <!-- 状态转换流水 -->
     <section v-if="filteredHistory.length" class="section-panel">
       <div class="mb-3 flex items-center justify-between gap-3">
-        <div><h2 class="section-title">状态转换流水</h2><p class="mt-1 text-muted">服务端持久化的原始事件,刷新不再丢失</p></div>
-        <span class="count-badge">{{ history.length }} 条</span>
+        <div><h2 class="section-title">{{ tUi("状态转换流水") }}</h2><p class="mt-1 text-muted">{{ tUi("服务端持久化的原始事件,刷新不再丢失") }}</p></div>
+        <span class="count-badge">{{ tUi("{0} 条", [history.length]) }}</span>
       </div>
       <div class="relative space-y-1">
         <div class="absolute left-[7px] top-2 bottom-2 w-px bg-surface-800" aria-hidden="true"></div>
@@ -128,22 +128,26 @@
           </div>
           <div class="min-w-0 flex-1 rounded-xl border border-surface-800 bg-surface-950/60 px-3 py-2">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="count-badge shrink-0" :class="actionTone(item.action)">{{ actionLabel(item.action) }}</span>
+              <span class="count-badge shrink-0" :class="actionTone(item.action)">{{ tUi(actionLabel(item.action)) }}</span>
               <span v-if="item.healthStatus" class="count-badge shrink-0 text-sky-300">{{ item.healthStatus }}</span>
-              <span v-if="item.action === 'die'" class="count-badge shrink-0" :class="item.exitCode ? 'text-status-error' : 'text-status-ok'">exit {{ item.exitCode ?? '未知' }}</span>
+              <span v-if="item.action === 'die'" class="count-badge shrink-0" :class="item.exitCode ? 'text-status-error' : 'text-status-ok'">exit {{ item.exitCode ?? tUi("未知") }}</span>
               <span class="text-sm font-medium text-surface-100">{{ item.containerName }}</span>
               <span class="ml-auto font-mono text-xs tabular-nums text-surface-400">{{ formatTime(item.timestamp) }}</span>
             </div>
             <p v-if="item.projectName" class="mt-1 truncate text-xs text-surface-400">{{ item.projectName }}</p>
           </div>
         </div>
-        <p v-if="filteredHistory.length > visibleHistory.length" class="text-muted">仅显示前 {{ visibleHistory.length }} 条,缩小窗口可看到更完整的流水。</p>
+        <p v-if="filteredHistory.length > visibleHistory.length" class="text-muted">{{ tUi("仅显示前 {0} 条,缩小窗口可看到更完整的流水。", [visibleHistory.length]) }}</p>
       </div>
     </section>
   </div>
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../../i18n/index.js';
+
+import { msg as tUi } from '../../i18n/index.js';
+
 import MetricTile from '../common/MetricTile.vue';
 // uptime-kuma 式服务端状态历史的只读视图:可用率、宕机明细、转换流水,嵌入事件中心 tab
 import { computed, onMounted, ref } from 'vue';
@@ -224,7 +228,7 @@ function formatTime(ts) {
   if (!ts) return '—';
   const d = new Date(Number(ts) * 1000);
   if (Number.isNaN(d.getTime())) return String(ts);
-  return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  return d.toLocaleString(uiLocale(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
 const rangeLabel = computed(() => `最近 ${days.value} 天`);

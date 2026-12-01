@@ -1,23 +1,25 @@
 <template>
-  <section v-if="items.length" class="pending-queue" :class="{ paused }" aria-label="待发送消息">
+  <section v-if="items.length" class="pending-queue" :class="{ paused }" :aria-label='tUi("待发送消息")'>
     <div class="pending-queue-head">
       <button type="button" class="pending-queue-toggle" :aria-expanded="expanded" @click="expanded = !expanded">
         <Pause v-if="paused" class="h-3.5 w-3.5" /><ListOrdered v-else class="h-3.5 w-3.5" />
-        <span>{{ paused ? '队列已暂停' : '接下来发送' }}<b>{{ items.length }}</b></span>
+        <span>{{ paused ? tUi("队列已暂停") : tUi("接下来发送") }}<b>{{ items.length }}</b></span>
         <ChevronDown class="h-3.5 w-3.5 pending-chevron" :class="{ expanded }" />
       </button>
-      <button v-if="paused" type="button" class="pending-resume" :disabled="busy" @click="$emit('resume')"><Play class="h-3 w-3" />恢复队列</button>
+      <button v-if="paused" type="button" class="pending-resume" :disabled="busy" @click="$emit('resume')"><Play class="h-3 w-3" />{{ tUi("恢复队列") }}</button>
     </div>
-    <p class="pending-queue-hint" role="status">{{ paused ? '内容已保留，恢复后按顺序发送。' : '当前回复结束后按顺序发送，可提前移除。' }}</p>
+    <p class="pending-queue-hint" role="status">{{ paused ? tUi("内容已保留，恢复后按顺序发送。") : tUi("当前回复结束后按顺序发送，可提前移除。") }}</p>
     <ol v-if="expanded" class="pending-queue-list">
       <li v-for="(item, index) in items" :key="item.id">
         <span class="pending-number">{{ index + 1 }}</span><p>{{ item.text }}</p>
-        <button type="button" :aria-label="`移除第 ${index + 1} 条待发送消息`" title="移除待发送消息" @click="$emit('remove', item.id)"><X class="h-3.5 w-3.5" /></button>
+        <button type="button" :aria-label="tUi(&quot;移除第 {0} 条待发送消息&quot;, [index + 1])" :title='tUi("移除待发送消息")' @click="$emit('remove', item.id)"><X class="h-3.5 w-3.5" /></button>
       </li>
     </ol>
   </section>
 </template>
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { ref, watch } from 'vue';
 import { ChevronDown, ListOrdered, Pause, Play, X } from 'lucide-vue-next';
 const props = defineProps({ items: { type: Array, default: () => [] }, paused: Boolean, busy: Boolean });

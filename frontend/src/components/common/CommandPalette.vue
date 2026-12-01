@@ -3,17 +3,17 @@
     <Transition name="modal-fade">
       <div v-if="show" class="modal-backdrop command-backdrop z-60" @click.self="close">
         <Transition name="modal-pop" appear>
-          <div ref="dialogRef" class="command-palette" role="dialog" aria-modal="true" aria-label="快速跳转与操作" @keydown.tab.prevent="moveFocus">
+          <div ref="dialogRef" class="command-palette" role="dialog" aria-modal="true" :aria-label='tUi("快速跳转与操作")' @keydown.tab.prevent="moveFocus">
             <div class="command-input-wrapper">
               <Search class="h-4 w-4 text-surface-400" />
               <input
                 ref="inputRef"
                 v-model="query"
                 type="text"
-                placeholder="搜索页面、项目或操作,支持多个关键词…"
+                :placeholder='tUi("搜索页面、项目或操作,支持多个关键词…")'
                 class="command-input"
                 role="combobox"
-                aria-label="搜索命令"
+                :aria-label='tUi("搜索命令")'
                 aria-autocomplete="list"
                 aria-expanded="true"
                 :aria-controls="listId"
@@ -23,17 +23,17 @@
                 @keydown.up="selectPrev"
                 @keydown.enter="executeSelected"
               />
-              <button v-if="query" class="text-xs text-surface-400 hover:text-surface-100 whitespace-nowrap" aria-label="清空搜索" @click="clearQuery">清空</button>
-              <button class="command-close shortcut-key text-[10px]" aria-label="关闭命令面板" @click="close"><span class="sm:hidden">关闭</span><span class="hidden sm:inline">Esc</span></button>
+              <button v-if="query" class="text-xs text-surface-400 hover:text-surface-100 whitespace-nowrap" :aria-label='tUi("清空搜索")' @click="clearQuery">{{ tUi("清空") }}</button>
+              <button class="command-close shortcut-key text-[10px]" :aria-label='tUi("关闭命令面板")' @click="close"><span class="sm:hidden">{{ tUi("关闭") }}</span><span class="hidden sm:inline">Esc</span></button>
             </div>
             <div v-if="!query.trim() && recentCommands.length" class="flex items-center justify-between border-b border-surface-800/60 px-4 py-2 text-[11px] text-surface-400">
-              <span>常去的页面，少输几个字</span>
-              <button class="text-surface-400 hover:text-surface-100" aria-label="清空最近使用的页面" @click="clearRecent">清空最近</button>
+              <span>{{ tUi("常去的页面，少输几个字") }}</span>
+              <button class="text-surface-400 hover:text-surface-100" :aria-label='tUi("清空最近使用的页面")' @click="clearRecent">{{ tUi("清空最近") }}</button>
             </div>
-            <div :id="listId" ref="listRef" class="command-list" role="listbox" aria-label="匹配命令">
-              <div v-for="group in groups" :key="group.label" role="group" :aria-label="group.label">
+            <div :id="listId" ref="listRef" class="command-list" role="listbox" :aria-label='tUi("匹配命令")'>
+              <div v-for="group in groups" :key="group.label" role="group" :aria-label="tUi(group.label)">
                 <div v-if="!query.trim()" class="command-group-heading">
-                  <History v-if="group.label === '最近使用'" class="h-3 w-3" />{{ group.label }}
+                  <History v-if="group.label === '最近使用'" class="h-3 w-3" />{{ tUi(group.label) }}
                 </div>
                 <div
                   v-for="(item, offset) in group.items"
@@ -49,7 +49,7 @@
                 >
                   <component :is="item.icon" class="h-4 w-4 shrink-0" :class="item.iconClass || 'text-cyan-400'" />
                   <div class="min-w-0 flex-1">
-                    <p class="truncate text-sm font-medium text-surface-200">{{ item.label }}</p>
+                    <p class="truncate text-sm font-medium text-surface-200">{{ tUi(item.label) }}</p>
                     <p v-if="item.description" class="truncate text-xs text-surface-400">{{ item.description }}</p>
                   </div>
                   <kbd v-if="item.shortcut" class="shortcut-key text-[10px]">{{ item.shortcut }}</kbd>
@@ -57,11 +57,9 @@
                 </div>
               </div>
             </div>
-            <div v-if="!filtered.length" class="px-4 py-8 text-center text-sm text-surface-400">
-              未找到匹配的命令,试试项目名、日志或监控
-            </div>
+            <div v-if="!filtered.length" class="px-4 py-8 text-center text-sm text-surface-400"> {{ tUi("未找到匹配的命令,试试项目名、日志或监控") }} </div>
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-surface-800 px-4 py-2 text-[11px] text-surface-400">
-              <span><kbd>↑ ↓</kbd> 选择</span><span><kbd>Enter</kbd> 打开</span><span><kbd>Esc</kbd> 关闭</span>
+              <span><kbd>↑ ↓</kbd> {{ tUi("选择") }}</span><span><kbd>Enter</kbd> {{ tUi("打开") }}</span><span><kbd>Esc</kbd> {{ tUi("关闭") }}</span>
               <span class="ml-auto" role="status" aria-live="polite">{{ resultSummary }}</span>
             </div>
           </div>
@@ -72,6 +70,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { CornerDownLeft, History, Search } from 'lucide-vue-next';
 import { useEscapeKey } from '../../composables/useEscapeKey.js';

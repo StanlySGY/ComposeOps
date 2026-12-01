@@ -132,6 +132,9 @@ test('resource API validates expected host before deletion and reports a stable 
   const conflict = await app.inject({ method: 'DELETE', url: '/api/v1/ops/storage/resources/volume/shared-name?expectedHostId=old-host', headers: headers() });
   assert.equal(conflict.statusCode, 409);
   assert.equal(conflict.json().error, 'resource_host_changed');
+  const blocked = await app.inject({ method: 'DELETE', url: '/api/v1/ops/storage/resources/volume/shared-name?expectedHostId=local', headers: headers() });
+  assert.equal(blocked.statusCode, 409);
+  assert.equal(blocked.json().error, 'storage_review_required');
   assert.equal(remove.mock.callCount(), 0);
   const invalid = await app.inject({ method: 'DELETE', url: '/api/v1/ops/storage/resources/volume/shared-name?expectedHostId=', headers: headers() });
   assert.equal(invalid.statusCode, 400);

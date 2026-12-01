@@ -3,25 +3,25 @@
     <!-- Header -->
     <div v-if="!embedded" class="page-header">
       <div>
-        <h1 class="page-title">历史指标</h1>
-        <p class="page-subtitle">查看容器资源趋势、异常点与告警规则</p>
+        <h1 class="page-title">{{ tUi("历史指标") }}</h1>
+        <p class="page-subtitle">{{ tUi("查看容器资源趋势、异常点与告警规则") }}</p>
       </div>
     </div>
 
     <!-- Container Selector -->
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div>
-        <label for="resource-monitor-project" class="mb-1.5 block text-xs font-medium text-surface-300">项目</label>
-        <select id="resource-monitor-project" v-model="projectId" aria-label="选择监控项目" @change="onProjectChange" class="input">
-          <option value="">选择项目</option>
+        <label for="resource-monitor-project" class="mb-1.5 block text-xs font-medium text-surface-300">{{ tUi("项目") }}</label>
+        <select id="resource-monitor-project" v-model="projectId" :aria-label='tUi("选择监控项目")' @change="onProjectChange" class="input">
+          <option value="">{{ tUi("选择项目") }}</option>
           <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.projectName }}</option>
         </select>
       </div>
       <div>
-        <label for="resource-monitor-container" class="mb-1.5 block text-xs font-medium text-surface-300">容器</label>
+        <label for="resource-monitor-container" class="mb-1.5 block text-xs font-medium text-surface-300">{{ tUi("容器") }}</label>
         <div class="flex gap-2">
-          <select id="resource-monitor-container" v-model="containerId" aria-label="选择监控容器" @change="loadMetrics" :disabled="!projectId" class="input flex-1">
-            <option value="">选择容器</option>
+          <select id="resource-monitor-container" v-model="containerId" :aria-label='tUi("选择监控容器")' @change="loadMetrics" :disabled="!projectId" class="input flex-1">
+            <option value="">{{ tUi("选择容器") }}</option>
             <option v-for="c in containers" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select>
           <StatusBadge v-if="currentContainer" :status="currentContainer.state" :health="currentContainer.health" show-icon />
@@ -31,27 +31,27 @@
 
     <div v-if="error" class="alert-error" role="alert">
       <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" />
-      <span>{{ error }}</span>
+      <span>{{ tUi(error) }}</span>
     </div>
-    <div v-if="loading" class="text-xs text-surface-400" role="status" aria-live="polite">正在加载指标…</div>
+    <div v-if="loading" class="text-xs text-surface-400" role="status" aria-live="polite">{{ tUi("正在加载指标…") }}</div>
 
     <!-- Metrics Dashboard -->
     <div v-if="containerId && metricsData" class="min-w-0 space-y-4">
       <!-- Metric Cards -->
       <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <button v-for="m in metricTypes" :key="m.key" type="button"
-          :aria-label="`选择${m.label}指标`" :aria-pressed="selectedMetric === m.key"
+          :aria-label="tUi(&quot;选择{0}指标&quot;, [tUi(m.label)])" :aria-pressed="selectedMetric === m.key"
           @click="selectedMetric = m.key"
           :class="['metric-card', selectedMetric === m.key && 'metric-card-active']">
           <component :is="m.icon" :class="['h-5 w-5 shrink-0', m.color]" />
           <span class="min-w-0 flex-1">
-            <span class="block text-xs font-medium text-surface-400">{{ m.label }}</span>
+            <span class="block text-xs font-medium text-surface-400">{{ tUi(m.label) }}</span>
             <strong class="mt-1 block break-words font-semibold tabular-nums text-surface-100" :class="['network', 'disk'].includes(m.key) ? 'text-base leading-6' : 'text-lg'">{{ formatMetricValue(metricsData[m.key]) }}</strong>
             <span class="mt-1 flex items-center gap-1 text-xs">
               <TrendingUp v-if="metricsData[m.key]?.trend === 'increasing'" class="h-3 w-3 text-status-error" />
               <TrendingDown v-else-if="metricsData[m.key]?.trend === 'decreasing'" class="h-3 w-3 text-status-ok" />
               <Minus v-else class="h-3 w-3 text-surface-400" />
-              <span :class="trendColor(metricsData[m.key]?.trend)">{{ ['network', 'disk'].includes(m.key) ? '累计计数' : trendLabel(metricsData[m.key]?.trend) }}</span>
+              <span :class="trendColor(metricsData[m.key]?.trend)">{{ ['network', 'disk'].includes(m.key) ? tUi("累计计数") : trendLabel(metricsData[m.key]?.trend) }}</span>
             </span>
             <span v-if="metricsData[m.key]?.reason" class="mt-1 block text-xs leading-relaxed text-surface-400">{{ metricsData[m.key].reason }}</span>
           </span>
@@ -62,27 +62,27 @@
       <section class="history-chart-panel section-panel min-w-0">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div class="min-w-0">
-            <h2 class="section-title">{{ metricTypes.find(m => m.key === selectedMetric)?.label }}趋势</h2>
-            <p class="mt-1 text-muted">{{ currentContainer?.name || '当前容器' }} · {{ periods.find(p => p.key === period)?.label }}<template v-if="!['network', 'disk'].includes(selectedMetric)"> · 统计异常点以阴影标记</template></p>
-            <p v-if="['network', 'disk'].includes(selectedMetric)" class="mt-1 text-xs text-surface-400">展示容器累计计数，重启可能归零；每秒速率请查看实时总览。</p>
-            <p v-if="historySampling" class="mt-1 text-xs leading-relaxed text-surface-400" data-testid="history-sampling">{{ historySampling.sourceSamples }} 个原始样本<template v-if="historySampling.aggregationSeconds"> · 按 {{ historySampling.aggregationSeconds }} 秒聚合</template><template v-else-if="historySampling.retainedBuckets"> · 历史保留桶</template><template v-if="historySampling.adjusted"> · 已按绘图上限调整粒度</template><template v-if="historySampling.approximate"> · 边界或旧数据为近似统计</template></p>
-            <p v-if="anomalyAnalysis && !['network', 'disk'].includes(selectedMetric)" class="mt-1 text-xs leading-relaxed text-surface-400" data-testid="history-analysis"><template v-if="!anomalyAnalysis.sufficientSamples">有效点不足 10 个，暂不作统计异常判断。</template><template v-else-if="anomalyAnalysis.basis === 'bucket-means'">异常检测依据聚合均值，短时尖峰可能被平滑。</template><template v-else>异常检测仅提供历史统计线索。</template> 未发现异常不代表业务健康。</p>
+            <h2 class="section-title">{{ tUi("{0}趋势", [tUi(metricTypes.find(m => m.key === selectedMetric)?.label)]) }}</h2>
+            <p class="mt-1 text-muted">{{ currentContainer?.name || tUi("当前容器") }} · {{ tUi(periods.find(p => p.key === period)?.label) }}<template v-if="!['network', 'disk'].includes(selectedMetric)"> {{ ' ' + tUi("· 统计异常点以阴影标记") }}</template></p>
+            <p v-if="['network', 'disk'].includes(selectedMetric)" class="mt-1 text-xs text-surface-400">{{ tUi("展示容器累计计数，重启可能归零；每秒速率请查看实时总览。") }}</p>
+            <p v-if="historySampling" class="mt-1 text-xs leading-relaxed text-surface-400" data-testid="history-sampling">{{ tUi("{0} 个原始样本", [historySampling.sourceSamples]) }}<template v-if="historySampling.aggregationSeconds"> {{ ' ' + tUi("· 按 {0} 秒聚合", [historySampling.aggregationSeconds]) }}</template><template v-else-if="historySampling.retainedBuckets"> {{ ' ' + tUi("· 历史保留桶") }}</template><template v-if="historySampling.adjusted"> {{ ' ' + tUi("· 已按绘图上限调整粒度") }}</template><template v-if="historySampling.approximate"> {{ ' ' + tUi("· 边界或旧数据为近似统计") }}</template></p>
+            <p v-if="anomalyAnalysis && !['network', 'disk'].includes(selectedMetric)" class="mt-1 text-xs leading-relaxed text-surface-400" data-testid="history-analysis"><template v-if="!anomalyAnalysis.sufficientSamples">{{ tUi("有效点不足 10 个，暂不作统计异常判断。") }}</template><template v-else-if="anomalyAnalysis.basis === 'bucket-means'">{{ tUi("异常检测依据聚合均值，短时尖峰可能被平滑。") }}</template><template v-else>{{ tUi("异常检测仅提供历史统计线索。") }}</template> {{ tUi("未发现异常不代表业务健康。") }}</p>
           </div>
-          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="历史指标时间范围">
+          <div class="flex flex-wrap items-center gap-1.5" role="group" :aria-label='tUi("历史指标时间范围")'>
             <button v-for="p in periods" :key="p.key"
                     type="button"
                     :aria-pressed="period === p.key"
                     @click="period = p.key; loadMetrics()"
                     :class="period === p.key ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'">
-              {{ p.label }}
+              {{ tUi(p.label) }}
             </button>
           </div>
         </div>
-        <div v-if="historyError" class="alert-error flex flex-wrap items-center justify-between gap-3" role="alert"><span class="min-w-0 break-words">{{ historyError }}</span><button class="btn-secondary btn-sm shrink-0" :disabled="loading" @click="loadMetrics">重试历史</button></div>
-        <EmptyState v-else-if="!loading && !chartData.length" compact icon="History" title="当前时间范围暂无历史数据" description="缩短时间范围或等待下一轮指标采集后再查看趋势。" />
+        <div v-if="historyError" class="alert-error flex flex-wrap items-center justify-between gap-3" role="alert"><span class="min-w-0 break-words">{{ historyError }}</span><button class="btn-secondary btn-sm shrink-0" :disabled="loading" @click="loadMetrics">{{ tUi("重试历史") }}</button></div>
+        <EmptyState v-else-if="!loading && !chartData.length" compact icon="History" :title='tUi("当前时间范围暂无历史数据")' :description='tUi("缩短时间范围或等待下一轮指标采集后再查看趋势。")' />
         <div v-else class="history-chart-frame min-w-0 w-full">
           <InteractiveChart :data="chartData"
-            :aria-label="`${currentContainer?.name || '当前容器'} 的${metricTypes.find(m => m.key === selectedMetric)?.label || ''}历史指标`"
+            :aria-label="tUi(&quot;{0} 的{1}历史指标&quot;, [currentContainer?.name || tUi(&quot;当前容器&quot;), tUi(metricTypes.find(m => m.key === selectedMetric)?.label || '')])"
             :color="metricTypes.find(m => m.key === selectedMetric)?.chartColor || '#38BDF8'"
             :unit="metricTypes.find(m => m.key === selectedMetric)?.unit || ''"
             :anomalies="chartAnomalies" :width="800" :height="300" />
@@ -93,63 +93,67 @@
 
     <div v-else-if="!containerId" class="section-panel py-8">
       <EmptyState icon="Activity"
-        :title="!projects.length ? '暂无已纳管项目' : projectId && !containers.length ? '当前项目没有可监控容器' : '选择一个容器查看历史指标'"
-        :description="!projects.length ? '先在服务总览纳管一个 Compose 项目，再回来查看容器趋势。' : projectId && !containers.length ? '当前项目暂时没有可用容器，请选择其他项目或启动服务。' : '选择项目和容器后，这里会展示资源趋势、异常点与告警规则。'" />
+        :title="!projects.length ? tUi(&quot;暂无已纳管项目&quot;) : projectId && !containers.length ? tUi(&quot;当前项目没有可监控容器&quot;) : tUi(&quot;选择一个容器查看历史指标&quot;)"
+        :description="!projects.length ? tUi(&quot;先在服务总览纳管一个 Compose 项目，再回来查看容器趋势。&quot;) : projectId && !containers.length ? tUi(&quot;当前项目暂时没有可用容器，请选择其他项目或启动服务。&quot;) : tUi(&quot;选择项目和容器后，这里会展示资源趋势、异常点与告警规则。&quot;)" />
     </div>
 
-    <section v-if="currentContainer" class="section-panel alert-rules-panel" aria-label="容器告警规则" :aria-busy="alertsLoading">
+    <section v-if="currentContainer" class="section-panel alert-rules-panel" :aria-label='tUi("容器告警规则")' :aria-busy="alertsLoading">
       <header class="alert-rules-heading">
         <div class="flex min-w-0 items-start gap-3">
           <span class="alert-section-icon"><Bell class="h-4 w-4" /></span>
-          <div class="min-w-0"><h2 class="section-title">告警规则 <span v-if="alertsLoaded" class="count-badge">{{ containerAlerts.length }}</span></h2><p class="mt-1 text-muted break-all">{{ currentContainer.name }} · 持续关注资源变化</p></div>
+          <div class="min-w-0"><h2 class="section-title">{{ tUi("告警规则") }} <span v-if="alertsLoaded" class="count-badge">{{ containerAlerts.length }}</span></h2><p class="mt-1 text-muted break-all">{{ tUi("{0} · 持续关注资源变化", [currentContainer.name]) }}</p></div>
         </div>
         <div class="flex items-center gap-2">
-          <button class="icon-btn" :disabled="alertsLoading || alertBusy" @click="loadAlerts" aria-label="刷新告警规则"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': alertsLoading }" /></button>
-          <button class="btn-primary btn-sm" :disabled="alertBusy" @click="openAlertModal"><Plus class="h-4 w-4" />配置告警</button>
+          <button class="icon-btn" :disabled="alertsLoading || alertBusy" @click="loadAlerts" :aria-label='tUi("刷新告警规则")'><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': alertsLoading }" /></button>
+          <button class="btn-primary btn-sm" :disabled="alertBusy" @click="openAlertModal"><Plus class="h-4 w-4" />{{ tUi("配置告警") }}</button>
         </div>
       </header>
       <div v-if="alertFeedback" ref="alertFeedbackElement" class="alert-success mt-3" role="status" tabindex="-1"><CheckCircle2 class="h-4 w-4 shrink-0" /><span>{{ alertFeedback }}</span></div>
-      <div v-if="alertsError" class="alert-error mt-3 flex flex-wrap items-center justify-between gap-3" role="alert"><span class="min-w-0 flex-1">{{ alertsError }}</span><button class="btn-secondary btn-sm shrink-0" :disabled="alertsLoading" @click="loadAlerts">重新读取规则</button></div>
-      <p v-if="monitorStatus && !monitorStatus.complete" class="mt-3 text-xs text-status-warning" role="status">最近一轮后台采样不完整：{{ monitorStatus.failed }} 项失败、{{ monitorStatus.pending }} 项未完成。缺失数据不会当作恢复正常。</p>
-      <div v-if="alertsLoading && !alertsLoaded" class="flex items-center gap-2 py-8 text-sm text-surface-400" role="status"><Loader2 class="h-4 w-4 animate-spin" />正在读取告警规则…</div>
-      <EmptyState v-else-if="alertsLoaded && !containerAlerts.length && !alertsError" compact icon="Bell" title="暂无告警规则" description="为 CPU、内存或重启次数设定阈值，建议先从仅通知开始。" />
-      <ul v-if="containerAlerts.length" class="mt-4 grid gap-2" aria-label="当前容器告警规则">
+      <div v-if="alertsError" class="alert-error mt-3 flex flex-wrap items-center justify-between gap-3" role="alert"><span class="min-w-0 flex-1">{{ alertsError }}</span><button class="btn-secondary btn-sm shrink-0" :disabled="alertsLoading" @click="loadAlerts">{{ tUi("重新读取规则") }}</button></div>
+      <p v-if="monitorStatus && !monitorStatus.complete" class="mt-3 text-xs text-status-warning" role="status">{{ tUi("最近一轮后台采样不完整：{0} 项失败、{1} 项未完成。缺失数据不会当作恢复正常。", [monitorStatus.failed, monitorStatus.pending]) }}</p>
+      <div v-if="alertsLoading && !alertsLoaded" class="flex items-center gap-2 py-8 text-sm text-surface-400" role="status"><Loader2 class="h-4 w-4 animate-spin" />{{ tUi("正在读取告警规则…") }}</div>
+      <EmptyState v-else-if="alertsLoaded && !containerAlerts.length && !alertsError" compact icon="Bell" :title='tUi("暂无告警规则")' :description='tUi("为 CPU、内存或重启次数设定阈值，建议先从仅通知开始。")' />
+      <ul v-if="containerAlerts.length" class="mt-4 grid gap-2" :aria-label='tUi("当前容器告警规则")'>
         <li v-for="alert in containerAlerts" :key="alert.id" class="alert-rule-card">
           <div class="flex min-w-0 items-start gap-3">
             <component :is="alert.metric === 'cpu' ? Cpu : alert.metric === 'memory' ? Database : RefreshCw" :class="['mt-0.5 h-4 w-4 shrink-0', getAlertColor(alert.metric)]" />
-            <div class="min-w-0"><h3 class="text-sm font-medium text-surface-200">{{ alertMetricTypes.find(m => m.key === alert.metric)?.label || alert.metric }}</h3><p class="mt-1 text-xs text-surface-400 tabular-nums">阈值：{{ alert.threshold }}{{ alert.metric === 'cpu' || alert.metric === 'memory' ? '%' : ' 次' }}</p></div>
+            <div class="min-w-0"><h3 class="text-sm font-medium text-surface-200">{{ tUi(alertMetricTypes.find(m => m.key === alert.metric)?.label || alert.metric) }}</h3><p class="mt-1 text-xs text-surface-400 tabular-nums">{{ tUi("阈值：{0}{1}", [alert.threshold, alert.metric === 'cpu' || alert.metric === 'memory' ? '%' : tUi(" 次")]) }}</p></div>
           </div>
-          <span class="alert-action-label" :class="{ 'is-automatic': alert.action && alert.action !== 'notify' }"><Bell v-if="!alert.action || alert.action === 'notify'" class="h-3 w-3" /><Zap v-else class="h-3 w-3" />{{ actionLabel(alert.action) }}</span>
-          <button class="btn-ghost btn-sm text-status-error" :disabled="alertBusy" :aria-label="`删除${alertMetricTypes.find(m => m.key === alert.metric)?.label || alert.metric}告警规则`" @click="selectDeleteAlert(alert)">删除</button>
+          <span class="alert-action-label" :class="{ 'is-automatic': alert.action && alert.action !== 'notify' }"><Bell v-if="!alert.action || alert.action === 'notify'" class="h-3 w-3" /><Zap v-else class="h-3 w-3" />{{ tUi(actionLabel(alert.action)) }}</span>
+          <button class="btn-ghost btn-sm text-status-error" :disabled="alertBusy" :aria-label="tUi(&quot;删除{0}告警规则&quot;, [tUi(alertMetricTypes.find(m => m.key === alert.metric)?.label || alert.metric)])" @click="selectDeleteAlert(alert)">{{ tUi("删除") }}</button>
           <div v-if="alert.action && alert.action !== 'notify'" class="alert-rule-details">
-            <p class="mb-1 text-surface-400">固定目标：{{ alert.containerName || alert.service }}</p>
-            <p :class="alert.actionState?.status === 'ready' ? 'text-surface-400' : 'text-status-warning'">{{ alert.actionState?.message || '旧自动规则仅通知；请删除并重新确认授权' }}</p>
-            <p v-if="alert.actionState?.expiresAt" class="mt-1 text-surface-500">授权至 {{ new Date(alert.actionState.expiresAt).toLocaleString('zh-CN', { hour12: false }) }} · 项目共用最近 24 小时 3 次预算</p>
-            <button v-if="alert.actionState?.status === 'unknown'" class="btn-secondary btn-sm mt-2" :disabled="alertBusy" @click="selectAcknowledgeAlert(alert)">人工核对结果</button>
+            <p class="mb-1 text-surface-400">{{ tUi("固定目标：{0}", [alert.containerName || alert.service]) }}</p>
+            <p :class="alert.actionState?.status === 'ready' ? 'text-surface-400' : 'text-status-warning'">{{ alert.actionState?.message || tUi("旧自动规则仅通知；请删除并重新确认授权") }}</p>
+            <p v-if="alert.actionState?.expiresAt" class="mt-1 text-surface-500">{{ tUi("授权至 {0} · 项目共用最近 24 小时 3 次预算", [new Date(alert.actionState.expiresAt).toLocaleString(uiLocale(), { hour12: false })]) }}</p>
+            <button v-if="alert.actionState?.status === 'unknown'" class="btn-secondary btn-sm mt-2" :disabled="alertBusy" @click="selectAcknowledgeAlert(alert)">{{ tUi("人工核对结果") }}</button>
           </div>
         </li>
       </ul>
-      <p class="mt-3 text-xs leading-relaxed text-surface-500">连续两个有效超限样本触发。通知使用已启用渠道；关闭通知渠道不会撤销单独授权的自动动作。维护或计划停机时暂停自动动作。</p>
+      <p class="mt-3 text-xs leading-relaxed text-surface-500">{{ tUi("连续两个有效超限样本触发。通知使用已启用渠道；关闭通知渠道不会撤销单独授权的自动动作。维护或计划停机时暂停自动动作。") }}</p>
     </section>
 
-    <BaseModal :show="showAlertModal" title="配置告警规则" size-class="sm:max-w-md" body-class="p-4 space-y-4" :close-disabled="alertCreating" @close="closeAlertModal">
-      <div class="alert-target-context"><span class="text-xs text-surface-400">应用到容器</span><strong class="mt-1 block break-all text-sm text-surface-100">{{ alertTarget?.containerName }}</strong><span class="mt-1 block break-all text-xs text-surface-400">{{ alertTarget?.projectName }}</span></div>
+    <BaseModal :show="showAlertModal" :title='tUi("配置告警规则")' size-class="sm:max-w-md" body-class="p-4 space-y-4" :close-disabled="alertCreating" @close="closeAlertModal">
+      <div class="alert-target-context"><span class="text-xs text-surface-400">{{ tUi("应用到容器") }}</span><strong class="mt-1 block break-all text-sm text-surface-100">{{ alertTarget?.containerName }}</strong><span class="mt-1 block break-all text-xs text-surface-400">{{ alertTarget?.projectName }}</span></div>
       <fieldset :disabled="alertCreating" class="space-y-4">
-        <div><label for="resource-alert-metric" class="mb-1.5 block text-xs font-medium text-surface-300">指标类型</label><select id="resource-alert-metric" v-model="alertForm.metric" class="input"><option v-for="m in alertMetricTypes" :key="m.key" :value="m.key">{{ m.label }}</option></select></div>
-        <div><label for="resource-alert-threshold" class="mb-1.5 block text-xs font-medium text-surface-300">阈值{{ alertForm.metric === 'restart_count' ? '（次）' : '（%）' }}</label><input id="resource-alert-threshold" v-model.number="alertForm.threshold" type="number" min="0" :max="alertForm.metric === 'restart_count' ? undefined : 100" step="any" class="input" placeholder="例如：80" aria-describedby="resource-alert-threshold-help" :aria-invalid="!validAlertThreshold" /><p id="resource-alert-threshold-help" class="mt-1.5 text-xs text-surface-400">{{ alertForm.metric === 'restart_count' ? '填写大于或等于 0 的重启次数。' : '填写 0–100 之间的百分比。' }}</p></div>
-        <div><label for="resource-alert-action" class="mb-1.5 block text-xs font-medium text-surface-300">触发后执行</label><select id="resource-alert-action" v-model="alertForm.action" class="input"><option v-for="a in alertActionOptions" :key="a.key" :value="a.key">{{ a.label }}</option></select></div>
+        <div><label for="resource-alert-metric" class="mb-1.5 block text-xs font-medium text-surface-300">{{ tUi("指标类型") }}</label><select id="resource-alert-metric" v-model="alertForm.metric" class="input"><option v-for="m in alertMetricTypes" :key="m.key" :value="m.key">{{ tUi(m.label) }}</option></select></div>
+        <div><label for="resource-alert-threshold" class="mb-1.5 block text-xs font-medium text-surface-300">{{ tUi("阈值{0}", [alertForm.metric === 'restart_count' ? tUi("（次）") : '（%）']) }}</label><input id="resource-alert-threshold" v-model.number="alertForm.threshold" type="number" min="0" :max="alertForm.metric === 'restart_count' ? undefined : 100" step="any" class="input" :placeholder='tUi("例如：80")' aria-describedby="resource-alert-threshold-help" :aria-invalid="!validAlertThreshold" /><p id="resource-alert-threshold-help" class="mt-1.5 text-xs text-surface-400">{{ alertForm.metric === 'restart_count' ? tUi("填写大于或等于 0 的重启次数。") : tUi("填写 0–100 之间的百分比。") }}</p></div>
+        <div><label for="resource-alert-action" class="mb-1.5 block text-xs font-medium text-surface-300">{{ tUi("触发后执行") }}</label><select id="resource-alert-action" v-model="alertForm.action" class="input"><option v-for="a in alertActionOptions" :key="a.key" :value="a.key">{{ tUi(a.label) }}</option></select></div>
       </fieldset>
-      <p class="alert-action-preview" :class="{ 'is-automatic': alertForm.action !== 'notify' }"><component :is="alertForm.action === 'notify' ? Bell : AlertTriangle" class="h-4 w-4 shrink-0" /><span>{{ alertForm.action === 'notify' ? '触发时记录告警并通过已启用渠道发送通知。' : alertForm.action === 'auto_restart' ? '触发时仅重启当前固定容器，可能短暂中断服务；容器重建后需要重新授权。' : '每次仅为指定服务增加 1 个副本，最多 5 个。项目须支持 Compose 编辑，服务须固定镜像摘要，且不得有挂载或固定宿主端口；配置变化后暂停。' }}</span></p>
-      <label v-if="alertForm.action !== 'notify'" class="flex items-start gap-2 text-xs leading-relaxed text-surface-300"><input id="resource-alert-confirm" v-model="automaticConfirmed" type="checkbox" class="mt-1 shrink-0" :disabled="alertCreating" />我确认授权 7 天：整个项目共用 10 分钟冷却和最近 24 小时 3 次预算。结果不明时暂停并由我人工核对；容器健康不代表业务恢复。</label>
+      <p class="alert-action-preview" :class="{ 'is-automatic': alertForm.action !== 'notify' }"><component :is="alertForm.action === 'notify' ? Bell : AlertTriangle" class="h-4 w-4 shrink-0" /><span>{{ alertForm.action === 'notify' ? tUi("触发时记录告警并通过已启用渠道发送通知。") : alertForm.action === 'auto_restart' ? tUi("触发时仅重启当前固定容器，可能短暂中断服务；容器重建后需要重新授权。") : tUi("每次仅为指定服务增加 1 个副本，最多 5 个。项目须支持 Compose 编辑，服务须固定镜像摘要，且不得有挂载或固定宿主端口；配置变化后暂停。") }}</span></p>
+      <label v-if="alertForm.action !== 'notify'" class="flex items-start gap-2 text-xs leading-relaxed text-surface-300"><input id="resource-alert-confirm" v-model="automaticConfirmed" type="checkbox" class="mt-1 shrink-0" :disabled="alertCreating" />{{ tUi("我确认授权 7 天：整个项目共用 10 分钟冷却和最近 24 小时 3 次预算。结果不明时暂停并由我人工核对；容器健康不代表业务恢复。") }}</label>
       <p v-if="alertCreateError" class="alert-error" role="alert">{{ alertCreateError }}</p>
-      <template #footer><button class="btn-secondary" :disabled="alertCreating" @click="closeAlertModal">取消</button><button class="btn-primary" :disabled="alertCreating || !validAlertForm" :aria-busy="alertCreating" @click="createAlertRule"><Loader2 v-if="alertCreating" class="h-4 w-4 animate-spin" /><Plus v-else class="h-4 w-4" />创建规则</button></template>
+      <template #footer><button class="btn-secondary" :disabled="alertCreating" @click="closeAlertModal">{{ tUi("取消") }}</button><button class="btn-primary" :disabled="alertCreating || !validAlertForm" :aria-busy="alertCreating" @click="createAlertRule"><Loader2 v-if="alertCreating" class="h-4 w-4 animate-spin" /><Plus v-else class="h-4 w-4" />{{ tUi("创建规则") }}</button></template>
     </BaseModal>
-    <ConfirmDialog :show="!!deleteTarget" title="删除告警规则" :message="`确认删除 ${deleteTarget?.containerName || '当前容器'} 的${alertMetricTypes.find(m => m.key === deleteTarget?.metric)?.label || ''}规则？删除后该规则将停止检查。`" tone="danger" confirm-text="确认删除" :busy="alertDeleting" @cancel="closeDeleteAlert" @confirm="deleteAlertRule"><p v-if="alertDeleteError" class="text-status-error" role="alert">{{ alertDeleteError }}</p></ConfirmDialog>
-    <ConfirmDialog :show="!!acknowledgeTarget" title="核对自动操作结果" message="请先检查项目容器和业务结果，并确认没有仍在运行的远端操作。这里只记录人工核对并解除结果未知的暂停，不会重试原动作，也不会清空次数预算。" confirm-text="已核对，解除暂停" :busy="alertAcknowledging" @cancel="closeAcknowledgeAlert" @confirm="acknowledgeAlertRule"><p v-if="alertAcknowledgeError" class="text-status-error" role="alert">{{ alertAcknowledgeError }}</p></ConfirmDialog>
+    <ConfirmDialog :show="!!deleteTarget" :title='tUi("删除告警规则")' :message="tUi(&quot;确认删除 {0} 的{1}规则？删除后该规则将停止检查。&quot;, [deleteTarget?.containerName || tUi(&quot;当前容器&quot;), tUi(alertMetricTypes.find(m => m.key === deleteTarget?.metric)?.label || '')])" tone="danger" :confirm-text='tUi("确认删除")' :busy="alertDeleting" @cancel="closeDeleteAlert" @confirm="deleteAlertRule"><p v-if="alertDeleteError" class="text-status-error" role="alert">{{ alertDeleteError }}</p></ConfirmDialog>
+    <ConfirmDialog :show="!!acknowledgeTarget" :title='tUi("核对自动操作结果")' :message='tUi("请先检查项目容器和业务结果，并确认没有仍在运行的远端操作。这里只记录人工核对并解除结果未知的暂停，不会重试原动作，也不会清空次数预算。")' :confirm-text='tUi("已核对，解除暂停")' :busy="alertAcknowledging" @cancel="closeAcknowledgeAlert" @confirm="acknowledgeAlertRule"><p v-if="alertAcknowledgeError" class="text-status-error" role="alert">{{ alertAcknowledgeError }}</p></ConfirmDialog>
   </div>
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../i18n/index.js';
+
+import { msg as tUi } from '../i18n/index.js';
+
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { usePullRefresh } from '../composables/usePullRefresh.js';
 // embedded 模式供 MonitorView 的「历史指标」tab 复用,隐藏独立页头

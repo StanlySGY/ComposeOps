@@ -54,9 +54,10 @@ test('安全和定时清理保留退出容器和卷；深度选项不额外删�
   for (const mode of ['safe', 'scheduled']) {
     await pruneStorage(mode, scope()); assert.deepEqual(calls.splice(0).map(c => c.name), ['pruneImages', 'pruneBuilder']);
   }
-  await pruneStorage('all', scope());
-  assert.deepEqual(calls.map(c => c.name), ['pruneBuilder', 'pruneVolumes']);
-  assert.deepEqual(calls[0].options, { all: true }); assert.deepEqual(calls[1].options, { filters: { all: ['false'] } });
+  await pruneStorage('builder', scope());
+  assert.deepEqual(calls.splice(0).map(c => c.name), ['pruneBuilder']);
+  for (const mode of ['all', 'volumes']) await assert.rejects(pruneStorage(mode, scope()), { statusCode: 409, code: 'storage_review_required' });
+  assert.equal(calls.length, 0);
 });
 
 test('旧Docker无法保证匿名卷范围时在任何删除前拒绝', async t => {

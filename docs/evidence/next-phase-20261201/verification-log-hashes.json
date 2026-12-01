@@ -1,0 +1,57 @@
+[
+  {
+    "file": "backend-acceptance.log",
+    "sha256": "6b23fbaa0c0ec1c412cff18427e240705b9a510dce15a33d881ccbd0166809f5",
+    "bytes": 938996
+  },
+  {
+    "file": "frontend-release-final.log",
+    "sha256": "c7da781e4823a3e0d0f6a3d8309b85baedc8bc18681ad1d1328dcdddac4fcff8",
+    "bytes": 598
+  },
+  {
+    "file": "final-fixes.log",
+    "sha256": "4232c142df9000514d16baf4d9b1a7c3c812e17a50dabc9e5ed86a8e4bae9f84",
+    "bytes": 12601
+  },
+  {
+    "file": "native-acceptance-rerun.log",
+    "sha256": "2404fc31ab2cdbe4eb8219cbc175cc3db800dae35ab0d0e34f3976eda556bf1e",
+    "bytes": 3702
+  },
+  {
+    "file": "agent-service-final.log",
+    "sha256": "415618130fd0d206f36eb94405ac4e1e6408c70a335ed27357a0e7225969bb0b",
+    "bytes": 2938
+  },
+  {
+    "file": "lint-release-complete.log",
+    "sha256": "5f25de84ea3c0bd4b49718ea49cbdfcc5647bdfb921c11a58b2f0bf7676771f6",
+    "bytes": 1071
+  },
+  {
+    "file": "build-candidate.log",
+    "sha256": "2f63de2bd0577d9645ea41538577ea7a33b14688692e4d529d83f49bba8e0319",
+    "bytes": 11936
+  },
+  {
+    "file": "audit-production.json",
+    "sha256": "494e5def1db6dc51c3337ef23f46c5b93211018ca81c94a233aeafbe508fc16f",
+    "bytes": 367
+  },
+  {
+    "file": "frontend-acceptance.log",
+    "sha256": "b1a5b387075c62c378090368166ab94a4017faeebac8adb37c2faec4364ebc07",
+    "bytes": 598
+  },
+  {
+    "file": "member-locale-final.log",
+    "sha256": "dfed48818c2ee40ae2a531fe7876f6334776661b0819da5cf3b88f4467b1e2f8",
+    "bytes": 340
+  },
+  {
+    "file": "lint-final.log",
+    "sha256": "5f25de84ea3c0bd4b49718ea49cbdfcc5647bdfb921c11a58b2f0bf7676771f6",
+    "bytes": 1071
+  }
+]

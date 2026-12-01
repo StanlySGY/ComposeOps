@@ -1,101 +1,105 @@
 <template>
+  <div class="flex justify-end mb-3"><router-link to="/resources" class="text-link">{{ tUi('查看备份空间总览') }}</router-link></div>
   <div class="volume-backups space-y-4">
     <header class="backup-intro">
       <div class="min-w-0">
-        <p class="backup-eyebrow"><Archive class="h-3.5 w-3.5" aria-hidden="true" />数据保护</p>
-        <h3>留存快照，验证恢复</h3>
-        <p class="backup-intro-copy">选择项目的命名卷创建备份，再用临时卷验证它是否可以还原。</p>
-        <ol class="backup-steps" aria-label="备份流程"><li><span>1</span>选择数据卷</li><li><span>2</span>创建备份</li><li><span>3</span>验证与留存</li></ol>
+        <p class="backup-eyebrow"><Archive class="h-3.5 w-3.5" aria-hidden="true" />{{ tUi("数据保护") }}</p>
+        <h3>{{ tUi("留存快照，验证恢复") }}</h3>
+        <p class="backup-intro-copy">{{ tUi("选择项目的命名卷创建备份，再用临时卷验证它是否可以还原。") }}</p>
+        <ol class="backup-steps" :aria-label='tUi("备份流程")'><li><span>1</span>{{ tUi("选择数据卷") }}</li><li><span>2</span>{{ tUi("创建备份") }}</li><li><span>3</span>{{ tUi("验证与留存") }}</li></ol>
       </div>
       <SceneIllustration kind="recovery" class="backup-scene" sizes="(max-width: 639px) 104px, 180px" />
     </header>
-    <p class="backup-caution"><CircleAlert class="h-4 w-4 shrink-0" aria-hidden="true" /><span>数据库卷请先停写，或使用数据库原生备份。持续写入时，卷快照不保证事务一致。</span></p>
+    <p class="backup-caution"><CircleAlert class="h-4 w-4 shrink-0" aria-hidden="true" /><span>{{ tUi("数据库卷请先停写，或使用数据库原生备份。持续写入时，卷快照不保证事务一致。") }}</span></p>
     <details class="backup-notes">
-      <summary>备份范围与保存规则<ChevronDown class="h-3.5 w-3.5" aria-hidden="true" /></summary>
-      <div><p>仅备份命名卷；bind mount 与变量引用不纳入。每卷保留最近 20 份，新备份成功后才清理超额旧包。磁盘不足时保留已有恢复点。</p><p>备份存于对应 Docker 宿主机的 <code>data/volume-backups</code>，可通过 <code>backup.volume_dir</code> 配置。下载后可在其他位置留存一份。</p></div>
+      <summary>{{ tUi("备份范围与保存规则") }}<ChevronDown class="h-3.5 w-3.5" aria-hidden="true" /></summary>
+      <div><p>{{ tUi("仅备份命名卷；bind mount 与变量引用不纳入。每卷保留最近 20 份，新备份成功后才清理超额旧包。磁盘不足时保留已有恢复点。") }}</p><p>{{ tUi("备份存于对应 Docker 宿主机的") }} <code>data/volume-backups</code>{{ tUi("，可通过") }} <code>backup.volume_dir</code> {{ tUi("配置。下载后可在其他位置留存一份。") }}</p></div>
     </details>
-    <div v-if="projectsError" class="backup-load-error" role="alert"><span>项目列表读取失败：{{ projectsError }}</span><button class="btn-secondary btn-sm" aria-label="重新读取备份项目" @click="loadProjects()">重试</button></div>
+    <div v-if="projectsError" class="backup-load-error" role="alert"><span>{{ tUi("项目列表读取失败：{0}", [projectsError]) }}</span><button class="btn-secondary btn-sm" :aria-label='tUi("重新读取备份项目")' @click="loadProjects()">{{ tUi("重试") }}</button></div>
     <div class="backup-create-row">
-      <label class="form-grid-label"><span>项目</span>
-        <select v-model="projectId" class="input input-sm" :disabled="operationBusy || projectsLoading || !!projectsError" aria-label="选择要备份卷的项目" @change="loadVolumes">
-          <option value="">{{ projectsLoading ? '正在读取项目…' : '选择项目' }}</option>
+      <label class="form-grid-label"><span>{{ tUi("项目") }}</span>
+        <select v-model="projectId" class="input input-sm" :disabled="operationBusy || projectsLoading || !!projectsError" :aria-label='tUi("选择要备份卷的项目")' @change="loadVolumes">
+          <option value="">{{ projectsLoading ? tUi("正在读取项目…") : tUi("选择项目") }}</option>
           <option v-for="project in projects" :key="project.id" :value="project.id">{{ project.projectName }}</option>
         </select>
       </label>
-      <button class="btn-secondary btn-sm" :disabled="!projectId || loadingVolumes || operationBusy" @click="loadVolumes"><RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loadingVolumes }" />读取卷</button>
-      <button class="btn-primary btn-sm" :disabled="!selected.length || operationBusy || projectsLoading || !!projectsError" @click="backupSelected"><LoaderCircle v-if="backing" class="h-3.5 w-3.5 animate-spin" /><HardDriveDownload v-else class="h-3.5 w-3.5" />{{ backing ? `正在备份 ${batchProgress.done} / ${batchProgress.total}` : `备份选中 ${selected.length} 个卷` }}</button>
+      <button class="btn-secondary btn-sm" :disabled="!projectId || loadingVolumes || operationBusy" @click="loadVolumes"><RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loadingVolumes }" />{{ tUi("读取卷") }}</button>
+      <button class="btn-primary btn-sm" :disabled="!selected.length || operationBusy || projectsLoading || !!projectsError" @click="backupSelected"><LoaderCircle v-if="backing" class="h-3.5 w-3.5 animate-spin" /><HardDriveDownload v-else class="h-3.5 w-3.5" />{{ backing ? tUi("正在备份 {0} / {1}", [batchProgress.done, batchProgress.total]) : tUi("备份选中 {0} 个卷", [selected.length]) }}</button>
     </div>
 
     <div v-if="projectId && volumes.length" class="grid gap-1.5 sm:grid-cols-2">
       <label v-for="volume in volumes" :key="volume.name" class="backup-volume-choice" :class="{ 'is-selected': selected.includes(volume.name), 'is-unavailable': volume.skip || volume.exists === false }">
-        <input v-if="!volume.skip" v-model="selected" type="checkbox" :disabled="operationBusy || volume.exists === false" :value="volume.name" :aria-label="`选择数据卷 ${volume.name}`" class="checkbox" />
+        <input v-if="!volume.skip" v-model="selected" type="checkbox" :disabled="operationBusy || volume.exists === false" :value="volume.name" :aria-label="tUi(&quot;选择数据卷 {0}&quot;, [volume.name])" class="checkbox" />
         <Ban v-else class="h-3.5 w-3.5 shrink-0 text-surface-400" />
         <span class="min-w-0 flex-1 break-all font-mono text-xs text-surface-300">{{ volume.name }}</span>
         <span v-if="volume.skip" class="shrink-0 text-[10px]">{{ volume.skip }}</span>
-        <span v-else-if="volume.exists === false" class="shrink-0 text-[10px] text-status-warn">宿主上不存在</span>
+        <span v-else-if="volume.exists === false" class="shrink-0 text-[10px] text-status-warn">{{ tUi("宿主上不存在") }}</span>
         <span v-else-if="volume.external" class="shrink-0 text-[10px] text-cyan-400">external</span>
       </label>
     </div>
-    <p v-if="volumeError" class="text-xs text-status-error" role="alert">卷列表加载失败：{{ volumeError }}</p>
-    <p v-else-if="loadingVolumes" class="text-xs text-surface-400" role="status" aria-live="polite">正在读取卷列表…</p>
-    <p v-else-if="projectId && !volumes.length" class="text-xs text-surface-400">该项目 compose 中没有声明卷。</p>
+    <p v-if="volumeError" class="text-xs text-status-error" role="alert">{{ tUi("卷列表加载失败：{0}", [volumeError]) }}</p>
+    <p v-else-if="loadingVolumes" class="text-xs text-surface-400" role="status" aria-live="polite">{{ tUi("正在读取卷列表…") }}</p>
+    <p v-else-if="projectId && !volumes.length" class="text-xs text-surface-400">{{ tUi("该项目 compose 中没有声明卷。") }}</p>
 
     <div v-if="backupStatus" class="backup-feedback" :class="{ 'has-error': backupStatusError }" :role="backupStatusError ? 'alert' : 'status'" aria-live="polite" aria-atomic="true">
       <Info v-if="backupInterrupted" class="h-4 w-4 shrink-0" aria-hidden="true" /><LoaderCircle v-else-if="operationBusy" class="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" /><CircleAlert v-else-if="backupStatusError" class="h-4 w-4 shrink-0" aria-hidden="true" /><Check v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
-      <div class="min-w-0 flex-1"><p>{{ backupStatus }}</p><p v-if="backing && batchProgress.current" class="mt-1 break-all font-mono text-xs text-surface-400">{{ batchProgress.current }}</p><div v-if="backing" class="backup-progress" role="progressbar" aria-label="批量卷备份进度" :aria-valuenow="batchProgress.done" :aria-valuemin="0" :aria-valuemax="batchProgress.total"><span :style="{ width: `${batchProgress.done / batchProgress.total * 100}%` }" /></div></div>
+      <div class="min-w-0 flex-1"><p>{{ backupStatus }}</p><p v-if="backing && batchProgress.current" class="mt-1 break-all font-mono text-xs text-surface-400">{{ batchProgress.current }}</p><div v-if="backing" class="backup-progress" role="progressbar" :aria-label='tUi("批量卷备份进度")' :aria-valuenow="batchProgress.done" :aria-valuemin="0" :aria-valuemax="batchProgress.total"><span :style="{ width: `${batchProgress.done / batchProgress.total * 100}%` }" /></div></div>
     </div>
     <div v-if="backupWarnings.length" class="backup-outcome-warnings flex items-start gap-2 rounded-xl border border-status-warn/25 bg-status-warn/5 p-3 text-xs text-status-warn" role="status" aria-live="polite" aria-atomic="true">
       <CircleAlert class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-      <div class="min-w-0"><p class="font-medium">附加提示 · 已完成项无需重复执行</p><ul class="mt-1 space-y-1 break-words"><li v-for="message in backupWarnings" :key="message">{{ message }}</li></ul></div>
+      <div class="min-w-0"><p class="font-medium">{{ tUi("附加提示 · 已完成项无需重复执行") }}</p><ul class="mt-1 space-y-1 break-words"><li v-for="message in backupWarnings" :key="message">{{ tUi(message) }}</li></ul></div>
     </div>
 
     <div class="backup-records rounded-xl border border-surface-800 bg-surface-950/40">
       <div class="backup-records-toolbar">
-        <span class="flex items-center gap-2"><b class="text-surface-200">备份记录</b><span class="count-badge">{{ backups.length }}</span><button class="icon-btn" aria-label="刷新备份记录" :disabled="loadingBackups" @click="loadBackups"><RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loadingBackups }" /></button></span>
-        <label class="flex items-center gap-1.5">仅看项目
-          <select v-model="filterProjectId" class="input input-sm" aria-label="筛选备份记录的项目" @change="loadBackups"><option value="">全部</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.projectName }}</option></select>
+        <span class="flex items-center gap-2"><b class="text-surface-200">{{ tUi("备份记录") }}</b><span class="count-badge">{{ backups.length }}</span><button class="icon-btn" :aria-label='tUi("刷新备份记录")' :disabled="loadingBackups" @click="loadBackups"><RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loadingBackups }" /></button></span>
+        <label class="flex items-center gap-1.5">{{ tUi("仅看项目") }} <select v-model="filterProjectId" class="input input-sm" :aria-label='tUi("筛选备份记录的项目")' @change="loadBackups"><option value="">{{ tUi("全部") }}</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.projectName }}</option></select>
         </label>
       </div>
-      <p v-if="backupsError" class="px-3 py-2 text-xs text-status-error" role="alert">备份记录加载失败：{{ backupsError }}</p>
-      <p v-else-if="loadingBackups" class="px-3 py-2 text-xs text-surface-400" role="status" aria-live="polite">正在读取备份记录…</p>
+      <p v-if="backupsError" class="px-3 py-2 text-xs text-status-error" role="alert">{{ tUi("备份记录加载失败：{0}", [backupsError]) }}</p>
+      <p v-else-if="loadingBackups" class="px-3 py-2 text-xs text-surface-400" role="status" aria-live="polite">{{ tUi("正在读取备份记录…") }}</p>
       <div v-else class="backup-records-scroll">
         <table v-if="backups.length" class="backup-table w-full text-left text-xs">
-          <caption class="sr-only">数据卷备份记录</caption>
+          <caption class="sr-only">{{ tUi("数据卷备份记录") }}</caption>
           <thead class="sticky top-0 bg-surface-950/95 text-[10px] uppercase tracking-wide text-surface-400">
-            <tr><th class="px-3 py-2 font-medium">项目 / 卷</th><th class="px-3 py-2 font-medium">文件</th><th class="px-3 py-2 font-medium">大小</th><th class="px-3 py-2 font-medium">时间</th><th class="px-3 py-2 font-medium">宿主</th><th class="px-3 py-2 font-medium">演练</th><th class="px-3 py-2"><span class="sr-only">操作</span></th></tr>
+            <tr><th class="px-3 py-2 font-medium">{{ tUi("项目 / 卷") }}</th><th class="px-3 py-2 font-medium">{{ tUi("文件") }}</th><th class="px-3 py-2 font-medium">{{ tUi("大小") }}</th><th class="px-3 py-2 font-medium">{{ tUi("时间") }}</th><th class="px-3 py-2 font-medium">{{ tUi("宿主") }}</th><th class="px-3 py-2 font-medium">{{ tUi("演练") }}</th><th class="px-3 py-2"><span class="sr-only">{{ tUi("操作") }}</span></th></tr>
           </thead>
           <tbody>
             <tr v-for="backup in backups" :key="backup.id" class="border-t border-surface-800/60 hover:bg-surface-900/40">
               <td class="backup-name px-3 py-2"><b class="text-surface-200">{{ backup.projectName }}</b><span class="mt-1 block break-all font-mono text-xs text-surface-400">{{ backup.volume }}</span></td>
               <td class="backup-file max-w-52 truncate px-3 py-2 font-mono text-[11px] text-surface-400" :title="backup.file">{{ backup.file }}</td>
-              <td class="backup-meta px-3 py-2 text-surface-400" data-label="大小">{{ formatBytes(backup.bytes) }}</td>
-              <td class="backup-meta px-3 py-2 text-surface-400" data-label="时间">{{ formatTime(backup.createdAt) }}</td>
-              <td class="backup-meta px-3 py-2" data-label="宿主"><span class="rounded-sm bg-surface-800/80 px-1.5 py-0.5 text-[10px] text-surface-400">{{ backup.host }}</span></td>
-              <td class="backup-meta px-3 py-2" data-label="演练">
-                <span v-if="backup.verifyStatus === 'verified'" class="status-badge bg-status-ok/10 text-status-ok" :title="`演练通过 · ${backup.verifyFiles ?? '—'} 个文件 · ${formatTime(backup.verifyAt)}`">✓ {{ backup.verifyFiles ?? '?' }} 文件</span>
-                <span v-else-if="backup.verifyStatus === 'empty'" class="status-badge bg-surface-800 text-surface-400" title="备份可解压,但内容为空">空备份</span>
-                <span v-else-if="backup.verifyStatus === 'failed'" class="status-badge bg-status-error/10 text-status-error" title="还原演练失败,备份不可用">损坏</span>
-                <span v-else class="text-[10px] text-surface-400">未演练</span>
+              <td class="backup-meta px-3 py-2 text-surface-400" :data-label='tUi("大小")'>{{ formatBytes(backup.bytes) }}</td>
+              <td class="backup-meta px-3 py-2 text-surface-400" :data-label='tUi("时间")'>{{ formatTime(backup.createdAt) }}</td>
+              <td class="backup-meta px-3 py-2" :data-label='tUi("宿主")'><span class="rounded-sm bg-surface-800/80 px-1.5 py-0.5 text-[10px] text-surface-400">{{ backup.host }}</span></td>
+              <td class="backup-meta px-3 py-2" :data-label='tUi("演练")'>
+                <span v-if="backup.verifyStatus === 'verified'" class="status-badge bg-status-ok/10 text-status-ok" :title="tUi(&quot;演练通过 · {0} 个文件 · {1}&quot;, [backup.verifyFiles ?? '—', formatTime(backup.verifyAt)])">{{ tUi("✓ {0} 文件", [backup.verifyFiles ?? '?']) }}</span>
+                <span v-else-if="backup.verifyStatus === 'empty'" class="status-badge bg-surface-800 text-surface-400" :title='tUi("备份可解压,但内容为空")'>{{ tUi("空备份") }}</span>
+                <span v-else-if="backup.verifyStatus === 'failed'" class="status-badge bg-status-error/10 text-status-error" :title='tUi("还原演练失败,备份不可用")'>{{ tUi("损坏") }}</span>
+                <span v-else class="text-[10px] text-surface-400">{{ tUi("未演练") }}</span>
               </td>
               <td class="backup-actions px-3 py-2 text-right">
-                <a :href="api.volumeBackupDownloadUrl(backup.id)" class="backup-action text-cyan-300" title="下载备份" :aria-label="`下载备份 ${backup.file}`"><Download class="h-3.5 w-3.5" /><span>下载</span></a>
-                <button class="backup-action text-status-ok" title="验证备份：在一次性临时卷中解包并统计文件数，不会修改原卷" :aria-label="`验证备份 ${backup.file}`" :disabled="operationBusy" @click="doVerify(backup)"><LoaderCircle v-if="verifyingId === backup.id" class="h-3.5 w-3.5 animate-spin" /><ShieldCheck v-else class="h-3.5 w-3.5" /><span>验证</span></button>
-                <button class="backup-action text-status-warn" :title="restoringId === backup.id ? '正在验证备份并恢复' : '完整替换卷内容（备份中不存在的文件也会删除）'" :aria-label="restoringId === backup.id ? `正在恢复 ${backup.volume}` : `恢复卷 ${backup.volume} 的备份`" :disabled="operationBusy" @click="askRestore(backup)"><Undo2 class="h-3.5 w-3.5" /><span>恢复</span></button>
-                <button class="backup-action text-surface-400 hover:text-status-error" title="删除备份" :aria-label="`删除备份 ${backup.file}`" :disabled="operationBusy" @click="askDelete(backup)"><Trash2 class="h-3.5 w-3.5" /><span>删除</span></button>
+                <a :href="api.volumeBackupDownloadUrl(backup.id)" class="backup-action text-cyan-300" :title='tUi("下载备份")' :aria-label="tUi(&quot;下载备份 {0}&quot;, [backup.file])"><Download class="h-3.5 w-3.5" /><span>{{ tUi("下载") }}</span></a>
+                <button class="backup-action text-status-ok" :title='tUi("验证备份：在一次性临时卷中解包并统计文件数，不会修改原卷")' :aria-label="tUi(&quot;验证备份 {0}&quot;, [backup.file])" :disabled="operationBusy" @click="doVerify(backup)"><LoaderCircle v-if="verifyingId === backup.id" class="h-3.5 w-3.5 animate-spin" /><ShieldCheck v-else class="h-3.5 w-3.5" /><span>{{ tUi("验证") }}</span></button>
+                <button class="backup-action text-status-warn" :title="restoringId === backup.id ? tUi(&quot;正在验证备份并恢复&quot;) : tUi(&quot;完整替换卷内容（备份中不存在的文件也会删除）&quot;)" :aria-label="restoringId === backup.id ? tUi(&quot;正在恢复 {0}&quot;, [backup.volume]) : tUi(&quot;恢复卷 {0} 的备份&quot;, [backup.volume])" :disabled="operationBusy" @click="askRestore(backup)"><Undo2 class="h-3.5 w-3.5" /><span>{{ tUi("恢复") }}</span></button>
+                <button class="backup-action text-surface-400 hover:text-status-error" :title='tUi("删除备份")' :aria-label="tUi(&quot;删除备份 {0}&quot;, [backup.file])" :disabled="operationBusy" @click="askDelete(backup)"><Trash2 class="h-3.5 w-3.5" /><span>{{ tUi("删除") }}</span></button>
               </td>
             </tr>
           </tbody>
         </table>
-        <EmptyState v-else compact icon="History" title="还没有备份记录" description="在上方选择项目和命名卷，即可创建第一份备份。" action-label="刷新记录" @action="loadBackups" />
+        <EmptyState v-else compact icon="History" :title='tUi("还没有备份记录")' :description='tUi("在上方选择项目和命名卷，即可创建第一份备份。")' :action-label='tUi("刷新记录")' @action="loadBackups" />
       </div>
     </div>
 
-    <ConfirmDialog :show="restoreTarget !== null" :busy="restoringId === restoreTarget?.id" title="完整恢复数据卷" :message="`将先验证 ${restoreTarget?.file} 并在临时卷演练；仅演练通过后才会用 ${restoreTarget?.host || 'local'} 节点上的快照完整替换卷「${restoreTarget?.volume}」的内容。备份中不存在的文件（包括备份后新增的文件）也会被删除。若恢复中途失败，系统会尝试补偿原卷；若补偿也失败，会保留可再次恢复的应急备份记录。建议先停止正在写入的容器。继续?`" tone="warning" confirm-text="验证并完整恢复" @confirm="doRestore" @cancel="restoreTarget = null" />
-    <ConfirmDialog :show="deleteTarget !== null" :busy="deletingId === deleteTarget?.id" title="删除备份" :message="`删除备份文件 ${deleteTarget?.file}?该操作不可恢复。`" tone="danger" confirm-text="删除" @confirm="doDelete" @cancel="deleteTarget = null" />
+    <ConfirmDialog :show="restoreTarget !== null" :busy="restoringId === restoreTarget?.id" :title='tUi("完整恢复数据卷")' :message="tUi(&quot;将先验证 {0} 并在临时卷演练；仅演练通过后才会用 {1} 节点上的快照完整替换卷「{2}」的内容。备份中不存在的文件（包括备份后新增的文件）也会被删除。若恢复中途失败，系统会尝试补偿原卷；若补偿也失败，会保留可再次恢复的应急备份记录。建议先停止正在写入的容器。继续?&quot;, [restoreTarget?.file, restoreTarget?.host || 'local', restoreTarget?.volume])" tone="warning" :confirm-text='tUi("验证并完整恢复")' @confirm="doRestore" @cancel="restoreTarget = null" />
+    <ConfirmDialog :show="deleteTarget !== null" :busy="deletingId === deleteTarget?.id" :title='tUi("删除备份")' :message="tUi(&quot;删除备份文件 {0}?该操作不可恢复。&quot;, [deleteTarget?.file])" tone="danger" :confirm-text='tUi("删除")' @confirm="doDelete" @cancel="deleteTarget = null" />
   </div>
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../../i18n/index.js';
+
+import { msg as tUi } from '../../i18n/index.js';
+
 import EmptyState from '../common/EmptyState.vue';
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import { Archive, Ban, Check, ChevronDown, CircleAlert, Download, HardDriveDownload, Info, LoaderCircle, RefreshCw, ShieldCheck, Trash2, Undo2 } from 'lucide-vue-next';
@@ -174,7 +178,7 @@ function formatTime(value) {
   if (!value) return '—';
   const text = String(value).trim().replace(' ', 'T');
   const date = new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(text) ? text : `${text}Z`);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString(uiLocale(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 async function loadVolumes() {
   if (!active) return;

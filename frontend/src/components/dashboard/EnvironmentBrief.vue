@@ -1,44 +1,46 @@
 <template>
   <section class="environment-brief" :data-tone="tone" aria-labelledby="environment-brief-title">
     <div class="brief-copy">
-      <div class="brief-eyebrow"><span class="brief-status-dot" aria-hidden="true"></span>环境简报<span>当前节点</span></div>
-      <h2 id="environment-brief-title">{{ title }}</h2>
-      <p>{{ description }}</p>
+      <div class="brief-eyebrow"><span class="brief-status-dot" aria-hidden="true"></span>{{ tUi("环境简报") }}<span>{{ tUi("当前节点") }}</span></div>
+      <h2 id="environment-brief-title">{{ tUi(title) }}</h2>
+      <p>{{ tUi(description) }}</p>
       <div class="brief-actions">
-        <router-link :to="primaryTarget" class="btn-primary">{{ primaryLabel }}<ArrowRight :size="15" aria-hidden="true" /></router-link>
-        <router-link :to="deepLink(projects.length ? '/inspection' : '/settings', { from: 'dashboard', ...(!projects.length ? { tab: 'mounts' } : {}) })" class="btn-ghost">{{ projects.length ? '查看巡检建议' : '纳管已有项目' }}<ArrowUpRight :size="14" aria-hidden="true" /></router-link>
+        <router-link :to="primaryTarget" class="btn-primary">{{ tUi(primaryLabel) }}<ArrowRight :size="15" aria-hidden="true" /></router-link>
+        <router-link :to="deepLink(projects.length ? '/inspection' : '/settings', { from: 'dashboard', ...(!projects.length ? { tab: 'mounts' } : {}) })" class="btn-ghost">{{ projects.length ? tUi("查看巡检建议") : tUi("纳管已有项目") }}<ArrowUpRight :size="14" aria-hidden="true" /></router-link>
       </div>
     </div>
-    <div v-if="projects.length" class="brief-distribution" aria-label="项目状态分布">
-      <div class="brief-distribution-heading"><span>{{ incomplete ? '上次项目记录' : '项目运行概况' }}</span><router-link :to="deepLink('/services', { from: 'dashboard' })">全部 {{ projects.length }} 个<ArrowUpRight :size="12" aria-hidden="true" /></router-link></div>
+    <div v-if="projects.length" class="brief-distribution" :aria-label='tUi("项目状态分布")'>
+      <div class="brief-distribution-heading"><span>{{ incomplete ? tUi("上次项目记录") : tUi("项目运行概况") }}</span><router-link :to="deepLink('/services', { from: 'dashboard' })">{{ tUi("全部 {0} 个", [projects.length]) }}<ArrowUpRight :size="12" aria-hidden="true" /></router-link></div>
       <div class="brief-state-track" aria-hidden="true">
         <span v-if="healthy" :style="{ flex: healthy }" data-status="healthy"></span>
         <span v-if="neutral" :style="{ flex: neutral }" data-status="neutral"></span>
         <span v-if="attention.length" :style="{ flex: attention.length }" data-status="attention"></span>
       </div>
-      <nav class="brief-projects" aria-label="快速定位项目">
-        <router-link v-for="project in featuredProjects" :key="project.id" :to="deepLink('/services', { focus: project.id, from: 'dashboard' })" class="brief-project" :data-status="needsAttention(project) ? 'attention' : isHealthyProject(project) ? 'healthy' : 'neutral'" :aria-label="`定位项目 ${project.projectName || project.id}：${incomplete ? '上次记录，' : ''}${projectAttention(project).label}`" :title="project.projectName || project.id">
+      <nav class="brief-projects" :aria-label='tUi("快速定位项目")'>
+        <router-link v-for="project in featuredProjects" :key="project.id" :to="deepLink('/services', { focus: project.id, from: 'dashboard' })" class="brief-project" :data-status="needsAttention(project) ? 'attention' : isHealthyProject(project) ? 'healthy' : 'neutral'" :aria-label="tUi(&quot;定位项目 {0}：{1}{2}&quot;, [project.projectName || project.id, incomplete ? tUi(&quot;上次记录，&quot;) : '', tUi(projectAttention(project).label)])" :title="project.projectName || project.id">
           <span class="brief-project-name">{{ project.projectName || project.id }}</span>
-          <span class="brief-project-state"><i aria-hidden="true"></i>{{ projectAttention(project).label }}</span>
+          <span class="brief-project-state"><i aria-hidden="true"></i>{{ tUi(projectAttention(project).label) }}</span>
           <ArrowUpRight class="brief-project-arrow" :size="13" aria-hidden="true" />
         </router-link>
       </nav>
       <div class="brief-counts">
-        <router-link :to="deepLink('/services', { filter: 'running', from: 'dashboard' })"><span class="brief-count-value">{{ healthy }}</span><span><i class="is-healthy"></i>{{ incomplete ? '已知运行' : '运行正常' }}<ArrowUpRight :size="12" /></span></router-link>
-        <router-link :to="deepLink('/services', { filter: 'attention', from: 'dashboard' })"><span class="brief-count-value" :class="{ 'text-status-warn': attention.length }">{{ attention.length }}</span><span><i class="is-attention"></i>需要关注<ArrowUpRight :size="12" /></span></router-link>
+        <router-link :to="deepLink('/services', { filter: 'running', from: 'dashboard' })"><span class="brief-count-value">{{ healthy }}</span><span><i class="is-healthy"></i>{{ incomplete ? tUi("已知运行") : tUi("运行正常") }}<ArrowUpRight :size="12" /></span></router-link>
+        <router-link :to="deepLink('/services', { filter: 'attention', from: 'dashboard' })"><span class="brief-count-value" :class="{ 'text-status-warn': attention.length }">{{ attention.length }}</span><span><i class="is-attention"></i>{{ tUi("需要关注") }}<ArrowUpRight :size="12" /></span></router-link>
       </div>
-      <p v-if="neutral" class="brief-footnote">{{ neutral }} 个项目处于停机或维护状态，未计入健康运行。<router-link :to="deepLink('/services', { from: 'dashboard' })">查看运行意图</router-link></p>
-      <p class="brief-footnote">{{ incomplete ? '部分信息未更新，请先刷新确认。' : '基于当前容器状态 · 业务可用性需单独确认' }}</p>
+      <p v-if="neutral" class="brief-footnote">{{ tUi("{0} 个项目处于停机或维护状态，未计入健康运行。", [neutral]) }}<router-link :to="deepLink('/services', { from: 'dashboard' })">{{ tUi("查看运行意图") }}</router-link></p>
+      <p class="brief-footnote">{{ incomplete ? tUi("部分信息未更新，请先刷新确认。") : tUi("基于当前容器状态 · 业务可用性需单独确认") }}</p>
     </div>
-    <ol v-else class="brief-onboarding" aria-label="开始使用">
-      <li><span>01</span><div><strong>连接你的项目</strong><small>纳管已有服务，或从应用市场部署</small></div></li>
-      <li><span>02</span><div><strong>看清运行状态</strong><small>容器、日志与配置在同一处查看</small></div></li>
-      <li><span>03</span><div><strong>确认每次变更</strong><small>执行后核对状态，保留操作记录</small></div></li>
+    <ol v-else class="brief-onboarding" :aria-label='tUi("开始使用")'>
+      <li><span>01</span><div><strong>{{ tUi("连接你的项目") }}</strong><small>{{ tUi("纳管已有服务，或从应用市场部署") }}</small></div></li>
+      <li><span>02</span><div><strong>{{ tUi("看清运行状态") }}</strong><small>{{ tUi("容器、日志与配置在同一处查看") }}</small></div></li>
+      <li><span>03</span><div><strong>{{ tUi("确认每次变更") }}</strong><small>{{ tUi("执行后核对状态，保留操作记录") }}</small></div></li>
     </ol>
   </section>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed } from 'vue';
 import { ArrowRight, ArrowUpRight } from 'lucide-vue-next';
 import { deepLink } from '../../lib/deep-links.js';

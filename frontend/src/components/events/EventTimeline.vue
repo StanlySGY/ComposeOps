@@ -1,49 +1,49 @@
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-4">
-    <p v-if="error" class="alert-error" role="alert">{{ error }}<button class="text-link ml-2" :disabled="loading" @click="load">重新读取</button></p>
-    <p class="text-xs text-surface-400">仅汇总各来源最近返回的记录；时间范围和搜索只筛选已加载记录，不代表完整历史。</p>
+    <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}<button class="text-link ml-2" :disabled="loading" @click="load">{{ tUi("重新读取") }}</button></p>
+    <p class="text-xs text-surface-400">{{ tUi("仅汇总各来源最近返回的记录；时间范围和搜索只筛选已加载记录，不代表完整历史。") }}</p>
 
     <!-- 摘要统计 -->
     <div class="metric-grid">
-      <MetricTile title="事件总数" :value="filteredEvents.length" sub="当前筛选范围" :icon="History" tone="text-blue-300" />
-      <MetricTile title="异常事件" :value="errorCount" sub="失败 / 严重 / 告警" :icon="CircleX" tone="text-status-error" />
-      <MetricTile title="Agent 活动" :value="sourceCount('agent')" sub="执行与巡检" :icon="Bot" tone="text-status-ok" />
-      <MetricTile title="GitOps 活动" :value="sourceCount('gitops')" sub="同步与回滚" :icon="GitBranch" tone="text-violet-300" />
-      <MetricTile title="定时任务" :value="sourceCount('cron')" sub="执行记录" :icon="Clock3" tone="text-status-warn" />
+      <MetricTile :title='tUi("事件总数")' :value="filteredEvents.length" :sub='tUi("当前筛选范围")' :icon="History" tone="text-blue-300" />
+      <MetricTile :title='tUi("异常事件")' :value="errorCount" :sub='tUi("失败 / 严重 / 告警")' :icon="CircleX" tone="text-status-error" />
+      <MetricTile :title='tUi("Agent 活动")' :value="sourceCount('agent')" :sub='tUi("执行与巡检")' :icon="Bot" tone="text-status-ok" />
+      <MetricTile :title='tUi("GitOps 活动")' :value="sourceCount('gitops')" :sub='tUi("同步与回滚")' :icon="GitBranch" tone="text-violet-300" />
+      <MetricTile :title='tUi("定时任务")' :value="sourceCount('cron')" :sub='tUi("执行记录")' :icon="Clock3" tone="text-status-warn" />
     </div>
 
     <!-- 过滤器 -->
     <div class="toolbar-panel flex flex-wrap items-center gap-2">
-      <label class="search-field"><Search class="h-4 w-4" /><input v-model="query" aria-label="搜索事件标题、项目或详情" placeholder="搜索事件标题、项目或详情" /></label>
-      <select v-model="sourceFilter" class="input sm:w-40" aria-label="来源筛选">
-        <option value="all">全部来源</option>
-        <option value="operation">操作记录</option>
-        <option value="agent">Agent 活动</option>
-        <option value="alert">告警事件</option>
-        <option value="cron">定时任务</option>
+      <label class="search-field"><Search class="h-4 w-4" /><input v-model="query" :aria-label='tUi("搜索事件标题、项目或详情")' :placeholder='tUi("搜索事件标题、项目或详情")' /></label>
+      <select v-model="sourceFilter" class="input sm:w-40" :aria-label='tUi("来源筛选")'>
+        <option value="all">{{ tUi("全部来源") }}</option>
+        <option value="operation">{{ tUi("操作记录") }}</option>
+        <option value="agent">{{ tUi("Agent 活动") }}</option>
+        <option value="alert">{{ tUi("告警事件") }}</option>
+        <option value="cron">{{ tUi("定时任务") }}</option>
         <option value="gitops">GitOps</option>
       </select>
-      <select v-model="levelFilter" class="input sm:w-36" aria-label="级别筛选">
-        <option value="all">全部级别</option>
-        <option value="success">成功</option>
-        <option value="info">提示</option>
-        <option value="warning">关注</option>
-        <option value="error">异常</option>
+      <select v-model="levelFilter" class="input sm:w-36" :aria-label='tUi("级别筛选")'>
+        <option value="all">{{ tUi("全部级别") }}</option>
+        <option value="success">{{ tUi("成功") }}</option>
+        <option value="info">{{ tUi("提示") }}</option>
+        <option value="warning">{{ tUi("关注") }}</option>
+        <option value="error">{{ tUi("异常") }}</option>
       </select>
-      <select v-model="rangeFilter" class="input sm:w-40" aria-label="时间范围">
-        <option value="1h">最近 1 小时</option>
-        <option value="24h">最近 24 小时</option>
-        <option value="7d">最近 7 天</option>
-        <option value="all">全部时间</option>
+      <select v-model="rangeFilter" class="input sm:w-40" :aria-label='tUi("时间范围")'>
+        <option value="1h">{{ tUi("最近 1 小时") }}</option>
+        <option value="24h">{{ tUi("最近 24 小时") }}</option>
+        <option value="7d">{{ tUi("最近 7 天") }}</option>
+        <option value="all">{{ tUi("全部时间") }}</option>
       </select>
-      <span class="ml-auto whitespace-nowrap text-muted" role="status" aria-live="polite" aria-atomic="true">显示 {{ filteredEvents.length }} / {{ events.length }}</span>
+      <span class="ml-auto whitespace-nowrap text-muted" role="status" aria-live="polite" aria-atomic="true">{{ tUi("显示 {0} / {1}", [filteredEvents.length, events.length]) }}</span>
     </div>
 
-    <HistoryControls v-model:page="page" v-model:sort-key="sortKey" v-model:descending="descending" :total="total" :page-size="pageSize" :options="sortOptions" label="事件时间线" />
+    <HistoryControls v-model:page="page" v-model:sort-key="sortKey" v-model:descending="descending" :total="total" :page-size="pageSize" :options="sortOptions" :label='tUi("事件时间线")' />
     <!-- 时间轴 -->
-    <Skeleton v-if="loading && !events.length" variant="table" :rows="6" label="事件加载中" class="flex-1" />
-    <EmptyState v-else-if="!events.length && !error" icon="History" title="暂无事件" description="执行操作、运行 Agent 或触发定时任务后,事件会出现在这里" />
-    <EmptyState v-else-if="!filteredEvents.length && !error" icon="Search" title="没有匹配的事件" description="调整筛选条件后重试" action-label="清除筛选" class="flex-1" @action="resetFilters" />
+    <Skeleton v-if="loading && !events.length" variant="table" :rows="6" :label='tUi("事件加载中")' class="flex-1" />
+    <EmptyState v-else-if="!events.length && !error" icon="History" :title='tUi("暂无事件")' :description='tUi("执行操作、运行 Agent 或触发定时任务后,事件会出现在这里")' />
+    <EmptyState v-else-if="!filteredEvents.length && !error" icon="Search" :title='tUi("没有匹配的事件")' :description='tUi("调整筛选条件后重试")' :action-label='tUi("清除筛选")' class="flex-1" @action="resetFilters" />
     <div v-else class="min-h-0 flex-1 overflow-y-auto pr-1">
       <div class="relative space-y-1">
         <div class="absolute left-[7px] top-2 bottom-2 w-px bg-surface-800"></div>
@@ -53,12 +53,12 @@
           </div>
           <div class="min-w-0 flex-1 rounded-xl border border-surface-800 bg-surface-950/60 px-4 py-3 transition hover:border-surface-600">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="count-badge shrink-0" :class="sourceBadgeClass(event.source)">{{ sourceLabel(event.source) }}</span>
-              <span class="count-badge shrink-0" :class="levelBadgeClass(event.level)">{{ levelLabel(event.level) }}</span>
+              <span class="count-badge shrink-0" :class="sourceBadgeClass(event.source)">{{ tUi(sourceLabel(event.source)) }}</span>
+              <span class="count-badge shrink-0" :class="levelBadgeClass(event.level)">{{ tUi(levelLabel(event.level)) }}</span>
               <span class="font-mono text-xs tabular-nums text-surface-400">{{ formatTime(event.timestamp) }}</span>
               <span v-if="event.projectName" class="ml-auto truncate text-xs text-surface-400">{{ event.projectName }}</span>
             </div>
-            <p class="mt-1.5 text-sm font-medium text-surface-100">{{ event.title }}</p>
+            <p class="mt-1.5 text-sm font-medium text-surface-100">{{ tUi(event.title) }}</p>
             <p v-if="event.detail" class="mt-1 line-clamp-2 text-xs leading-5 text-surface-400">{{ event.detail }}</p>
           </div>
         </div>
@@ -68,6 +68,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import MetricTile from '../common/MetricTile.vue';
 import { usePagedRows } from '../../composables/usePagedRows.js';
 import HistoryControls from '../../components/common/HistoryControls.vue';

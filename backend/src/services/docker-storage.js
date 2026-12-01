@@ -284,6 +284,8 @@ export async function pruneScheduledStorage(type, target) {
 }
 
 async function performPrune(selection, scope, mode, verifyScope) {
+  // Every volume, including anonymous volumes, requires a fixed, reviewed target.
+  if (selection.volumes) throw Object.assign(new Error('请在存储中心逐项预览并确认数据卷名称，禁止批量清除数据卷'), { statusCode: 409, code: 'storage_review_required' });
   if (pruningHosts.has(scope.hostId)) throw Object.assign(new Error('该节点已有清理正在执行，请等待结果后重新读取'), { statusCode: 409 });
   const docker = getDockerForHost(scope.hostId);
   const reclaimed = { images: 0, containers: 0, volumes: 0, buildCache: 0, networks: 0 };

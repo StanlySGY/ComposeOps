@@ -1,26 +1,28 @@
 <template>
   <DataLifecyclePanel />
   <section class="space-y-3 border-t border-surface-800 pt-4">
-    <h2 class="section-title">AI 历史保留</h2>
-    <p class="text-sm text-muted">对话、用量、Agent 计划与执行记录共用此期限。启动后及每 6 小时清理一次；边界时刻的记录保留。</p>
-    <p v-if="error" class="text-sm text-red-400" role="alert">{{ error }} <button class="btn-secondary" :disabled="busy" @click="load">重新读取 AI 保留策略</button></p>
-    <p v-if="busy" class="text-sm text-muted" role="status">正在处理 AI 保留策略…</p>
+    <h2 class="section-title">{{ tUi("AI 历史保留") }}</h2>
+    <p class="text-sm text-muted">{{ tUi("对话、用量、Agent 计划与执行记录共用此期限。启动后及每 6 小时清理一次；边界时刻的记录保留。") }}</p>
+    <p v-if="error" class="text-sm text-red-400" role="alert">{{ tUi(error) }} <button class="btn-secondary" :disabled="busy" @click="load">{{ tUi("重新读取 AI 保留策略") }}</button></p>
+    <p v-if="busy" class="text-sm text-muted" role="status">{{ tUi("正在处理 AI 保留策略…") }}</p>
     <div class="flex flex-wrap items-center gap-2">
-      <label class="text-sm">保留天数 <input v-model.number="days" class="input w-28" type="number" min="7" max="3650" aria-label="AI 历史保留天数" :disabled="busy || !ready" @input="preview = null; confirm = false" /></label>
-      <button class="btn-secondary" :disabled="busy || !ready || !validDays" @click="save">保存期限</button>
-      <button class="btn-secondary" :disabled="busy || !ready || days !== state.days" @click="load(true)">预览 AI 清理</button>
+      <label class="text-sm">{{ tUi("保留天数") }} <input v-model.number="days" class="input w-28" type="number" min="7" max="3650" :aria-label='tUi("AI 历史保留天数")' :disabled="busy || !ready" @input="preview = null; confirm = false" /></label>
+      <button class="btn-secondary" :disabled="busy || !ready || !validDays" @click="save">{{ tUi("保存期限") }}</button>
+      <button class="btn-secondary" :disabled="busy || !ready || days !== state.days" @click="load(true)">{{ tUi("预览 AI 清理") }}</button>
     </div>
-    <p v-if="state" class="text-sm text-muted">当前生效：{{ state.days }} 天。{{ days !== state.days ? '请先保存修改再预览。' : '' }}</p>
+    <p v-if="state" class="text-sm text-muted">{{ tUi("当前生效：{0} 天。{1}", [state.days, days !== state.days ? tUi("请先保存修改再预览。") : '']) }}</p>
     <div v-if="preview" class="space-y-2 text-sm" role="status">
-      <p>早于 {{ new Date(preview.cutoff).toLocaleString() }}：对话 {{ preview.counts.history }} 条，用量 {{ preview.counts.usage }} 条，计划 {{ preview.counts.plans }} 个，执行 {{ preview.counts.executions }} 条。</p>
-      <button class="btn-secondary" :disabled="busy || !ready" @click="confirm = true">清理过期 AI 历史</button>
+      <p>{{ tUi("早于 {0}：对话 {1} 条，用量 {2} 条，计划 {3} 个，执行 {4} 条。", [new Date(preview.cutoff).toLocaleString(), preview.counts.history, preview.counts.usage, preview.counts.plans, preview.counts.executions]) }}</p>
+      <button class="btn-secondary" :disabled="busy || !ready" @click="confirm = true">{{ tUi("清理过期 AI 历史") }}</button>
     </div>
-    <p v-if="state?.lastResult" class="text-sm text-muted">最近清理：{{ new Date(state.lastResult.at).toLocaleString() }}，按 {{ state.lastResult.days }} 天保留，删除对话 {{ state.lastResult.counts.history }} 条、用量 {{ state.lastResult.counts.usage }} 条、计划 {{ state.lastResult.counts.plans }} 个、执行 {{ state.lastResult.counts.executions }} 条。</p>
-    <p v-else-if="state" class="text-sm text-muted">尚无清理记录。</p>
-    <ConfirmDialog :show="confirm" :busy="busy" title="清理过期 AI 历史" :message="`按已保存的 ${state?.days} 天期限删除过期对话、用量和计划。此操作无法撤销，执行时以最新数据为准。`" confirm-text="执行清理" tone="warning" @cancel="confirm = false" @confirm="prune" />
+    <p v-if="state?.lastResult" class="text-sm text-muted">{{ tUi("最近清理：{0}，按 {1} 天保留，删除对话 {2} 条、用量 {3} 条、计划 {4} 个、执行 {5} 条。", [new Date(state.lastResult.at).toLocaleString(), state.lastResult.days, state.lastResult.counts.history, state.lastResult.counts.usage, state.lastResult.counts.plans, state.lastResult.counts.executions]) }}</p>
+    <p v-else-if="state" class="text-sm text-muted">{{ tUi("尚无清理记录。") }}</p>
+    <ConfirmDialog :show="confirm" :busy="busy" :title='tUi("清理过期 AI 历史")' :message="tUi(&quot;按已保存的 {0} 天期限删除过期对话、用量和计划。此操作无法撤销，执行时以最新数据为准。&quot;, [state?.days])" :confirm-text='tUi("执行清理")' tone="warning" @cancel="confirm = false" @confirm="prune" />
   </section>
 </template>
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import DataLifecyclePanel from './DataLifecyclePanel.vue';
 import { computed, ref } from 'vue';
 import { api } from '../../api/client.js';

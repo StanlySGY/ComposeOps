@@ -3,10 +3,10 @@
     <!-- 分栏模式下每栏自带标题:容器徽章 + 本栏计数,避免多栏共用一条统计行。 -->
     <div v-if="heading" class="log-pane-head">
       <span class="container-badge" :class="badgeClass">{{ heading }}</span>
-      <span class="text-[11px] text-muted tabular-nums">{{ lines.length }} 条</span>
+      <span class="text-[11px] text-muted tabular-nums">{{ tUi("{0} 条", [lines.length]) }}</span>
       <span v-if="paneErrorCount" class="text-[11px] text-status-error">ERROR {{ paneErrorCount }}</span>
     </div>
-    <div ref="boxEl" class="terminal-output card log-pane-body" role="region" :aria-label="`${heading || fallbackName || '容器'}实时日志`" tabindex="0" aria-live="off" @scroll="onScroll" @wheel.passive="onWheel" @touchstart.passive="startTouch" @touchend.passive="endTouch" @touchcancel.passive="endTouch" @keydown="onKeydown">
+    <div ref="boxEl" class="terminal-output card log-pane-body" role="region" :aria-label="tUi(&quot;{0}实时日志&quot;, [heading || fallbackName || tUi(&quot;容器&quot;)])" tabindex="0" aria-live="off" @scroll="onScroll" @wheel.passive="onWheel" @touchstart.passive="startTouch" @touchend.passive="endTouch" @touchcancel.passive="endTouch" @keydown="onKeydown">
       <template v-if="lines.length">
         <div :style="{ height: scrollPadTop + 'px' }" aria-hidden="true"></div>
         <!-- 单容器与聚合共用 LogLine:单容器流的帧里没有 containerName,由 fallback-name 补上徽章。 -->
@@ -15,14 +15,16 @@
         </div>
         <div :style="{ height: scrollPadBottom + 'px' }" aria-hidden="true"></div>
       </template>
-      <p v-else class="text-muted px-2 py-1">{{ emptyText }}</p>
+      <p v-else class="text-muted px-2 py-1">{{ tUi(emptyText) }}</p>
     </div>
-    <p v-if="historyExpired" class="log-history-notice" role="status">正在阅读的日志已超出保留范围，已定位到最早保留的日志。<button aria-label="关闭日志保留范围提示" @click="historyExpired = false">关闭</button></p>
-    <button v-if="autoScroll && autoScrollPaused && !paused" class="scroll-resume-chip" @click="resume"><ArrowDown :size="14" />{{ unreadCount ? `${unreadCount} 条新日志 · ` : '正在查看历史 · ' }}回到最新</button>
+    <p v-if="historyExpired" class="log-history-notice" role="status">{{ tUi("正在阅读的日志已超出保留范围，已定位到最早保留的日志。") }}<button :aria-label='tUi("关闭日志保留范围提示")' @click="historyExpired = false">{{ tUi("关闭") }}</button></p>
+    <button v-if="autoScroll && autoScrollPaused && !paused" class="scroll-resume-chip" @click="resume"><ArrowDown :size="14" />{{ tUi("{0}回到最新", [unreadCount ? tUi("{0} 条新日志 · ", [unreadCount]) : tUi("正在查看历史 · ")]) }}</button>
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue';
 import { buildLogLayout, captureLogAnchor, logIndexAt, restoreLogAnchor } from '../../lib/log-layout.js';
 import { hashColor } from '../../lib/log-colors.js';

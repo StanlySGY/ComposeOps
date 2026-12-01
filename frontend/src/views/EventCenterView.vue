@@ -2,88 +2,88 @@
   <div class="page-shell">
     <div class="page-header">
       <div>
-        <h1 class="page-title">事件中心</h1>
-        <p class="page-subtitle">把异常变成可追踪的处理记录。定位来源，确认处理，再回看结果。</p>
+        <h1 class="page-title">{{ tUi("事件中心") }}</h1>
+        <p class="page-subtitle">{{ tUi("把异常变成可追踪的处理记录。定位来源，确认处理，再回看结果。") }}</p>
       </div>
       <div class="page-actions">
         <template v-if="tab === 'events'">
-          <button class="btn-secondary" :disabled="loading" @click="load"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />刷新</button>
-          <button class="btn-secondary" :disabled="pruning" @click="pruneError = ''; showPruneConfirm = true"><Trash2 class="w-4 h-4" />清理过期</button>
+          <button class="btn-secondary" :disabled="loading" @click="load"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }}</button>
+          <button class="btn-secondary" :disabled="pruning" @click="pruneError = ''; showPruneConfirm = true"><Trash2 class="w-4 h-4" />{{ tUi("清理过期") }}</button>
         </template>
       </div>
     </div>
-    <ConfirmDialog :show="showPruneConfirm" title="清理过期事件" message="确认清理 30 天前的历史事件?该操作不可恢复。" tone="warning" confirm-text="清理" :busy="pruning" @confirm="prune" @cancel="showPruneConfirm = false">
+    <ConfirmDialog :show="showPruneConfirm" :title='tUi("清理过期事件")' :message='tUi("确认清理 30 天前的历史事件?该操作不可恢复。")' tone="warning" :confirm-text='tUi("清理")' :busy="pruning" @confirm="prune" @cancel="showPruneConfirm = false">
       <p v-if="pruneError" class="alert-error" role="alert">{{ pruneError }}</p>
     </ConfirmDialog>
 
-    <div class="tabs-segment" role="tablist" aria-label="事件中心视图" @keydown="handleTabKeydown">
-      <button id="event-tab-events" data-tab="events" :class="{ active: tab === 'events' }" role="tab" aria-controls="event-center-panel" :aria-selected="tab === 'events'" :tabindex="tab === 'events' ? 0 : -1" @click="setTab('events')"><BellRing class="h-4 w-4" />告警事件</button>
-      <button id="event-tab-timeline" data-tab="timeline" :class="{ active: tab === 'timeline' }" role="tab" aria-controls="event-center-panel" :aria-selected="tab === 'timeline'" :tabindex="tab === 'timeline' ? 0 : -1" @click="setTab('timeline')"><History class="h-4 w-4" />时间线</button>
-      <button id="event-tab-operations" data-tab="operations" :class="{ active: tab === 'operations' }" role="tab" aria-controls="event-center-panel" :aria-selected="tab === 'operations'" :tabindex="tab === 'operations' ? 0 : -1" @click="setTab('operations')"><ListChecks class="h-4 w-4" />操作与任务</button>
-      <button id="event-tab-state" data-tab="state" :class="{ active: tab === 'state' }" role="tab" aria-controls="event-center-panel" :aria-selected="tab === 'state'" :tabindex="tab === 'state' ? 0 : -1" @click="setTab('state')"><Gauge class="h-4 w-4" />状态历史</button>
+    <div class="tabs-segment" role="tablist" :aria-label='tUi("事件中心视图")' @keydown="handleTabKeydown">
+      <button id="event-tab-events" data-tab="events" :class="{ active: tab === 'events' }" role="tab" aria-controls="event-center-panel" :aria-selected="tab === 'events'" :tabindex="tab === 'events' ? 0 : -1" @click="setTab('events')"><BellRing class="h-4 w-4" />{{ tUi("告警事件") }}</button>
+      <button id="event-tab-timeline" data-tab="timeline" :class="{ active: tab === 'timeline' }" role="tab" aria-controls="event-center-panel" :aria-selected="tab === 'timeline'" :tabindex="tab === 'timeline' ? 0 : -1" @click="setTab('timeline')"><History class="h-4 w-4" />{{ tUi("时间线") }}</button>
+      <button id="event-tab-operations" data-tab="operations" :class="{ active: tab === 'operations' }" role="tab" aria-controls="event-center-panel" :aria-selected="tab === 'operations'" :tabindex="tab === 'operations' ? 0 : -1" @click="setTab('operations')"><ListChecks class="h-4 w-4" />{{ tUi("操作与任务") }}</button>
+      <button id="event-tab-state" data-tab="state" :class="{ active: tab === 'state' }" role="tab" aria-controls="event-center-panel" :aria-selected="tab === 'state'" :tabindex="tab === 'state' ? 0 : -1" @click="setTab('state')"><Gauge class="h-4 w-4" />{{ tUi("状态历史") }}</button>
     </div>
 
     <section class="space-y-4" id="event-center-panel" role="tabpanel" :aria-labelledby="`event-tab-${tab}`" tabindex="0">
     <template v-if="tab === 'events'">
 
-      <section class="event-overview" aria-label="事件处理概览" :aria-busy="store.statsLoading">
+      <section class="event-overview" :aria-label='tUi("事件处理概览")' :aria-busy="store.statsLoading">
         <div class="event-overview-copy">
-          <span class="event-eyebrow"><span class="event-signal" :class="{ 'has-pending': stats?.open > 0 }"></span>处理概览</span>
-          <h2>{{ !stats ? (store.statsError ? '处理概览暂不可用' : '正在读取事件概览') : stats.open ? `${stats.open} 项事件待处理` : '待处理事件已清零' }}</h2>
-          <button v-if="stats?.open" class="event-focus-link" :aria-pressed="statusFilter === 'open'" @click="setFilter('status', statusFilter === 'open' ? '' : 'open')">{{ statusFilter === 'open' ? '查看全部状态' : '只看待处理' }}<ArrowRight class="h-3.5 w-3.5" /></button>
-          <p v-else class="text-muted">{{ stats ? '已处理记录仍可随时回看。' : '列表与概览会分别加载。' }}</p>
+          <span class="event-eyebrow"><span class="event-signal" :class="{ 'has-pending': stats?.open > 0 }"></span>{{ tUi("处理概览") }}</span>
+          <h2>{{ !stats ? (store.statsError ? tUi("处理概览暂不可用") : tUi("正在读取事件概览")) : stats.open ? tUi("{0} 项事件待处理", [stats.open]) : tUi("待处理事件已清零") }}</h2>
+          <button v-if="stats?.open" class="event-focus-link" :aria-pressed="statusFilter === 'open'" @click="setFilter('status', statusFilter === 'open' ? '' : 'open')">{{ statusFilter === 'open' ? tUi("查看全部状态") : tUi("只看待处理") }}<ArrowRight class="h-3.5 w-3.5" /></button>
+          <p v-else class="text-muted">{{ stats ? tUi("已处理记录仍可随时回看。") : tUi("列表与概览会分别加载。") }}</p>
         </div>
         <SceneIllustration class="event-scene" kind="events" :min-width="640" sizes="150px" eager />
         <dl class="event-overview-stats">
-          <div><dt>全部事件</dt><dd>{{ stats?.total ?? '—' }}</dd></div>
-          <div><dt>严重告警</dt><dd :class="{ 'text-status-error': stats?.bySeverity?.danger }">{{ stats ? (stats.bySeverity?.danger || 0) : '—' }}</dd></div>
-          <div><dt>工作流事件</dt><dd>{{ stats ? (stats.byType?.workflow || 0) : '—' }}</dd></div>
+          <div><dt>{{ tUi("全部事件") }}</dt><dd>{{ stats?.total ?? '—' }}</dd></div>
+          <div><dt>{{ tUi("严重告警") }}</dt><dd :class="{ 'text-status-error': stats?.bySeverity?.danger }">{{ stats ? (stats.bySeverity?.danger || 0) : '—' }}</dd></div>
+          <div><dt>{{ tUi("工作流事件") }}</dt><dd>{{ stats ? (stats.byType?.workflow || 0) : '—' }}</dd></div>
         </dl>
-        <div v-if="store.statsError" class="event-stats-error" role="status"><span>{{ stats ? '概览未更新，当前为上次统计。' : '概览暂不可用，仍可处理下方事件。' }}</span><button :disabled="store.statsLoading" @click="store.loadStats()">重试统计</button></div>
+        <div v-if="store.statsError" class="event-stats-error" role="status"><span>{{ stats ? tUi("概览未更新，当前为上次统计。") : tUi("概览暂不可用，仍可处理下方事件。") }}</span><button :disabled="store.statsLoading" @click="store.loadStats()">{{ tUi("重试统计") }}</button></div>
       </section>
 
       <div class="event-filter-bar">
-        <div class="event-types" role="group" aria-label="筛选事件类型">
-          <button v-for="t in typeFilters" :key="t.value" class="event-filter-chip" :aria-pressed="typeFilter === t.value" @click="setFilter('type', t.value)">{{ t.label }}</button>
+        <div class="event-types" role="group" :aria-label='tUi("筛选事件类型")'>
+          <button v-for="t in typeFilters" :key="t.value" class="event-filter-chip" :aria-pressed="typeFilter === t.value" @click="setFilter('type', t.value)">{{ tUi(t.label) }}</button>
         </div>
       </div>
 
-      <div v-if="feedback" ref="feedbackEl" class="event-feedback" role="status" tabindex="-1"><CircleCheck class="h-4 w-4 shrink-0" /><span>{{ feedback }}</span><button class="icon-btn ml-auto shrink-0" aria-label="清除处理反馈" @click="feedback = ''"><X class="h-3.5 w-3.5" /></button></div>
-      <p v-if="error" class="alert-error" role="alert">{{ error }}<span v-if="events.length">。列表保留了上次加载的数据。</span> <button class="underline" :disabled="loading" @click="load">重试加载</button></p>
+      <div v-if="feedback" ref="feedbackEl" class="event-feedback" role="status" tabindex="-1"><CircleCheck class="h-4 w-4 shrink-0" /><span>{{ feedback }}</span><button class="icon-btn ml-auto shrink-0" :aria-label='tUi("清除处理反馈")' @click="feedback = ''"><X class="h-3.5 w-3.5" /></button></div>
+      <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}<span v-if="events.length">{{ tUi("。列表保留了上次加载的数据。") }}</span> <button class="underline" :disabled="loading" @click="load">{{ tUi("重试加载") }}</button></p>
 
       <!-- 事件列表 -->
       <section class="section-panel event-list" :aria-busy="loading">
-        <div class="event-list-toolbar"><div><h2 class="section-title">事件流</h2><p class="mt-1 text-muted" role="status" aria-live="polite">{{ loading ? '正在更新记录…' : `显示 ${visibleEvents.length} / ${events.length} 条记录` }}<span v-if="!loading"> · 最近 200 条内检索</span></p></div><div class="event-search-actions"><div class="event-search"><Search class="h-4 w-4" /><input v-model="query" class="input" type="search" maxlength="200" placeholder="搜索标题、来源或详情" aria-label="搜索当前事件记录" /></div><select class="input event-status-filter" aria-label="筛选事件状态" :value="statusFilter" @change="setFilter('status', $event.target.value)"><option value="">全部状态</option><option value="open">待处理</option><option value="acknowledged">已确认</option><option value="resolved">已解决</option><option value="closed">已关闭</option></select><button v-if="hasFilters" class="btn-ghost shrink-0" @click="clearFilters">清除筛选</button></div></div>
-        <Skeleton v-if="loading && !events.length" variant="table" :rows="5" label="正在加载事件记录" />
+        <div class="event-list-toolbar"><div><h2 class="section-title">{{ tUi("事件流") }}</h2><p class="mt-1 text-muted" role="status" aria-live="polite">{{ loading ? tUi("正在更新记录…") : tUi("显示 {0} / {1} 条记录", [visibleEvents.length, events.length]) }}<span v-if="!loading"> {{ tUi("· 最近 200 条内检索") }}</span></p></div><div class="event-search-actions"><div class="event-search"><Search class="h-4 w-4" /><input v-model="query" class="input" type="search" maxlength="200" :placeholder='tUi("搜索标题、来源或详情")' :aria-label='tUi("搜索当前事件记录")' /></div><select class="input event-status-filter" :aria-label='tUi("筛选事件状态")' :value="statusFilter" @change="setFilter('status', $event.target.value)"><option value="">{{ tUi("全部状态") }}</option><option value="open">{{ tUi("待处理") }}</option><option value="acknowledged">{{ tUi("已确认") }}</option><option value="resolved">{{ tUi("已解决") }}</option><option value="closed">{{ tUi("已关闭") }}</option></select><button v-if="hasFilters" class="btn-ghost shrink-0" @click="clearFilters">{{ tUi("清除筛选") }}</button></div></div>
+        <Skeleton v-if="loading && !events.length" variant="table" :rows="5" :label='tUi("正在加载事件记录")' />
         <TransitionGroup v-else name="event-list" tag="div" class="space-y-2">
           <article v-for="event in visibleEvents" :key="event.id" class="event-row" :data-event-id="event.id" :data-status="event.status" :aria-labelledby="`event-title-${event.id}`" :aria-busy="pendingStatus.has(event.id)">
             <span class="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" :class="severityDot(event.severity)"></span>
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="count-badge" :class="typeTone(event.eventType)">{{ typeLabel(event.eventType) }}</span>
-                <h3 :id="`event-title-${event.id}`" class="event-title">{{ event.title }}</h3>
-                <span class="text-xs text-surface-400">{{ event.assetName || '' }}</span><span class="event-status" :data-status="event.status"><Loader2 v-if="pendingStatus.has(event.id)" class="h-3 w-3 animate-spin" />{{ statusLabel(event.status) }}</span>
+                <span class="count-badge" :class="typeTone(event.eventType)">{{ tUi(typeLabel(event.eventType)) }}</span>
+                <h3 :id="`event-title-${event.id}`" class="event-title">{{ tUi(event.title) }}</h3>
+                <span class="text-xs text-surface-400">{{ event.assetName || '' }}</span><span class="event-status" :data-status="event.status"><Loader2 v-if="pendingStatus.has(event.id)" class="h-3 w-3 animate-spin" />{{ tUi(statusLabel(event.status)) }}</span>
               </div>
               <p v-if="event.detail" :id="`event-detail-${event.id}`" class="event-detail" :class="{ 'is-collapsed': longDetail(event) && !expandedDetails.has(event.id) }">{{ event.detail }}</p>
-              <button v-if="longDetail(event)" class="event-detail-toggle" :aria-controls="`event-detail-${event.id}`" :aria-expanded="expandedDetails.has(event.id)" @click="toggleDetail(event.id)">{{ expandedDetails.has(event.id) ? '收起详情' : '展开完整详情' }}<ChevronDown class="h-3 w-3" :class="{ 'rotate-180': expandedDetails.has(event.id) }" /></button>
+              <button v-if="longDetail(event)" class="event-detail-toggle" :aria-controls="`event-detail-${event.id}`" :aria-expanded="expandedDetails.has(event.id)" @click="toggleDetail(event.id)">{{ expandedDetails.has(event.id) ? tUi("收起详情") : tUi("展开完整详情") }}<ChevronDown class="h-3 w-3" :class="{ 'rotate-180': expandedDetails.has(event.id) }" /></button>
               <p class="mt-1 text-[11px] text-surface-400">{{ formatTime(event.createdAt) }} · {{ event.source }}</p>
             </div>
             <div class="event-actions">
               <div class="event-context-actions">
-              <router-link v-if="eventDestination(event)" class="btn-ghost" :to="eventDestination(event)">查看来源</router-link>
-              <router-link v-if="eventContainerLink(event, '/logs')" class="btn-ghost" :to="eventContainerLink(event, '/logs')">日志</router-link>
-              <router-link v-if="eventContainerLink(event, '/monitor')" class="btn-ghost" :to="eventContainerLink(event, '/monitor')">监控</router-link>
-              <router-link class="btn-ghost" :to="deepLink('/tickets', { create: 1, sourceType: 'event', sourceId: event.id, title: event.title, description: event.detail, projectId: event.payload?.projectId, from: 'events' })">建工单</router-link>
+              <router-link v-if="eventDestination(event)" class="btn-ghost" :to="eventDestination(event)">{{ tUi("查看来源") }}</router-link>
+              <router-link v-if="eventContainerLink(event, '/logs')" class="btn-ghost" :to="eventContainerLink(event, '/logs')">{{ tUi("日志") }}</router-link>
+              <router-link v-if="eventContainerLink(event, '/monitor')" class="btn-ghost" :to="eventContainerLink(event, '/monitor')">{{ tUi("监控") }}</router-link>
+              <router-link class="btn-ghost" :to="deepLink('/tickets', { create: 1, sourceType: 'event', sourceId: event.id, title: event.title, description: event.detail, projectId: event.payload?.projectId, from: 'events' })">{{ tUi("建工单") }}</router-link>
               </div>
               <div class="event-state-actions">
-              <button v-if="event.status === 'open'" class="btn-ghost" :disabled="pendingStatus.has(event.id)" @click="setStatus(event, 'acknowledged')">确认</button>
-              <button v-if="!['resolved', 'closed'].includes(event.status)" class="btn-secondary btn-sm" :disabled="pendingStatus.has(event.id)" @click="setStatus(event, 'resolved')">解决</button>
-              <button v-if="event.status !== 'closed'" class="btn-secondary btn-sm" :disabled="pendingStatus.has(event.id)" @click="setStatus(event, 'closed')">关闭</button><button v-if="['resolved', 'closed'].includes(event.status)" class="btn-secondary btn-sm" :disabled="pendingStatus.has(event.id)" @click="setStatus(event, 'open')">重新打开</button>
+              <button v-if="event.status === 'open'" class="btn-ghost" :disabled="pendingStatus.has(event.id)" @click="setStatus(event, 'acknowledged')">{{ tUi("确认") }}</button>
+              <button v-if="!['resolved', 'closed'].includes(event.status)" class="btn-secondary btn-sm" :disabled="pendingStatus.has(event.id)" @click="setStatus(event, 'resolved')">{{ tUi("解决") }}</button>
+              <button v-if="event.status !== 'closed'" class="btn-secondary btn-sm" :disabled="pendingStatus.has(event.id)" @click="setStatus(event, 'closed')">{{ tUi("关闭") }}</button><button v-if="['resolved', 'closed'].includes(event.status)" class="btn-secondary btn-sm" :disabled="pendingStatus.has(event.id)" @click="setStatus(event, 'open')">{{ tUi("重新打开") }}</button>
               </div>
             </div>
           </article>
         </TransitionGroup>
-        <EmptyState v-if="!visibleEvents.length && !error && !loading" compact icon="History" :title="hasFilters ? '没有匹配的事件' : '暂无事件'" :description="hasFilters ? '调整搜索、类型或状态，查看其它记录。' : '运行巡检或执行任务后，可在这里跟踪结果。'" :action-label="hasFilters ? '清除筛选' : '刷新事件'" @action="hasFilters ? clearFilters() : load()" />
+        <EmptyState v-if="!visibleEvents.length && !error && !loading" compact icon="History" :title="hasFilters ? tUi(&quot;没有匹配的事件&quot;) : tUi(&quot;暂无事件&quot;)" :description="hasFilters ? tUi(&quot;调整搜索、类型或状态，查看其它记录。&quot;) : tUi(&quot;运行巡检或执行任务后，可在这里跟踪结果。&quot;)" :action-label="hasFilters ? tUi(&quot;清除筛选&quot;) : tUi(&quot;刷新事件&quot;)" @action="hasFilters ? clearFilters() : load()" />
       </section>
     </template>
     <EventTimeline v-else-if="tab === 'timeline'" />
@@ -94,6 +94,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import EmptyState from '../components/common/EmptyState.vue';
 import Skeleton from '../components/common/Skeleton.vue';
 import SceneIllustration from '../components/common/SceneIllustration.vue';

@@ -4,7 +4,7 @@ import { recordEvent } from '../event-center.js';
 import { redactSecretValue, redactLogSnapshot } from '../../lib/secret-redactor.js';
 import { DockerAdapter } from './runtimes/docker.js';
 import { hostRequest } from './host-client.js';
-import { normalizeService, serviceSummary, identityFingerprint, digest, fail } from './domain.js';
+import { normalizeService, serviceSummary, identityFingerprint, digest, fail, SERVICE_ACTIONS } from './domain.js';
 const docker = new DockerAdapter(),
   cache = new Map(),
   locks = new Set(),
@@ -32,6 +32,8 @@ function decorate(s) {
       start: s.status === 'stopped',
       stop: ['running', 'degraded'].includes(s.status),
       restart: true,
+      pause: s.status === 'running',
+      resume: s.status === 'paused',
     };
   }
   return {
@@ -39,6 +41,7 @@ function decorate(s) {
     group: pref.group || s.projectName || '',
     displayName: pref.displayName || s.displayName || s.name,
     healthCheck: pref.healthCheck || null,
+    favorite: pref.favorite === true,
   };
 }
 export async function discoverServices(hostId = getActiveHostId(), fresh = false) {
@@ -204,7 +207,7 @@ export async function operateService(input, actor = 'admin') {
   const { id, action, requestId, expectedFingerprint, hostId, confirmed } = input;
   if (
     !/^[\da-f-]{36}$/i.test(requestId || '') ||
-    !['start', 'stop', 'restart'].includes(action) ||
+    !SERVICE_ACTIONS.includes(action) ||
     typeof id !== 'string' ||
     !hostId
   )
@@ -242,6 +245,9 @@ export async function operateService(input, actor = 'admin') {
       status: 'outcome_unknown',
       serviceName: service.displayName,
       startedAt: new Date().toISOString(),
+      before: { status: service.status, pid: service.pid, autostart: service.autostart },
+      risk: ['stop', 'restart', 'pause', 'disable'].includes(action) ? 'high' : 'medium',
+      confirmed: true,
     };
     save(opKey(requestId), record);
     const result =
@@ -260,6 +266,7 @@ export async function operateService(input, actor = 'admin') {
       verified: result.verified === true,
       error: result.error || '',
       finishedAt: new Date().toISOString(),
+      after: result.after ? { status: result.after.status, pid: result.after.pid, autostart: result.after.autostart || result.after.metadata?.enabled } : result.states || null,
     };
     save(opKey(requestId), record);
     cache.delete(hostId);
@@ -309,6 +316,10 @@ export async function setServicePreferences(id, hostId, input) {
   if (input.managed !== undefined && (!id.startsWith('docker:') || input.confirmed !== true))
     throw fail('纳管需要确认且仅适用于独立容器');
   const next = { ...current };
+  if (input.favorite !== undefined) {
+    if (typeof input.favorite !== 'boolean') throw fail('收藏状态无效');
+    next.favorite = input.favorite;
+  }
   for (const key of ['group', 'displayName'])
     if (input[key] !== undefined) {
       if (typeof input[key] !== 'string' || input[key].length > 100) throw fail('名称过长');

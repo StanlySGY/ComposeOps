@@ -2,41 +2,37 @@
   <div class="ios-graph-wrap" :style="{ height: height + 'px' }">
     <!-- 顶部/右上角状态与布局模式切换 (iOS Segmented Control) -->
     <div class="ios-top-bar">
-      <div class="ios-segmented-control" role="group" aria-label="图谱布局模式">
+      <div class="ios-segmented-control" role="group" :aria-label='tUi("图谱布局模式")'>
         <button
           class="ios-segment-btn"
           :class="{ active: layoutMode === 'dag' }"
           type="button"
           :aria-pressed="layoutMode === 'dag'"
-          title="分层架构：按依赖深度有序排列，架构流向清晰一目了然"
+          :title='tUi("分层架构：按依赖深度有序排列，架构流向清晰一目了然")'
           @click="setLayoutMode('dag')"
         >
           <Layers class="w-3.5 h-3.5" />
-          <span>分层架构</span>
+          <span>{{ tUi("分层架构") }}</span>
         </button>
         <button
           class="ios-segment-btn"
           :class="{ active: layoutMode === 'force' }"
           type="button"
           :aria-pressed="layoutMode === 'force'"
-          title="自由拓扑：弹性拖拽与力导向排布"
+          :title='tUi("自由拓扑：弹性拖拽与力导向排布")'
           @click="setLayoutMode('force')"
         >
           <Compass class="w-3.5 h-3.5" />
-          <span>自由拓扑</span>
+          <span>{{ tUi("自由拓扑") }}</span>
         </button>
       </div>
 
       <div class="flex items-center gap-2 text-xs text-surface-400">
         <span v-if="showHealthSummary" class="ios-stat-chip">
-          <span class="w-2 h-2 rounded-full bg-status-ok"></span>
-          {{ activeNodesCount }} 正常
-        </span>
-        <span v-else class="ios-stat-chip">{{ nodes.length }} 个实体</span>
+          <span class="w-2 h-2 rounded-full bg-status-ok"></span> {{ tUi("{0} 正常", [activeNodesCount]) }} </span>
+        <span v-else class="ios-stat-chip">{{ tUi("{0} 个实体", [nodes.length]) }}</span>
         <span v-if="showHealthSummary && alertNodesCount" class="ios-stat-chip text-status-error">
-          <span class="w-2 h-2 rounded-full bg-status-error"></span>
-          {{ alertNodesCount }} 告警/异常
-        </span>
+          <span class="w-2 h-2 rounded-full bg-status-error"></span> {{ tUi("{0} 告警/异常", [alertNodesCount]) }} </span>
       </div>
     </div>
 
@@ -45,7 +41,7 @@
       ref="svgEl"
       class="ios-canvas"
       :class="{ 'ios-dag-mode': layoutMode === 'dag' }"
-      :aria-label="ariaLabel"
+      :aria-label="tUi(ariaLabel)"
       role="img"
       @pointerdown="onPointerDown"
       @wheel.prevent="onWheel"
@@ -128,7 +124,7 @@
                 text-anchor="middle"
                 y="4"
                 class="ios-tier-label"
-              >{{ col.title }}</text>
+              >{{ tUi(col.title) }}</text>
             </g>
           </g>
         </g>
@@ -229,14 +225,14 @@
               :x="-CARD_W / 2 + 62"
               :y="-CARD_H / 2 + 29"
               class="ios-card-title"
-            >{{ truncate(node.label, 14) }}</text>
+            >{{ tUi(truncate(node.label, 14)) }}</text>
 
             <text
               :x="-CARD_W / 2 + 62"
               :y="-CARD_H / 2 + 48"
               class="ios-card-subtitle"
               :fill="paletteOf(node).soft"
-            >{{ truncate(node.sub || nodeStateText(node), 16) }}</text>
+            >{{ tUi(truncate(node.sub || nodeStateText(node), 16)) }}</text>
 
             <!-- 右上角状态呼吸小点 -->
             <circle
@@ -274,7 +270,7 @@
               >{{ nodeDegree(node) }}</text>
             </g>
 
-            <title>{{ node.fullLabel || node.label }}{{ node.sub ? ` · ${node.sub}` : '' }}</title>
+            <title>{{ tUi(node.fullLabel || node.label) }}{{ node.sub ? ` · ${node.sub}` : '' }}</title>
           </g>
         </g>
       </g>
@@ -282,16 +278,18 @@
 
     <!-- iOS 风格悬浮胶囊工具栏 (Floating Island Control Pill) -->
     <div class="ios-floating-pill">
-      <button class="ios-tool-btn" title="放大" aria-label="放大" @click="zoomBy(1.2)"><ZoomIn class="w-4 h-4" /></button>
-      <button class="ios-tool-btn" title="缩小" aria-label="缩小" @click="zoomBy(0.8)"><ZoomOut class="w-4 h-4" /></button>
+      <button class="ios-tool-btn" :title='tUi("放大")' :aria-label='tUi("放大")' @click="zoomBy(1.2)"><ZoomIn class="w-4 h-4" /></button>
+      <button class="ios-tool-btn" :title='tUi("缩小")' :aria-label='tUi("缩小")' @click="zoomBy(0.8)"><ZoomOut class="w-4 h-4" /></button>
       <div class="ios-pill-divider"></div>
-      <button class="ios-tool-btn" title="适应视口" aria-label="适应视口" @click="fitView()"><Maximize2 class="w-4 h-4" /></button>
-      <button class="ios-tool-btn" title="重排布局" aria-label="重排布局" @click="reseed()"><RotateCw class="w-4 h-4" /></button>
+      <button class="ios-tool-btn" :title='tUi("适应视口")' :aria-label='tUi("适应视口")' @click="fitView()"><Maximize2 class="w-4 h-4" /></button>
+      <button class="ios-tool-btn" :title='tUi("重排布局")' :aria-label='tUi("重排布局")' @click="reseed()"><RotateCw class="w-4 h-4" /></button>
     </div>
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import { Compass, Layers, Maximize2, RotateCw, ZoomIn, ZoomOut } from 'lucide-vue-next';
 import { createGraphModel, tickModel, applySeedPositions, deOverlap } from '../lib/force-graph.js';

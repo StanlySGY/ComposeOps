@@ -309,6 +309,12 @@ export const api = {
   streamUpgrade: (projectId, services, onFrame, signal) => streamComposeControl(projectId, null, onFrame, `/projects/${projectId}/upgrade`, { services }, signal),
   streamRollback: (projectId, onFrame, signal) => streamComposeControl(projectId, null, onFrame, `/projects/${projectId}/rollback`, {}, signal),
   checkAllUpdates: (options = {}) => request('/ops/updates/check-all', { method: 'POST', readOnly: true, signal: options.signal }),
+  getStorageAnalysis: (hostId, signal) => request('/ops/storage/analysis?' + new URLSearchParams({ hostId }), { signal }),
+  getStorageOverview: (hostId, signal) => request('/ops/storage/overview?' + new URLSearchParams({ hostId }), { signal }),
+  previewStorageCleanup: body => request('/ops/storage/cleanup/preview', { method: 'POST', body: JSON.stringify(body), readOnly: true }),
+  executeStorageCleanup: body => request('/ops/storage/cleanup/execute', { method: 'POST', body: JSON.stringify(body) }),
+  reconcileStorageCleanup: body => request('/ops/storage/cleanup/reconcile', { method: 'POST', body: JSON.stringify(body) }),
+  getStorageCleanupHistory: signal => request('/ops/storage/cleanup/history', { signal }),
   // docker storage
   getStorageDf: async () => normalizeStorageDf(await request('/ops/storage/df')),
   pruneStorage: (mode, confirm, expectedHostId, hostRevision) => request('/ops/storage/prune', { method: 'POST', body: JSON.stringify({ mode, confirm, expectedHostId, hostRevision }) }),

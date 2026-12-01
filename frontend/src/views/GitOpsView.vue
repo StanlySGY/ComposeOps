@@ -2,21 +2,21 @@
   <div class="page-shell" :aria-busy="loading || driftLoading">
     <div class="page-header">
       <div>
-        <h1 class="page-title">GitOps 集成</h1>
-        <p class="page-subtitle">连接代码与工作区，让每一次变更都有迹可循</p>
+        <h1 class="page-title">{{ tUi("GitOps 集成") }}</h1>
+        <p class="page-subtitle">{{ tUi("连接代码与工作区，让每一次变更都有迹可循") }}</p>
       </div>
       <div class="page-actions">
-        <button class="btn-primary" :disabled="operationBusy" @click="openAddModal"><Plus class="h-4 w-4" />添加仓库</button>
+        <button class="btn-primary" :disabled="operationBusy" @click="openAddModal"><Plus class="h-4 w-4" />{{ tUi("添加仓库") }}</button>
       </div>
     </div>
 
-    <section class="gitops-overview" aria-label="GitOps 工作区概览">
+    <section class="gitops-overview" :aria-label='tUi("GitOps 工作区概览")'>
       <div class="min-w-0 relative z-10">
-        <p class="gitops-eyebrow"><GitBranch class="h-3.5 w-3.5" />版本可追溯 · 变更可检查</p>
-        <h2 class="mt-3 text-lg font-medium text-surface-100">从一次提交，到稳妥的配置变更</h2>
-        <p class="mt-2 max-w-xl text-sm leading-6 text-surface-400">同步和回滚会更新工作区文件。确认变更后，再到项目中应用配置。</p>
-        <div class="gitops-steps" aria-label="GitOps 操作顺序"><span><b>01</b>同步工作区</span><span><b>02</b>检查配置</span><span><b>03</b>应用到容器</span></div>
-        <p class="mt-4 text-xs text-surface-400">{{ repos.length }} 个仓库<span class="mx-2 text-surface-600">/</span>{{ syncedCount }} 个已同步工作区</p>
+        <p class="gitops-eyebrow"><GitBranch class="h-3.5 w-3.5" />{{ tUi("版本可追溯 · 变更可检查") }}</p>
+        <h2 class="mt-3 text-lg font-medium text-surface-100">{{ tUi("从一次提交，到稳妥的配置变更") }}</h2>
+        <p class="mt-2 max-w-xl text-sm leading-6 text-surface-400">{{ tUi("同步和回滚会更新工作区文件。确认变更后，再到项目中应用配置。") }}</p>
+        <div class="gitops-steps" :aria-label='tUi("GitOps 操作顺序")'><span><b>01</b>{{ tUi("同步工作区") }}</span><span><b>02</b>{{ tUi("检查配置") }}</span><span><b>03</b>{{ tUi("应用到容器") }}</span></div>
+        <p class="mt-4 text-xs text-surface-400">{{ tUi("{0} 个仓库", [repos.length]) }}<span class="mx-2 text-surface-600">/</span>{{ tUi("{0} 个已同步工作区", [syncedCount]) }}</p>
       </div>
       <SceneIllustration kind="gitops" :min-width="768" sizes="240px" class="gitops-art" eager />
     </section>
@@ -24,8 +24,8 @@
       <p>{{ feedback.text }}</p>
       <p v-if="feedback.notificationWarning" class="mt-2 text-sm text-status-warn">{{ feedback.notificationWarning }}</p>
       <div v-if="feedback.projectId" class="mt-3 flex flex-wrap gap-2">
-        <RouterLink class="btn-primary btn-sm" :to="deepLink('/services', { focus: feedback.projectId, from: 'gitops' })">检查并应用配置<ArrowUpRight class="h-3.5 w-3.5" /></RouterLink>
-        <RouterLink class="btn-secondary btn-sm" :to="deepLink('/compose', { projectId: feedback.projectId, from: 'gitops' })">查看配置文件</RouterLink>
+        <RouterLink class="btn-primary btn-sm" :to="deepLink('/services', { focus: feedback.projectId, from: 'gitops' })">{{ tUi("检查并应用配置") }}<ArrowUpRight class="h-3.5 w-3.5" /></RouterLink>
+        <RouterLink class="btn-secondary btn-sm" :to="deepLink('/compose', { projectId: feedback.projectId, from: 'gitops' })">{{ tUi("查看配置文件") }}</RouterLink>
       </div>
     </div>
 
@@ -33,45 +33,45 @@
     <div v-if="(drift && drift.repos?.length) || driftLoading || driftError" class="section-panel py-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex min-w-0 flex-col gap-2">
         <div class="flex flex-wrap items-center gap-2 text-xs">
-          <span class="font-medium text-surface-300">漂移检测</span>
+          <span class="font-medium text-surface-300">{{ tUi("漂移检测") }}</span>
           <template v-if="drift && drift.repos?.length">
-            <span class="count-badge text-status-ok">一致 {{ drift.counts?.clean || 0 }}</span>
-            <span class="count-badge text-status-warn">有差异 {{ drift.counts?.diverged || 0 }}</span>
-            <span class="count-badge text-sky-300">落后远端 {{ drift.counts?.behind || 0 }}</span>
-            <span v-if="drift.counts?.not_cloned" class="count-badge text-surface-400">待克隆 {{ drift.counts.not_cloned }}</span>
-            <span v-if="drift.counts?.error" class="count-badge text-status-error">扫描失败 {{ drift.counts.error }}</span>
-            <span v-if="drift.counts?.detached" class="count-badge text-status-error">游离提交 {{ drift.counts.detached }}</span>
-            <span v-if="drift.scannedAt" class="text-surface-400">扫描于 {{ new Date(drift.scannedAt).toLocaleString('zh-CN') }}</span>
+            <span class="count-badge text-status-ok">{{ tUi("一致 {0}", [drift.counts?.clean || 0]) }}</span>
+            <span class="count-badge text-status-warn">{{ tUi("有差异 {0}", [drift.counts?.diverged || 0]) }}</span>
+            <span class="count-badge text-sky-300">{{ tUi("落后远端 {0}", [drift.counts?.behind || 0]) }}</span>
+            <span v-if="drift.counts?.not_cloned" class="count-badge text-surface-400">{{ tUi("待克隆 {0}", [drift.counts.not_cloned]) }}</span>
+            <span v-if="drift.counts?.error" class="count-badge text-status-error">{{ tUi("扫描失败 {0}", [tUi(drift.counts.error)]) }}</span>
+            <span v-if="drift.counts?.detached" class="count-badge text-status-error">{{ tUi("游离提交 {0}", [drift.counts.detached]) }}</span>
+            <span v-if="drift.scannedAt" class="text-surface-400">{{ tUi("扫描于 {0}", [new Date(drift.scannedAt).toLocaleString(uiLocale())]) }}</span>
           </template>
         </div>
-        <p class="text-xs leading-5 text-surface-500">基于本地文件与最近拉取的远端引用检查；重新检测不会拉取远端新提交。</p>
-        <p v-if="driftLoading" class="sr-only" role="status" aria-live="polite" aria-atomic="true">正在检测 GitOps 漂移状态</p>
-        <p v-if="driftError" class="alert-error" role="alert">漂移检测失败：{{ driftError }}。现有结果可能已过期。</p>
+        <p class="text-xs leading-5 text-surface-500">{{ tUi("基于本地文件与最近拉取的远端引用检查；重新检测不会拉取远端新提交。") }}</p>
+        <p v-if="driftLoading" class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ tUi("正在检测 GitOps 漂移状态") }}</p>
+        <p v-if="driftError" class="alert-error" role="alert">{{ tUi("漂移检测失败：{0}。现有结果可能已过期。", [driftError]) }}</p>
       </div>
-      <button class="btn-secondary btn-sm" :disabled="driftLoading" :aria-label="driftLoading ? '正在检测 GitOps 漂移状态' : '重新检测 GitOps 漂移状态'" @click="loadDrift">
-        <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': driftLoading }" />{{ driftLoading ? '检测中…' : '重新检测' }}
+      <button class="btn-secondary btn-sm" :disabled="driftLoading" :aria-label="driftLoading ? tUi(&quot;正在检测 GitOps 漂移状态&quot;) : tUi(&quot;重新检测 GitOps 漂移状态&quot;)" @click="loadDrift">
+        <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': driftLoading }" />{{ driftLoading ? tUi("检测中…") : tUi("重新检测") }}
       </button>
     </div>
 
-    <p v-if="loading" class="sr-only" role="status" aria-live="polite" aria-atomic="true">正在加载 GitOps 仓库</p>
-    <p v-if="repoError" class="alert-error" role="alert"><span class="min-w-0 flex-1">仓库列表加载失败：{{ repoError }}</span><button class="text-link shrink-0" :disabled="loading" @click="loadRepos">重试列表</button></p>
+    <p v-if="loading" class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ tUi("正在加载 GitOps 仓库") }}</p>
+    <p v-if="repoError" class="alert-error" role="alert"><span class="min-w-0 flex-1">{{ tUi("仓库列表加载失败：{0}", [repoError]) }}</span><button class="text-link shrink-0" :disabled="loading" @click="loadRepos">{{ tUi("重试列表") }}</button></p>
     <div v-if="loading && repos.length === 0" class="loading-state" aria-hidden="true">
       <div class="spinner"></div>
-      <p>加载仓库...</p>
+      <p>{{ tUi("加载仓库...") }}</p>
     </div>
 
     <EmptyState
       v-else-if="!loading && !repoError && repos.length === 0"
       icon="Inbox"
-      title="暂无 GitOps 仓库"
-      description="添加第一个仓库开始同步代码:配置仓库地址、分支与本地路径,可开启自动同步与漂移检测。"
-      action-label="添加仓库"
+      :title='tUi("暂无 GitOps 仓库")'
+      :description='tUi("添加第一个仓库开始同步代码:配置仓库地址、分支与本地路径,可开启自动同步与漂移检测。")'
+      :action-label='tUi("添加仓库")'
       @action="openAddModal"
     />
 
     <div v-else-if="repos.length > 0" class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3"><p class="text-xs text-surface-400">仓库工作区<span class="ml-2 text-surface-200">{{ visibleRepos.length }} / {{ repos.length }}</span></p><label class="gitops-search"><Search class="h-4 w-4" /><input v-model="search" type="search" aria-label="搜索 GitOps 仓库" placeholder="搜索仓库、分支或项目" /></label></div>
-      <EmptyState v-if="!visibleRepos.length" compact icon="Search" title="没有匹配的仓库" description="尝试其他名称、分支或路径。" action-label="清除搜索" @action="search = ''" />
+      <div class="flex flex-wrap items-center justify-between gap-3"><p class="text-xs text-surface-400">{{ tUi("仓库工作区") }}<span class="ml-2 text-surface-200">{{ visibleRepos.length }} / {{ repos.length }}</span></p><label class="gitops-search"><Search class="h-4 w-4" /><input v-model="search" type="search" :aria-label='tUi("搜索 GitOps 仓库")' :placeholder='tUi("搜索仓库、分支或项目")' /></label></div>
+      <EmptyState v-if="!visibleRepos.length" compact icon="Search" :title='tUi("没有匹配的仓库")' :description='tUi("尝试其他名称、分支或路径。")' :action-label='tUi("清除搜索")' @action="search = ''" />
       <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       <article v-for="repo in visibleRepos" :key="repo.id" class="card gitops-repo p-4 flex flex-col gap-4">
         <div class="flex items-start justify-between gap-3">
@@ -79,54 +79,51 @@
             <h3 class="truncate text-base font-medium text-surface-100">{{ repo.name }}</h3>
             <p class="mt-1 truncate text-sm text-surface-400">{{ repo.url }}</p>
           </div>
-          <span class="status-badge flex-none" :class="getStatusColor(repo.status)">{{ getStatusLabel(repo.status) }}</span>
+          <span class="status-badge flex-none" :class="getStatusColor(repo.status)">{{ tUi(getStatusLabel(repo.status)) }}</span>
         </div>
 
         <div v-if="driftMap[repo.id]" class="flex flex-col gap-2 rounded-lg border border-surface-800 bg-surface-950/40 p-3">
           <p class="flex items-start gap-2 text-xs leading-5 text-surface-300">
             <span :class="driftDotClass(driftMap[repo.id].status)"></span>
-            <span class="min-w-0">{{ driftMap[repo.id].summary || '无漂移' }}</span>
+            <span class="min-w-0">{{ driftMap[repo.id].summary || tUi("无漂移") }}</span>
           </p>
           <div v-if="driftMap[repo.id].drifts?.length" class="space-y-1">
             <p v-for="item in driftMap[repo.id].drifts.slice(0, 5)" :key="item.file"
               class="flex items-center gap-2 truncate font-mono text-[11px]" :class="item.type === 'deleted' ? 'text-status-error' : 'text-status-warn'">
-              <span class="shrink-0 rounded-sm border border-current/20 px-1">{{ item.type === 'deleted' ? '删除' : '修改' }}</span>
+              <span class="shrink-0 rounded-sm border border-current/20 px-1">{{ item.type === 'deleted' ? tUi("删除") : tUi("修改") }}</span>
               <span class="truncate">{{ item.file }}</span>
             </p>
-            <p v-if="driftMap[repo.id].drifts.length > 5" class="text-[11px] text-surface-400">等共 {{ driftMap[repo.id].drifts.length }} 处</p>
+            <p v-if="driftMap[repo.id].drifts.length > 5" class="text-[11px] text-surface-400">{{ tUi("等共 {0} 处", [driftMap[repo.id].drifts.length]) }}</p>
           </div>
-          <div v-if="driftMap[repo.id].behind > 0" class="text-[11px] text-sky-300">
-            落后远端 {{ driftMap[repo.id].behind }} 个提交,执行同步可拉齐
-          </div>
+          <div v-if="driftMap[repo.id].behind > 0" class="text-[11px] text-sky-300"> {{ tUi("落后远端 {0} 个提交,执行同步可拉齐", [driftMap[repo.id].behind]) }} </div>
           <div v-if="driftMap[repo.id].repairs?.length && !['not_cloned', 'error'].includes(driftMap[repo.id].status)" class="flex flex-wrap gap-1.5">
             <span v-for="(repair, index) in driftMap[repo.id].repairs" :key="index"
-              :title="repair.description" class="count-badge text-[11px]">{{ repairLabel(repair.action) }}</span>
+              :title="repair.description" class="count-badge text-[11px]">{{ tUi(repairLabel(repair.action)) }}</span>
           </div>
         </div>
 
         <p v-if="repo.lastError" class="text-xs leading-5 text-status-error break-words">{{ repo.lastError }}</p>
         <div class="grid min-w-0 grid-cols-2 gap-3 text-xs">
           <div>
-            <p class="text-surface-400">分支</p>
+            <p class="text-surface-400">{{ tUi("分支") }}</p>
             <p class="mt-1 break-all font-medium text-surface-300">{{ repo.branch || 'main' }}</p>
           </div>
           <div>
-            <p class="text-surface-400">自动同步</p>
-            <p class="mt-1 font-medium text-surface-300">{{ repo.autoSync ? '开启' : '关闭' }}</p>
+            <p class="text-surface-400">{{ tUi("自动同步") }}</p>
+            <p class="mt-1 font-medium text-surface-300">{{ repo.autoSync ? tUi("开启") : tUi("关闭") }}</p>
           </div>
         </div>
 
-        <div class="gitops-checkout"><div class="flex min-w-0 flex-wrap items-center justify-between gap-2"><span class="truncate">{{ projectName(repo.projectId) }}</span><code v-if="repo.lastCommit">{{ repo.lastCommit.slice(0, 7) }}</code></div><p class="mt-1.5 text-xs text-surface-400">{{ repo.lastSync ? '最后同步 · ' + formatDate(repo.lastSync) : '尚未执行首次同步' }}</p><details class="mt-2"><summary>查看工作区路径</summary><p class="mt-2 break-all font-mono text-xs">{{ repo.localPath }}</p></details></div>
+        <div class="gitops-checkout"><div class="flex min-w-0 flex-wrap items-center justify-between gap-2"><span class="truncate">{{ projectName(repo.projectId) }}</span><code v-if="repo.lastCommit">{{ repo.lastCommit.slice(0, 7) }}</code></div><p class="mt-1.5 text-xs text-surface-400">{{ repo.lastSync ? tUi("最后同步 · ") + formatDate(repo.lastSync) : tUi("尚未执行首次同步") }}</p><details class="mt-2"><summary>{{ tUi("查看工作区路径") }}</summary><p class="mt-2 break-all font-mono text-xs">{{ repo.localPath }}</p></details></div>
 
         <div class="mt-auto flex flex-wrap gap-2 border-t border-surface-800 pt-3">
           <button class="btn-secondary flex-1 btn-sm" :disabled="operationBusy" @click="syncRepo(repo.id)">
-            <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': syncingId === repo.id }" />{{ syncingId === repo.id ? '同步中…' : '同步' }}
+            <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': syncingId === repo.id }" />{{ syncingId === repo.id ? tUi("同步中…") : tUi("同步") }}
           </button>
           <button class="btn-secondary flex-1 btn-sm" :disabled="operationBusy" @click="loadHistory(repo.id)">
-            <History class="h-3.5 w-3.5" />历史
-          </button>
-          <button class="btn-secondary btn-sm" :disabled="operationBusy" @click="openEditModal(repo)">编辑</button>
-          <button class="btn-danger btn-sm" :disabled="operationBusy" @click="deleteRepo(repo.id)">删除</button>
+            <History class="h-3.5 w-3.5" />{{ tUi("历史") }} </button>
+          <button class="btn-secondary btn-sm" :disabled="operationBusy" @click="openEditModal(repo)">{{ tUi("编辑") }}</button>
+          <button class="btn-danger btn-sm" :disabled="operationBusy" @click="deleteRepo(repo.id)">{{ tUi("删除") }}</button>
         </div>
       </article>
       </div>
@@ -135,84 +132,80 @@
     <!-- 添加/编辑仓库 -->
     <BaseModal
       :show="showAddModal || showEditModal"
-      :title="showAddModal ? '添加仓库' : '编辑仓库'"
+      :title="showAddModal ? tUi(&quot;添加仓库&quot;) : tUi(&quot;编辑仓库&quot;)"
       size-class="sm:max-w-lg flex max-h-[90dvh] flex-col"
       body-class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"
       :close-disabled="saving"
       @close="closeForm"
     >
       <form id="gitops-repo-form" @submit.prevent="showAddModal ? addRepo() : updateRepo()" class="space-y-4" :aria-busy="saving">
-        <p v-if="formError" ref="formErrorEl" tabindex="-1" class="alert-error" role="alert">{{ formError }}。草稿已保留，可重试。</p>
-        <p v-if="projectsError" class="alert-error" role="alert"><span class="min-w-0 flex-1">项目读取失败：{{ projectsError }}</span><button class="text-link shrink-0" type="button" :disabled="projectsLoading" @click="loadProjects">重试项目</button></p>
-        <p v-if="projectsLoading" role="status" class="text-xs text-surface-400">正在读取可关联项目…</p>
+        <p v-if="formError" ref="formErrorEl" tabindex="-1" class="alert-error" role="alert">{{ tUi("{0}。草稿已保留，可重试。", [formError]) }}</p>
+        <p v-if="projectsError" class="alert-error" role="alert"><span class="min-w-0 flex-1">{{ tUi("项目读取失败：{0}", [projectsError]) }}</span><button class="text-link shrink-0" type="button" :disabled="projectsLoading" @click="loadProjects">{{ tUi("重试项目") }}</button></p>
+        <p v-if="projectsLoading" role="status" class="text-xs text-surface-400">{{ tUi("正在读取可关联项目…") }}</p>
         <fieldset :disabled="saving" class="min-w-0 space-y-4">
         <label class="block">
-          <span class="text-xs font-medium text-surface-400">仓库名称</span>
-          <input v-model="formData.name" required maxlength="200" class="input mt-1.5 w-full" aria-label="仓库名称" placeholder="例:my-app" />
+          <span class="text-xs font-medium text-surface-400">{{ tUi("仓库名称") }}</span>
+          <input v-model="formData.name" required maxlength="200" class="input mt-1.5 w-full" :aria-label='tUi("仓库名称")' :placeholder='tUi("例:my-app")' />
         </label>
 
         <label class="block">
-          <span class="text-xs font-medium text-surface-400">Git URL(http(s)://、ssh:// 或 git@ 形式)</span>
+          <span class="text-xs font-medium text-surface-400">{{ tUi("Git URL(http(s)://、ssh:// 或 git@ 形式)") }}</span>
           <input v-model="formData.url" required maxlength="500" class="input mt-1.5 w-full" placeholder="git@github.com:user/repo.git" />
         </label>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label class="block">
-            <span class="text-xs font-medium text-surface-400">分支</span>
+            <span class="text-xs font-medium text-surface-400">{{ tUi("分支") }}</span>
             <input v-model="formData.branch" maxlength="100" class="input mt-1.5 w-full" placeholder="main" />
           </label>
           <label class="block">
-            <span class="text-xs font-medium text-surface-400">关联项目</span>
+            <span class="text-xs font-medium text-surface-400">{{ tUi("关联项目") }}</span>
             <select v-model="formData.projectId" required class="input mt-1.5 w-full">
-              <option value="">选择项目</option>
-              <option v-if="formData.projectId && !projects.some(project => project.id === formData.projectId)" :value="formData.projectId">{{ formData.projectId }}（当前关联）</option>
+              <option value="">{{ tUi("选择项目") }}</option>
+              <option v-if="formData.projectId && !projects.some(project => project.id === formData.projectId)" :value="formData.projectId">{{ tUi("{0}（当前关联）", [formData.projectId]) }}</option>
               <option v-for="proj in projects" :key="proj.id" :value="proj.id">{{ proj.name }}</option>
             </select>
           </label>
         </div>
 
         <label class="block">
-          <span class="text-xs font-medium text-surface-400">本地路径(绝对路径)</span>
+          <span class="text-xs font-medium text-surface-400">{{ tUi("本地路径(绝对路径)") }}</span>
           <input v-model="formData.localPath" required maxlength="500" class="input mt-1.5 w-full" placeholder="/path/to/local/repo" />
         </label>
 
         <label class="block">
-          <span class="text-xs font-medium text-surface-400">SSH 私钥路径(可选)</span>
-          <input v-model="formData.sshKey" aria-label="SSH 私钥路径(可选)" aria-describedby="gitops-ssh-hint" maxlength="10000" class="input mt-1.5 w-full font-mono text-xs" placeholder="/root/.ssh/id_ed25519" /><span id="gitops-ssh-hint" class="mt-1.5 block text-xs leading-5 text-surface-500">填写服务端可访问的密钥文件路径，无需粘贴私钥内容。</span>
+          <span class="text-xs font-medium text-surface-400">{{ tUi("SSH 私钥路径(可选)") }}</span>
+          <input v-model="formData.sshKey" :aria-label='tUi("SSH 私钥路径(可选)")' aria-describedby="gitops-ssh-hint" maxlength="10000" class="input mt-1.5 w-full font-mono text-xs" placeholder="/root/.ssh/id_ed25519" /><span id="gitops-ssh-hint" class="mt-1.5 block text-xs leading-5 text-surface-500">{{ tUi("填写服务端可访问的密钥文件路径，无需粘贴私钥内容。") }}</span>
         </label>
 
         <label class="flex items-center gap-2 text-sm text-surface-300">
-          <input v-model="formData.autoSync" type="checkbox" class="h-4 w-4 rounded-sm border-surface-700 bg-surface-900 accent-accent" />
-          启用自动同步
-        </label>
-        <p class="text-xs leading-5 text-surface-400">自动同步只更新工作区文件；回滚后仍会在下一次同步时恢复远端分支版本。</p>
+          <input v-model="formData.autoSync" type="checkbox" class="h-4 w-4 rounded-sm border-surface-700 bg-surface-900 accent-accent" /> {{ tUi("启用自动同步") }} </label>
+        <p class="text-xs leading-5 text-surface-400">{{ tUi("自动同步只更新工作区文件；回滚后仍会在下一次同步时恢复远端分支版本。") }}</p>
         </fieldset>
 
       </form>
       <template #footer>
-        <button type="button" class="btn-secondary flex-1 justify-center" :disabled="saving" @click="closeForm">取消</button>
-        <button type="submit" form="gitops-repo-form" class="btn-primary flex-1 justify-center" :disabled="saving || !formData.projectId"><RefreshCw v-if="saving" class="h-4 w-4 animate-spin" />{{ saving ? '保存中…' : showAddModal ? '添加' : '保存' }}</button>
+        <button type="button" class="btn-secondary flex-1 justify-center" :disabled="saving" @click="closeForm">{{ tUi("取消") }}</button>
+        <button type="submit" form="gitops-repo-form" class="btn-primary flex-1 justify-center" :disabled="saving || !formData.projectId"><RefreshCw v-if="saving" class="h-4 w-4 animate-spin" />{{ saving ? tUi("保存中…") : showAddModal ? tUi("添加") : tUi("保存") }}</button>
       </template>
     </BaseModal>
 
     <!-- 提交历史 -->
     <BaseModal
       :show="showHistoryModal"
-      :title="`提交历史 · ${currentRepo?.name || ''}`"
+      :title="tUi(&quot;提交历史 · {0}&quot;, [currentRepo?.name || ''])"
       size-class="sm:max-w-2xl"
       body-class="flex h-[65vh] flex-col overflow-hidden p-0"
       :close-disabled="rollingBack"
       @close="closeHistory"
     >
       <div class="flex-1 overflow-auto p-4 sm:p-6" :aria-busy="historyLoading">
-        <p v-if="historyLoading" class="sr-only" role="status" aria-live="polite" aria-atomic="true">正在加载 {{ currentRepo?.name || 'GitOps 仓库' }} 的提交历史</p>
-        <p v-if="historyError" class="alert-error" role="alert">
-          提交历史加载失败：{{ historyError }}
-          <button type="button" class="ml-2 underline underline-offset-2" @click="loadHistory(currentRepo?.id)">重试</button>
+        <p v-if="historyLoading" class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ tUi("正在加载 {0} 的提交历史", [currentRepo?.name || tUi("GitOps 仓库")]) }}</p>
+        <p v-if="historyError" class="alert-error" role="alert"> {{ tUi("提交历史加载失败：{0}", [historyError]) }} <button type="button" class="ml-2 underline underline-offset-2" @click="loadHistory(currentRepo?.id)">{{ tUi("重试") }}</button>
         </p>
-        <p class="mb-4 text-xs leading-5 text-surface-400">最近 100 条提交 · 回滚只更新工作区，需检查后另行应用到容器。</p>
-        <HistoryControls v-model:page="page" v-model:sort-key="sortKey" v-model:descending="descending" :total="total" :page-size="pageSize" :options="sortOptions" label="提交历史" />
-        <EmptyState v-if="!historyLoading && !historyError && commitHistory.length === 0" compact icon="History" title="暂无提交历史" description="仓库尚未克隆或没有任何提交记录。" />
+        <p class="mb-4 text-xs leading-5 text-surface-400">{{ tUi("最近 100 条提交 · 回滚只更新工作区，需检查后另行应用到容器。") }}</p>
+        <HistoryControls v-model:page="page" v-model:sort-key="sortKey" v-model:descending="descending" :total="total" :page-size="pageSize" :options="sortOptions" :label='tUi("提交历史")' />
+        <EmptyState v-if="!historyLoading && !historyError && commitHistory.length === 0" compact icon="History" :title='tUi("暂无提交历史")' :description='tUi("仓库尚未克隆或没有任何提交记录。")' />
 
         <div v-if="commitHistory.length > 0" class="gitops-history space-y-3">
           <article v-for="commit in pagedRows" :key="commit.hash" class="flex flex-col items-start gap-3 rounded-lg border border-surface-800 bg-surface-950/40 p-3 sm:flex-row sm:gap-4 sm:p-4">
@@ -221,7 +214,7 @@
                 <code class="rounded-sm bg-surface-800 px-2 py-0.5 text-xs font-mono text-status-info">{{ commit.hash.substring(0, 7) }}</code>
                 <span class="text-xs text-surface-400">{{ formatDate(commit.date) }}</span>
               </div>
-              <p class="mt-2 break-words text-sm text-surface-300">{{ commit.message }}</p>
+              <p class="mt-2 break-words text-sm text-surface-300">{{ tUi(commit.message) }}</p>
               <p class="mt-1 break-words text-xs text-surface-400">{{ commit.author }}</p>
             </div>
             <button
@@ -229,24 +222,26 @@
               class="btn-secondary flex-none text-status-warn btn-sm"
               :disabled="operationBusy"
               @click="rollback(commit.hash)"
-            >
-              回滚
-            </button>
-            <span v-else class="status-badge flex-none bg-status-ok/10 text-status-ok">当前</span>
+            > {{ tUi("回滚") }} </button>
+            <span v-else class="status-badge flex-none bg-status-ok/10 text-status-ok">{{ tUi("当前") }}</span>
           </article>
         </div>
       </div>
 
       <template #footer>
-        <button class="btn-secondary w-full justify-center" :disabled="rollingBack" @click="closeHistory">关闭</button>
+        <button class="btn-secondary w-full justify-center" :disabled="rollingBack" @click="closeHistory">{{ tUi("关闭") }}</button>
       </template>
     </BaseModal>
-    <ConfirmDialog :show="!!deleteTarget" title="删除 GitOps 仓库" :message="`确认移除 ${deleteTarget?.name || ''} 的 GitOps 配置？本地仓库文件会保留。`" tone="danger" :busy="deleting" :confirm-text="deleting ? '删除中…' : '删除仓库'" @confirm="confirmDelete" @cancel="!deleting && (deleteTarget = null)"><p v-if="deleteError" class="text-status-error text-xs" role="alert">{{ deleteError }}。可重试删除。</p></ConfirmDialog>
-    <ConfirmDialog :show="!!rollbackTarget" title="回滚 GitOps 仓库" :message="`确认将 ${rollbackTarget?.repo.name || ''} 回滚到提交 ${rollbackTarget?.hash.slice(0, 7) || ''}？这会更新工作区文件，不会应用到容器。仓库将进入游离提交状态，之后手动或自动同步会恢复配置分支版本。`" tone="warning" :busy="rollingBack" :confirm-text="rollingBack ? '回滚中…' : '确认回滚'" @confirm="confirmRollback" @cancel="!rollingBack && (rollbackTarget = null)"><p v-if="rollbackError" class="text-status-error text-xs" role="alert">{{ rollbackError }}。目标版本已保留，可重试。</p></ConfirmDialog>
+    <ConfirmDialog :show="!!deleteTarget" :title='tUi("删除 GitOps 仓库")' :message="tUi(&quot;确认移除 {0} 的 GitOps 配置？本地仓库文件会保留。&quot;, [deleteTarget?.name || ''])" tone="danger" :busy="deleting" :confirm-text="deleting ? tUi(&quot;删除中…&quot;) : tUi(&quot;删除仓库&quot;)" @confirm="confirmDelete" @cancel="!deleting && (deleteTarget = null)"><p v-if="deleteError" class="text-status-error text-xs" role="alert">{{ tUi("{0}。可重试删除。", [deleteError]) }}</p></ConfirmDialog>
+    <ConfirmDialog :show="!!rollbackTarget" :title='tUi("回滚 GitOps 仓库")' :message="tUi(&quot;确认将 {0} 回滚到提交 {1}？这会更新工作区文件，不会应用到容器。仓库将进入游离提交状态，之后手动或自动同步会恢复配置分支版本。&quot;, [rollbackTarget?.repo.name || '', rollbackTarget?.hash.slice(0, 7) || ''])" tone="warning" :busy="rollingBack" :confirm-text="rollingBack ? tUi(&quot;回滚中…&quot;) : tUi(&quot;确认回滚&quot;)" @confirm="confirmRollback" @cancel="!rollingBack && (rollbackTarget = null)"><p v-if="rollbackError" class="text-status-error text-xs" role="alert">{{ tUi("{0}。目标版本已保留，可重试。", [rollbackError]) }}</p></ConfirmDialog>
   </div>
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../i18n/index.js';
+
+import { msg as tUi } from '../i18n/index.js';
+
 import { computed, ref, nextTick, watch, onActivated, onDeactivated, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
 import { GitBranch, History, Plus, RefreshCw, Search, ArrowUpRight } from 'lucide-vue-next';
@@ -319,7 +314,7 @@ function driftDotClass(status) {
 function repairLabel(action) { return { none: '无需处理', checkout: '同步回配置分支', 'commit-or-restore': '提交或恢复本地改动', sync: '同步远端提交' }[action] || '检查工作区'; }
 function formatDate(value) {
   const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString('zh-CN', { hour12: false }) : value || '尚未同步';
+  return Number.isFinite(date.getTime()) ? date.toLocaleString(uiLocale(), { hour12: false }) : value || '尚未同步';
 }
 async function loadProjects() {
   if (!active) return;

@@ -1,11 +1,11 @@
 <template>
   <div class="chart-toolbar" @keydown="onToolbarKeydown">
-    <div class="chart-controls" role="group" aria-label="图表类型与导出">
+    <div class="chart-controls" role="group" :aria-label='tUi("图表类型与导出")'>
       <button v-for="type in chartTypes" :key="type.key"
               @click="$emit('update:modelValue', type.key)"
               :class="['chart-type-btn', modelValue === type.key && 'active']"
               :aria-pressed="modelValue === type.key"
-              :title="type.label" :aria-label="type.label">
+              :title="tUi(type.label)" :aria-label="tUi(type.label)">
         <component :is="type.icon" class="w-4 h-4" />
       </button>
 
@@ -15,31 +15,33 @@
                 :aria-expanded="showExportMenu" :aria-controls="exportMenuId"
                 :disabled="exporting" :aria-busy="exporting"
                 class="chart-type-btn export-btn"
-                title="导出数据" aria-label="导出数据">
+                :title='tUi("导出数据")' :aria-label='tUi("导出数据")'>
           <Loader2 v-if="exporting" class="w-4 h-4 animate-spin" /><Download v-else class="w-4 h-4" />
         </button>
-        <div v-if="showExportMenu" :id="exportMenuId" ref="exportMenu" class="export-menu" role="group" aria-label="图表导出格式">
+        <div v-if="showExportMenu" :id="exportMenuId" ref="exportMenu" class="export-menu" role="group" :aria-label='tUi("图表导出格式")'>
           <button @click="emitExport('csv')" class="export-menu-item">
             <FileText class="w-4 h-4" />
-            <span>导出 CSV</span>
+            <span>{{ tUi("导出 CSV") }}</span>
           </button>
           <button @click="emitExport('png')" class="export-menu-item">
             <Image class="w-4 h-4" />
-            <span>导出 PNG</span>
+            <span>{{ tUi("导出 PNG") }}</span>
           </button>
         </div>
       </div>
     </div>
     <div class="chart-stats">
-      <span class="stat-item">最小: <strong>{{ stats.min }}</strong></span>
-      <span class="stat-item">平均: <strong>{{ stats.avg }}</strong></span>
-      <span class="stat-item">最大: <strong>{{ stats.max }}</strong></span>
-      <span class="stat-item current" title="当前可见范围的最后一个历史数据点，不是实时读数">末点: <strong>{{ stats.current }}</strong></span>
+      <span class="stat-item">{{ tUi("最小:") }} <strong>{{ stats.min }}</strong></span>
+      <span class="stat-item">{{ tUi("平均:") }} <strong>{{ stats.avg }}</strong></span>
+      <span class="stat-item">{{ tUi("最大:") }} <strong>{{ stats.max }}</strong></span>
+      <span class="stat-item current" :title='tUi("当前可见范围的最后一个历史数据点，不是实时读数")'>{{ tUi("末点:") }} <strong>{{ stats.current }}</strong></span>
     </div>
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { Download, FileText, Image, Loader2 } from 'lucide-vue-next';
 

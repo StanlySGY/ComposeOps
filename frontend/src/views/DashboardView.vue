@@ -2,23 +2,23 @@
   <div class="page-shell dashboard-view">
     <div class="page-header">
       <div>
-        <p class="overview-eyebrow">工作台 / 环境概况</p>
-        <h1 class="page-title">运维总览</h1>
-        <p class="page-subtitle">从运行状态开始，快速找到下一步。</p>
+        <p class="overview-eyebrow">{{ tUi("工作台 / 环境概况") }}</p>
+        <h1 class="page-title">{{ tUi("运维总览") }}</h1>
+        <p class="page-subtitle">{{ tUi("从运行状态开始，快速找到下一步。") }}</p>
       </div>
       <div class="page-actions">
-        <span v-if="lastUpdated" class="text-muted">更新于 {{ lastUpdated }}</span>
-        <button class="btn-secondary" :disabled="loading" @click="load"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />刷新</button>
+        <span v-if="lastUpdated" class="text-muted">{{ tUi("更新于 {0}", [lastUpdated]) }}</span>
+        <button class="btn-secondary" :disabled="loading" @click="load"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }}</button>
       </div>
     </div>
 
     <div v-if="loadError" class="alert-error flex items-center justify-between gap-3" role="alert">
       <span>{{ loadError }}</span>
-      <button class="btn-secondary btn-sm" :disabled="loading" @click="load">重试</button>
+      <button class="btn-secondary btn-sm" :disabled="loading" @click="load">{{ tUi("重试") }}</button>
     </div>
     <PlatformSummary />
     <ServerCockpit />
-    <Skeleton v-if="loading && !hasLoaded && route.query.hostId !== 'all'" variant="cards" :rows="4" label="总览数据加载中" />
+    <Skeleton v-if="loading && !hasLoaded && route.query.hostId !== 'all'" variant="cards" :rows="4" :label='tUi("总览数据加载中")' />
     <template v-else-if="route.query.hostId !== 'all'">
       <EnvironmentBrief :projects="store.projects" :incomplete="!!loadError" />
       <OnCallSummary />
@@ -28,52 +28,52 @@
         <div class="overview-primary">
           <section class="section-panel overview-attention" :class="{ 'has-attention': attentionProjects }" aria-labelledby="attention-heading">
             <div class="overview-section-heading">
-              <div><h2 id="attention-heading"><span class="overview-section-icon" :class="attentionProjects ? 'text-status-warn' : 'text-status-ok'"><component :is="attentionProjects ? AlertTriangle : CircleCheckBig" class="h-4 w-4" /></span>需要处理<span class="count-badge">{{ attentionProjects }}</span></h2><p>存在故障或与运行意图不符的项目</p></div>
-              <router-link to="/services?filter=attention&from=dashboard" class="overview-text-link">查看全部<ArrowRight class="h-3.5 w-3.5" /></router-link>
+              <div><h2 id="attention-heading"><span class="overview-section-icon" :class="attentionProjects ? 'text-status-warn' : 'text-status-ok'"><component :is="attentionProjects ? AlertTriangle : CircleCheckBig" class="h-4 w-4" /></span>{{ tUi("需要处理") }}<span class="count-badge">{{ attentionProjects }}</span></h2><p>{{ tUi("存在故障或与运行意图不符的项目") }}</p></div>
+              <router-link to="/services?filter=attention&from=dashboard" class="overview-text-link">{{ tUi("查看全部") }}<ArrowRight class="h-3.5 w-3.5" /></router-link>
             </div>
             <div v-if="attentionProjectList.length" class="overview-attention-list">
               <article v-for="project in attentionProjectList" :key="project.id" class="overview-project">
                 <div class="overview-project-info">
                   <span class="overview-project-icon"><Boxes class="h-5 w-5" /></span>
-                  <div class="min-w-0"><router-link :to="{ path: '/services', query: { focus: project.id, from: 'dashboard' } }" class="overview-project-name" :aria-label="`打开 ${project.projectName}`">{{ project.projectName }}<ArrowUpRight class="h-3.5 w-3.5" /></router-link><p>{{ projectAttention(project).detail }}</p></div>
-                  <span class="overview-state" :class="project.status === 'running' || project.status === 'partial' ? 'is-warning' : 'is-danger'">{{ projectAttention(project).label }}</span>
+                  <div class="min-w-0"><router-link :to="{ path: '/services', query: { focus: project.id, from: 'dashboard' } }" class="overview-project-name" :aria-label="tUi(&quot;打开 {0}&quot;, [project.projectName])">{{ project.projectName }}<ArrowUpRight class="h-3.5 w-3.5" /></router-link><p>{{ tUi(projectAttention(project).detail) }}</p></div>
+                  <span class="overview-state" :class="project.status === 'running' || project.status === 'partial' ? 'is-warning' : 'is-danger'">{{ tUi(projectAttention(project).label) }}</span>
                 </div>
                 <div class="overview-project-actions">
-                  <router-link v-if="project.managed" :to="projectLogTarget(project)" class="btn-secondary" :aria-label="`查看 ${project.projectName} 异常日志`"><ScrollText class="h-3.5 w-3.5" />查看日志</router-link>
-                  <router-link :to="{ path: '/services', query: { focus: project.id, from: 'dashboard' } }" class="btn-ghost">管理项目<ArrowRight class="h-3.5 w-3.5" /></router-link>
+                  <router-link v-if="project.managed" :to="projectLogTarget(project)" class="btn-secondary" :aria-label="tUi(&quot;查看 {0} 异常日志&quot;, [project.projectName])"><ScrollText class="h-3.5 w-3.5" />{{ tUi("查看日志") }}</router-link>
+                  <router-link :to="{ path: '/services', query: { focus: project.id, from: 'dashboard' } }" class="btn-ghost">{{ tUi("管理项目") }}<ArrowRight class="h-3.5 w-3.5" /></router-link>
                 </div>
               </article>
             </div>
-            <div v-else-if="loadError" class="overview-calm-state"><AlertTriangle class="h-6 w-6 text-status-warn" /><div><strong>状态待确认</strong><p>部分数据未能加载，请重试后查看完整状态。</p></div></div>
-            <div v-else-if="projectCount" class="overview-calm-state"><CircleCheckBig class="h-7 w-7 text-status-ok" /><div><strong>当前没有需要处理的异常</strong><p>停机和维护项目单独展示，不计入健康运行。</p></div></div>
-            <div v-else class="overview-empty"><EmptyState compact icon="Boxes" title="暂未发现 Compose 项目" description="扫描已有项目，或从应用市场开始部署。" /><router-link to="/services?from=dashboard" class="btn-secondary">查看服务</router-link><router-link to="/marketplace?from=dashboard" class="btn-primary ml-2">浏览应用市场</router-link></div>
+            <div v-else-if="loadError" class="overview-calm-state"><AlertTriangle class="h-6 w-6 text-status-warn" /><div><strong>{{ tUi("状态待确认") }}</strong><p>{{ tUi("部分数据未能加载，请重试后查看完整状态。") }}</p></div></div>
+            <div v-else-if="projectCount" class="overview-calm-state"><CircleCheckBig class="h-7 w-7 text-status-ok" /><div><strong>{{ tUi("当前没有需要处理的异常") }}</strong><p>{{ tUi("停机和维护项目单独展示，不计入健康运行。") }}</p></div></div>
+            <div v-else class="overview-empty"><EmptyState compact icon="Boxes" :title='tUi("暂未发现 Compose 项目")' :description='tUi("扫描已有项目，或从应用市场开始部署。")' /><router-link to="/services?from=dashboard" class="btn-secondary">{{ tUi("查看服务") }}</router-link><router-link to="/marketplace?from=dashboard" class="btn-primary ml-2">{{ tUi("浏览应用市场") }}</router-link></div>
           </section>
 
           <section class="section-panel overview-activity" aria-labelledby="activity-heading">
-            <div class="overview-section-heading"><div><h2 id="activity-heading"><History class="h-4 w-4 text-surface-400" />最近事件</h2><p>配置变更、告警与执行记录</p></div><router-link to="/events?tab=timeline&from=dashboard" class="overview-text-link">查看全部<ArrowRight class="h-3.5 w-3.5" /></router-link></div>
+            <div class="overview-section-heading"><div><h2 id="activity-heading"><History class="h-4 w-4 text-surface-400" />{{ tUi("最近事件") }}</h2><p>{{ tUi("配置变更、告警与执行记录") }}</p></div><router-link to="/events?tab=timeline&from=dashboard" class="overview-text-link">{{ tUi("查看全部") }}<ArrowRight class="h-3.5 w-3.5" /></router-link></div>
             <ol v-if="recentEvents.length" class="overview-timeline">
               <li v-for="event in recentEvents" :key="event.key">
-                <router-link :to="eventTarget(event)" class="overview-event" :aria-label="`查看${sourceLabel(event.source)}记录：${event.title}`">
+                <router-link :to="eventTarget(event)" class="overview-event" :aria-label="tUi(&quot;查看{0}记录：{1}&quot;, [tUi(sourceLabel(event.source)), tUi(event.title)])">
                   <span class="overview-event-dot" :class="dotClass(event.level)"></span>
-                  <span class="overview-event-main"><span class="overview-event-title">{{ event.title }}</span><span class="overview-event-meta"><span :class="sourceBadgeClass(event.source)">{{ sourceLabel(event.source) }}</span><span v-if="event.projectName">{{ event.projectName }}</span></span></span>
+                  <span class="overview-event-main"><span class="overview-event-title">{{ tUi(event.title) }}</span><span class="overview-event-meta"><span :class="sourceBadgeClass(event.source)">{{ tUi(sourceLabel(event.source)) }}</span><span v-if="event.projectName">{{ event.projectName }}</span></span></span>
                   <time :datetime="event.timestamp" class="overview-event-time">{{ formatTime(event.timestamp) }}</time><ArrowUpRight class="overview-event-arrow h-3.5 w-3.5" />
                 </router-link>
               </li>
             </ol>
-            <EmptyState v-else compact icon="History" title="暂无事件记录" description="运行巡检或执行任务后，会在这里显示动态。"><router-link to="/inspection?from=dashboard" class="btn-secondary btn-sm">前往巡检</router-link></EmptyState>
+            <EmptyState v-else compact icon="History" :title='tUi("暂无事件记录")' :description='tUi("运行巡检或执行任务后，会在这里显示动态。")'><router-link to="/inspection?from=dashboard" class="btn-secondary btn-sm">{{ tUi("前往巡检") }}</router-link></EmptyState>
           </section>
         </div>
 
         <div class="overview-secondary">
-          <router-link to="/inspection?from=dashboard" class="section-panel overview-inspection" aria-label="查看巡检报告">
-            <div class="overview-section-heading"><h2><ShieldCheck class="h-4 w-4 text-surface-400" />最近巡检</h2><ArrowUpRight class="h-4 w-4 text-surface-400" /></div>
-            <div class="overview-score"><div class="overview-score-ring" :class="inspectionTone"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="score-track" cx="50" cy="50" r="44" /><circle class="score-fill" cx="50" cy="50" r="44" pathLength="100" :stroke-dasharray="`${Math.max(0, Math.min(100, Number(inspectionScore) || 0))} 100`" /></svg><strong>{{ inspectionScore }}</strong></div><span>/ 100<small>巡检评分</small></span></div>
-            <p class="overview-inspection-summary">{{ inspectionSummary }}</p>
-            <span class="overview-text-link">查看报告与建议<ArrowRight class="h-3.5 w-3.5" /></span>
+          <router-link to="/inspection?from=dashboard" class="section-panel overview-inspection" :aria-label='tUi("查看巡检报告")'>
+            <div class="overview-section-heading"><h2><ShieldCheck class="h-4 w-4 text-surface-400" />{{ tUi("最近巡检") }}</h2><ArrowUpRight class="h-4 w-4 text-surface-400" /></div>
+            <div class="overview-score"><div class="overview-score-ring" :class="inspectionTone"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="score-track" cx="50" cy="50" r="44" /><circle class="score-fill" cx="50" cy="50" r="44" pathLength="100" :stroke-dasharray="`${Math.max(0, Math.min(100, Number(inspectionScore) || 0))} 100`" /></svg><strong>{{ inspectionScore }}</strong></div><span>/ 100<small>{{ tUi("巡检评分") }}</small></span></div>
+            <p class="overview-inspection-summary">{{ tUi(inspectionSummary) }}</p>
+            <span class="overview-text-link">{{ tUi("查看报告与建议") }}<ArrowRight class="h-3.5 w-3.5" /></span>
           </router-link>
-          <nav class="section-panel overview-shortcuts" aria-label="常用运维入口">
-            <div class="overview-section-heading"><h2>常用操作</h2></div>
-            <router-link v-for="action in quickActions" :key="action.to" :to="deepLink(action.to, { from: 'dashboard' })" class="overview-shortcut"><span class="overview-shortcut-icon"><component :is="action.icon" class="h-4 w-4" /></span><span><strong>{{ action.label }}</strong><small>{{ action.description }}</small></span><ArrowUpRight class="h-4 w-4" /></router-link>
+          <nav class="section-panel overview-shortcuts" :aria-label='tUi("常用运维入口")'>
+            <div class="overview-section-heading"><h2>{{ tUi("常用操作") }}</h2></div>
+            <router-link v-for="action in quickActions" :key="action.to" :to="deepLink(action.to, { from: 'dashboard' })" class="overview-shortcut"><span class="overview-shortcut-icon"><component :is="action.icon" class="h-4 w-4" /></span><span><strong>{{ tUi(action.label) }}</strong><small>{{ tUi(action.description) }}</small></span><ArrowUpRight class="h-4 w-4" /></router-link>
           </nav>
         </div>
       </div>
@@ -82,6 +82,10 @@
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../i18n/index.js';
+
+import { msg as tUi } from '../i18n/index.js';
+
 import PlatformSummary from '../components/service-platform/PlatformSummary.vue';
 import { useRoute } from 'vue-router';
 const route = useRoute();
@@ -155,7 +159,7 @@ function formatTime(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  return d.toLocaleString(uiLocale(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 }
 function parseTs(value) {
   if (!value) return 0;
@@ -221,7 +225,7 @@ async function load() {
     else { inspection.value = null; errors.push(inspectionRes.reason); }
     loadError.value = errors.length ? `部分数据加载失败:${errors[0]?.message || '未知错误'}` : '';
     if (!errors.length) {
-      lastUpdated.value = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      lastUpdated.value = new Date().toLocaleTimeString(uiLocale(), { hour12: false });
     }
   } catch (error) {
     if (disposed || currentRequest !== requestId) return;
@@ -245,8 +249,8 @@ function onHostChanged() {
   void load();
 }
 usePullRefresh(load);
-onMounted(() => { window.addEventListener('composeops:host-changed', onHostChanged); void load(); });
-onBeforeUnmount(() => { disposed = true; requestId += 1; window.removeEventListener('composeops:host-changed', onHostChanged); });
+onMounted(() => { window.addEventListener('composeops:host-changed', onHostChanged); window.addEventListener('composeops:storage-changed', load); void load(); });
+onBeforeUnmount(() => { disposed = true; requestId += 1; window.removeEventListener('composeops:host-changed', onHostChanged); window.removeEventListener('composeops:storage-changed', load); });
 </script>
 
 <style scoped>

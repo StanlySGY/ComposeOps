@@ -1,3 +1,4 @@
+import { msg, currentLocale } from '../i18n/index.js';
 const CODES = {
   project_not_found: '项目已不存在，请刷新项目列表后重试。',
   host_not_found: '节点已不存在，请重新选择节点。',
@@ -31,10 +32,12 @@ export function userError(cause, { status, code } = {}) {
   if (!message && /timeout|timed out/i.test(raw)) message = HTTP[504];
   if (!message && /[\u4e00-\u9fff]/.test(raw) && raw.length <= 300) message = raw;
   if (!message) message = HTTP[http] || '操作未完成，请稍后重试；可展开详情查看原因。';
-  const error = new Error(message);
+  let localized = msg(message);
+  if (currentLocale() === 'en' && /[\u3400-\u9fff]/.test(localized) && localized === message) localized = msg(HTTP[http] || '操作未完成，请稍后重试；可展开详情查看原因。');
+  const error = new Error(localized);
   error.localized = true;
   error.status = http;
   error.code = key;
-  error.details = [http ? `HTTP ${http}` : '', raw !== message ? raw.slice(0, 4000) : ''].filter(Boolean).join('\n');
+  error.details = [http ? `HTTP ${http}` : '', raw !== localized ? raw.slice(0, 4000) : ''].filter(Boolean).join('\n');
   return error;
 }

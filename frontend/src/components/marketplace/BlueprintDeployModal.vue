@@ -1,64 +1,66 @@
 <template>
-  <BaseModal :show="true" :title="`部署应用：${template.name}`" :close-disabled="busy" size-class="max-w-3xl max-h-[90dvh] flex flex-col" body-class="deploy-body min-h-0 overflow-y-auto" @close="close(!hasResult)">
+  <BaseModal :show="true" :title="tUi(&quot;部署应用：{0}&quot;, [template.name])" :close-disabled="busy" size-class="max-w-3xl max-h-[90dvh] flex flex-col" body-class="deploy-body min-h-0 overflow-y-auto" @close="close(!hasResult)">
     <div class="deploy-summary">
       <span class="deploy-emblem"><Rocket :size="23" aria-hidden="true" /></span>
-      <div><p class="deploy-kicker">新的服务，从这里开始</p><h3>{{ template.name }}</h3><p v-if="!hasResult">{{ template.description || '确认配置后，在选定节点创建独立项目。' }}</p></div>
+      <div><p class="deploy-kicker">{{ tUi("新的服务，从这里开始") }}</p><h3>{{ template.name }}</h3><p v-if="!hasResult">{{ template.description || tUi("确认配置后，在选定节点创建独立项目。") }}</p></div>
     </div>
-    <ol class="deploy-steps" aria-label="部署进度">
+    <ol class="deploy-steps" :aria-label='tUi("部署进度")'>
       <li v-for="(step, index) in steps" :key="step" :class="{ current: stepIndex === index, complete: stepIndex > index }" :aria-current="stepIndex === index ? 'step' : undefined">
         <span><Check v-if="stepIndex > index" :size="12" /><LoaderCircle v-else-if="busy && stepIndex === index" :size="12" class="animate-spin" /><template v-else>{{ index + 1 }}</template></span>{{ step }}
       </li>
     </ol>
 
-    <div class="deploy-target"><Server :size="15" aria-hidden="true" /><div><span>目标节点</span><strong>{{ context.hostName }}</strong></div><code>{{ canEdit && !busy ? `/projects/${projectName || '项目名称'}` : context.workingDir }}</code></div>
-    <p v-if="hostMismatch" class="deploy-notice" role="alert">当前节点已切换。本次操作仍属于 {{ context.hostName }}，请切回该节点后查看结果。<button v-if="canEdit" class="text-link" @click="retarget">改用当前节点</button></p>
-    <p v-else-if="hosts.active?.type === 'tcp'" class="deploy-notice" role="alert">TCP 节点不能创建应用配置，请切换到本地或 SSH 节点。</p>
-    <p v-if="hosts.error" class="deploy-notice" role="alert">节点信息读取失败：{{ hosts.error }}<button class="text-link" :disabled="hosts.loading" @click="hosts.load(true)">重试读取节点</button></p>
+    <div class="deploy-target"><Server :size="15" aria-hidden="true" /><div><span>{{ tUi("目标节点") }}</span><strong>{{ context.hostName }}</strong></div><code>{{ canEdit && !busy ? `/projects/${projectName || '项目名称'}` : context.workingDir }}</code></div>
+    <p v-if="hostMismatch" class="deploy-notice" role="alert">{{ tUi("当前节点已切换。本次操作仍属于 {0}，请切回该节点后查看结果。", [context.hostName]) }}<button v-if="canEdit" class="text-link" @click="retarget">{{ tUi("改用当前节点") }}</button></p>
+    <p v-else-if="hosts.active?.type === 'tcp'" class="deploy-notice" role="alert">{{ tUi("TCP 节点不能创建应用配置，请切换到本地或 SSH 节点。") }}</p>
+    <p v-if="hosts.error" class="deploy-notice" role="alert">{{ tUi("节点信息读取失败：{0}", [tUi(hosts.error)]) }}<button class="text-link" :disabled="hosts.loading" @click="hosts.load(true)">{{ tUi("重试读取节点") }}</button></p>
 
     <form v-if="!hasResult || canEdit" ref="form" class="deploy-form" @submit.prevent="start">
-      <div class="deploy-field"><label for="market-deploy-project-name">项目名称</label><input id="market-deploy-project-name" v-model="projectName" class="input" :disabled="busy || hostMismatch" :aria-invalid="!!fieldErrors.projectName" aria-describedby="deploy-name-hint" autocomplete="off" maxlength="40" @input="fieldErrors.projectName = ''" /><p id="deploy-name-hint">小写字母、数字、_ 或 -。已有项目目录不会被覆盖。</p><span v-if="fieldErrors.projectName" class="field-error">{{ fieldErrors.projectName }}</span></div>
+      <div class="deploy-field"><label for="market-deploy-project-name">{{ tUi("项目名称") }}</label><input id="market-deploy-project-name" v-model="projectName" class="input" :disabled="busy || hostMismatch" :aria-invalid="!!fieldErrors.projectName" aria-describedby="deploy-name-hint" autocomplete="off" maxlength="40" @input="fieldErrors.projectName = ''" /><p id="deploy-name-hint">{{ tUi("小写字母、数字、_ 或 -。已有项目目录不会被覆盖。") }}</p><span v-if="fieldErrors.projectName" class="field-error">{{ fieldErrors.projectName }}</span></div>
       <div v-if="variables.length" class="deploy-fields">
         <div v-for="field in variables" :key="field.key" class="deploy-field" :class="{ 'secret-field': isSecret(field) }">
-          <label :for="`market-deploy-variable-${field.key}`">{{ field.label || field.key }}<span v-if="isSecret(field)" class="secret-tag"><KeyRound :size="11" />私密</span></label>
+          <label :for="`market-deploy-variable-${field.key}`">{{ tUi(field.label || field.key) }}<span v-if="isSecret(field)" class="secret-tag"><KeyRound :size="11" />{{ tUi("私密") }}</span></label>
           <div class="deploy-input-row"><input :id="`market-deploy-variable-${field.key}`" v-model="values[field.key]" :type="isSecret(field) && !visibleSecrets[field.key] ? 'password' : 'text'" :inputmode="field.type === 'port' ? 'numeric' : undefined" :autocomplete="isSecret(field) ? 'new-password' : 'off'" :spellcheck="false" class="input" :disabled="busy || hostMismatch" :aria-invalid="!!fieldErrors[field.key]" @input="generated.delete(field.key); fieldErrors[field.key] = ''" />
-            <button v-if="isSecret(field)" type="button" class="secret-toggle" :aria-label="`${visibleSecrets[field.key] ? '隐藏' : '显示'}${field.label || field.key}`" :aria-pressed="!!visibleSecrets[field.key]" @click="visibleSecrets[field.key] = !visibleSecrets[field.key]"><EyeOff v-if="visibleSecrets[field.key]" :size="16" /><Eye v-else :size="16" /></button>
+            <button v-if="isSecret(field)" type="button" class="secret-toggle" :aria-label="`${visibleSecrets[field.key] ? tUi(&quot;隐藏&quot;) : tUi(&quot;显示&quot;)}${field.label || field.key}`" :aria-pressed="!!visibleSecrets[field.key]" @click="visibleSecrets[field.key] = !visibleSecrets[field.key]"><EyeOff v-if="visibleSecrets[field.key]" :size="16" /><Eye v-else :size="16" /></button>
           </div>
-          <div v-if="isSecret(field)" class="secret-tools"><span>{{ generated.has(field.key) ? '已生成随机密码' : '仅在本次窗口中保留' }}</span><button type="button" :disabled="busy || hostMismatch" @click="generateSecret(field)"><RefreshCw :size="12" />重新生成</button><button type="button" @click="copySecret(field)"><Copy :size="12" />复制</button></div>
+          <div v-if="isSecret(field)" class="secret-tools"><span>{{ generated.has(field.key) ? tUi("已生成随机密码") : tUi("仅在本次窗口中保留") }}</span><button type="button" :disabled="busy || hostMismatch" @click="generateSecret(field)"><RefreshCw :size="12" />{{ tUi("重新生成") }}</button><button type="button" @click="copySecret(field)"><Copy :size="12" />{{ tUi("复制") }}</button></div>
           <span v-if="fieldErrors[field.key]" class="field-error">{{ fieldErrors[field.key] }}</span>
         </div>
       </div>
-      <p class="deploy-note"><ShieldCheck :size="15" />配置将写入目标节点。秘密不会保存在浏览器存储中。</p>
+      <p class="deploy-note"><ShieldCheck :size="15" />{{ tUi("配置将写入目标节点。秘密不会保存在浏览器存储中。") }}</p>
     </form>
 
     <section v-if="status !== 'setup'" class="deployment-result" :data-status="status" aria-live="polite">
       <span class="result-icon"><LoaderCircle v-if="busy" :size="22" class="animate-spin" /><CircleCheck v-else-if="status === 'success'" :size="22" /><TriangleAlert v-else :size="22" /></span>
-      <div><h3>{{ statusTitle }}</h3><p>{{ statusDescription }}</p><p v-if="result?.code != null" class="exit-note">Compose 退出码 {{ result.code }}</p></div>
+      <div><h3>{{ statusTitle }}</h3><p>{{ statusDescription }}</p><p v-if="result?.code != null" class="exit-note">{{ tUi("Compose 退出码 {0}", [result.code]) }}</p></div>
     </section>
-    <p v-if="error" class="deploy-error" role="alert">{{ error }}</p>
+    <p v-if="error" class="deploy-error" role="alert">{{ tUi(error) }}</p>
     <p v-if="feedback" class="deploy-feedback" role="status">{{ feedback }}</p>
 
 
-    <section v-if="status !== 'setup'" class="deployment-console" aria-label="部署输出">
-      <header><span><Terminal :size="14" />部署输出</span><div><button v-if="!following" @click="followOutput">跟随最新</button><button :disabled="!output" @click="copyOutput"><Copy :size="13" />复制输出</button></div></header>
-      <p v-if="outputTruncated" class="output-limit">仅保留最近 64K 字符，较早输出已省略。</p>
-      <pre ref="outputElement" tabindex="0" aria-label="部署输出内容" @scroll="trackScroll">{{ output || (busy ? '等待部署输出…' : '没有收到命令输出。') }}</pre>
+    <section v-if="status !== 'setup'" class="deployment-console" :aria-label='tUi("部署输出")'>
+      <header><span><Terminal :size="14" />{{ tUi("部署输出") }}</span><div><button v-if="!following" @click="followOutput">{{ tUi("跟随最新") }}</button><button :disabled="!output" @click="copyOutput"><Copy :size="13" />{{ tUi("复制输出") }}</button></div></header>
+      <p v-if="outputTruncated" class="output-limit">{{ tUi("仅保留最近 64K 字符，较早输出已省略。") }}</p>
+      <pre ref="outputElement" tabindex="0" :aria-label='tUi("部署输出内容")' @scroll="trackScroll">{{ output || (busy ? '等待部署输出…' : '没有收到命令输出。') }}</pre>
     </section>
 
     <section v-if="hasResult && context.projectId" class="deploy-inspection">
-      <div class="inspection-heading"><h4>运行状态核对</h4><button class="text-link" :disabled="inspecting || hostMismatch" @click="inspectProject"><RefreshCw :size="13" :class="{ 'animate-spin': inspecting }" />{{ inspecting ? '核对中…' : '重新核对' }}</button></div>
-      <p>{{ inspectionText }}</p>
-      <div v-if="project?.containers?.length" class="deployment-containers"><span v-for="container in project.containers" :key="container.id" :data-running="container.state === 'running'"><i />{{ container.service || container.name }}<small>{{ container.health === 'healthy' ? '健康检查通过' : container.health === 'unhealthy' ? '健康检查未通过' : container.state === 'running' ? '运行中' : '未运行' }}</small></span></div>
-      <div class="deployment-links"><button class="btn-secondary" :disabled="hostMismatch" @click="navigate('services')"><Box :size="15" />查看服务</button><button class="btn-secondary" :disabled="hostMismatch || !project" @click="navigate('logs')"><ScrollText :size="15" />查看日志</button><button class="btn-secondary" :disabled="hostMismatch || !project?.editable" @click="navigate('compose')"><FileCode2 :size="15" />查看配置</button></div>
+      <div class="inspection-heading"><h4>{{ tUi("运行状态核对") }}</h4><button class="text-link" :disabled="inspecting || hostMismatch" @click="inspectProject"><RefreshCw :size="13" :class="{ 'animate-spin': inspecting }" />{{ inspecting ? tUi("核对中…") : tUi("重新核对") }}</button></div>
+      <p>{{ tUi(inspectionText) }}</p>
+      <div v-if="project?.containers?.length" class="deployment-containers"><span v-for="container in project.containers" :key="container.id" :data-running="container.state === 'running'"><i />{{ container.service || container.name }}<small>{{ container.health === 'healthy' ? tUi("健康检查通过") : container.health === 'unhealthy' ? tUi("健康检查未通过") : container.state === 'running' ? tUi("运行中") : tUi("未运行") }}</small></span></div>
+      <div class="deployment-links"><button class="btn-secondary" :disabled="hostMismatch" @click="navigate('services')"><Box :size="15" />{{ tUi("查看服务") }}</button><button class="btn-secondary" :disabled="hostMismatch || !project" @click="navigate('logs')"><ScrollText :size="15" />{{ tUi("查看日志") }}</button><button class="btn-secondary" :disabled="hostMismatch || !project?.editable" @click="navigate('compose')"><FileCode2 :size="15" />{{ tUi("查看配置") }}</button></div>
     </section>
-    <details v-if="!record && hasResult && !canEdit && secretFields.length" class="deployment-credentials"><summary><KeyRound :size="14" />保存本次应用凭据</summary><p>关闭窗口后将不再显示这些值，请按需保存。</p><div v-for="field in secretFields" :key="field.key"><label :for="`deployed-secret-${field.key}`">{{ field.label || field.key }}</label><input :id="`deployed-secret-${field.key}`" class="input" type="password" readonly :value="values[field.key]" autocomplete="off" /><button class="text-link" :aria-label="`复制${field.label || field.key}`" @click="copySecret(field)"><Copy :size="14" />复制</button></div></details>
-    <p v-if="record" class="deploy-feedback">上次部署记录 · 仅在本次页面会话内保留，不含密码字段。运行状态请重新核对。</p>
+    <details v-if="!record && hasResult && !canEdit && secretFields.length" class="deployment-credentials"><summary><KeyRound :size="14" />{{ tUi("保存本次应用凭据") }}</summary><p>{{ tUi("关闭窗口后将不再显示这些值，请按需保存。") }}</p><div v-for="field in secretFields" :key="field.key"><label :for="`deployed-secret-${field.key}`">{{ tUi(field.label || field.key) }}</label><input :id="`deployed-secret-${field.key}`" class="input" type="password" readonly :value="values[field.key]" autocomplete="off" /><button class="text-link" :aria-label="tUi(&quot;复制{0}&quot;, [tUi(field.label || field.key)])" @click="copySecret(field)"><Copy :size="14" />{{ tUi("复制") }}</button></div></details>
+    <p v-if="record" class="deploy-feedback">{{ tUi("上次部署记录 · 仅在本次页面会话内保留，不含密码字段。运行状态请重新核对。") }}</p>
     <template #footer>
-      <div class="deployment-footer"><button v-if="!busy" class="btn-secondary btn-cancel" @click="close(!hasResult)">{{ hasResult ? '返回市场' : returnLabel }}</button><button v-else class="btn-secondary" @click="stopWaiting">停止等待</button><span v-if="busy">已执行的操作不会自动回滚</span><button v-if="canEdit" class="btn-primary btn-save" :disabled="busy || hostMismatch || hosts.loading || hosts.active?.type === 'tcp'" @click="start"><Rocket :size="15" />{{ busy ? '部署中…' : status === 'failed' ? '重新检查并部署' : '部署' }}</button></div>
+      <div class="deployment-footer"><button v-if="!busy" class="btn-secondary btn-cancel" @click="close(!hasResult)">{{ hasResult ? tUi("返回市场") : returnLabel }}</button><button v-else class="btn-secondary" @click="stopWaiting">{{ tUi("停止等待") }}</button><span v-if="busy">{{ tUi("已执行的操作不会自动回滚") }}</span><button v-if="canEdit" class="btn-primary btn-save" :disabled="busy || hostMismatch || hosts.loading || hosts.active?.type === 'tcp'" @click="start"><Rocket :size="15" />{{ busy ? tUi("部署中…") : status === 'failed' ? tUi("重新检查并部署") : tUi("部署") }}</button></div>
     </template>
   </BaseModal>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Box, Check, CircleCheck, Copy, Eye, EyeOff, FileCode2, KeyRound, LoaderCircle, RefreshCw, Rocket, ScrollText, Server, ShieldCheck, Terminal, TriangleAlert } from 'lucide-vue-next';

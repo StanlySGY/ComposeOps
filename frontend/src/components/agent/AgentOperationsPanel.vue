@@ -1,18 +1,20 @@
 <template>
-  <section v-if="rows.length || error" class="agent-operations" aria-label="本会话持久任务">
-    <div class="flex items-center justify-between gap-2"><strong class="text-xs">本会话持久任务</strong><button class="text-link text-xs" :disabled="loading" @click="reload">{{ loading ? '读取中…' : '刷新状态' }}</button></div>
-    <p v-if="error" class="mt-2 text-xs text-status-warn" role="alert">{{ error }}</p>
+  <section v-if="rows.length || error" class="agent-operations" :aria-label='tUi("本会话持久任务")'>
+    <div class="flex items-center justify-between gap-2"><strong class="text-xs">{{ tUi("本会话持久任务") }}</strong><button class="text-link text-xs" :disabled="loading" @click="reload">{{ loading ? tUi("读取中…") : tUi("刷新状态") }}</button></div>
+    <p v-if="error" class="mt-2 text-xs text-status-warn" role="alert">{{ tUi(error) }}</p>
     <ul v-if="rows.length" class="mt-2 space-y-2">
       <li v-for="row in rows" :key="row.operation.kind + row.operation.id" class="rounded-lg border border-surface-700 p-2 text-xs">
-        <div class="flex flex-wrap items-center justify-between gap-2"><strong>{{ kindLabel(row.operation.kind) }}</strong><span :class="row.operation.businessVerified ? 'text-status-ok' : 'text-status-warn'">{{ statusLabel(row.operation) }}</span></div>
+        <div class="flex flex-wrap items-center justify-between gap-2"><strong>{{ tUi(kindLabel(row.operation.kind)) }}</strong><span :class="row.operation.businessVerified ? 'text-status-ok' : 'text-status-warn'">{{ tUi(statusLabel(row.operation)) }}</span></div>
         <p class="mt-1 break-all text-surface-400">{{ row.operation.hostId }} · {{ row.operation.projectId }}</p>
         <p class="mt-1 leading-5">{{ row.verification.reason }}</p>
-        <router-link class="text-link mt-1 inline-block" :to="destination(row.operation)">查看执行证据</router-link>
+        <router-link class="text-link mt-1 inline-block" :to="destination(row.operation)">{{ tUi("查看执行证据") }}</router-link>
       </li>
     </ul>
   </section>
 </template>
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { ref, watch } from 'vue';
 import { api } from '../../api/client.js';
 import { useAgentTaskPanel } from '../../composables/useAgentTaskPanel.js';

@@ -3,17 +3,17 @@
     <div class="flex max-w-md flex-col items-center gap-4 text-center">
       <span v-if="auth.checking" class="loading-mark" aria-hidden="true"></span>
       <WifiOff v-else class="h-8 w-8 text-status-warn" aria-hidden="true" />
-      <h1 class="text-lg font-semibold text-surface-100">{{ auth.connectionError ? '暂时无法连接 ComposeOps' : '正在连接 ComposeOps…' }}</h1>
+      <h1 class="text-lg font-semibold text-surface-100">{{ auth.connectionError ? tUi("暂时无法连接 ComposeOps") : tUi("正在连接 ComposeOps…") }}</h1>
       <template v-if="auth.connectionError">
-        <p class="text-sm leading-6" role="alert">{{ auth.connectionError }}</p>
-        <button class="btn-primary" :disabled="auth.checking" @click="auth.check"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': auth.checking }" />{{ auth.checking ? '正在重试…' : '重新连接' }}</button>
+        <p class="text-sm leading-6" role="alert">{{ tUi(auth.connectionError) }}</p>
+        <button class="btn-primary" :disabled="auth.checking" @click="auth.check"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': auth.checking }" />{{ auth.checking ? tUi("正在重试…") : tUi("重新连接") }}</button>
       </template>
     </div>
   </main>
   <LoginView v-else-if="!auth.authenticated" />
   <TeamWorkspace v-else-if="!auth.isAdmin" :key="auth.principal?.id" />
   <div v-else class="h-dvh min-h-0 flex flex-col overflow-hidden relative">
-    <button class="skip-link" @click="focusMainContent">跳到主要内容</button>
+    <button class="skip-link" @click="focusMainContent">{{ tUi("跳到主要内容") }}</button>
     <AppHeader @logout="auth.logout" @open-agent="openAgent" />
     <div class="flex min-h-0 flex-1 overflow-hidden pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
       <AppSidebar />
@@ -38,9 +38,9 @@
       </div>
     </div>
     <div v-if="runtimeError" class="runtime-error-bar">
-      <span class="min-w-0 flex-1 truncate">{{ runtimeError }}</span>
-      <button class="shrink-0 text-xs underline" @click="dismissError">忽略并继续</button>
-      <button class="shrink-0 text-xs underline" @click="reloadApp">重新加载</button>
+      <span class="min-w-0 flex-1 truncate">{{ tUi(runtimeError) }}</span>
+      <button class="shrink-0 text-xs underline" @click="dismissError">{{ tUi("忽略并继续") }}</button>
+      <button class="shrink-0 text-xs underline" @click="reloadApp">{{ tUi("重新加载") }}</button>
     </div>
     <ToastContainer />
     <CheatSheetModal :open="cheatSheet" @close="cheatSheet = false" />
@@ -50,6 +50,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from './i18n/index.js';
+
 import { onBeforeUnmount, onErrorCaptured, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import TaskNavigation from './components/common/TaskNavigation.vue';
@@ -78,7 +80,7 @@ const keepAliveViews = [
   'ServicesView', 'LogsView', 'TopologyView',
   'ComposeView', 'AgentExecutionHistoryView',
   'SettingsView', 'MarketplaceView', 'GitOpsView', 'CostAnalysisView',
-  'ResourcesView', 'CMDBView', 'WorkflowCenterView', 'AutonomousOpsView',
+  'ResourcesView', 'CMDBView', 'WorkflowCenterView', 'AutonomousOpsView', 'ServicePlatformView',
 ];
 
 const auth = useAuthStore();
@@ -181,9 +183,6 @@ onErrorCaptured((error) => {
 onMounted(() => {
   applyDensity();
   startPageTracking();
-  // 空闲时预取路由 chunk,首访页面不再因下载+解析顿一下
-  if ('requestIdleCallback' in window) requestIdleCallback(() => preloadRouteChunks(), { timeout: 4000 });
-  else setTimeout(() => preloadRouteChunks(), 1500);
   window.addEventListener('composeops:runtime-error', onRuntimeError);
   window.addEventListener('composeops:operation-started', onOperationStarted);
   window.addEventListener('composeops:unauthorized', expire);
@@ -192,6 +191,12 @@ onMounted(() => {
   window.addEventListener('keydown', onGlobalKeydown, { capture: true });
   window.addEventListener('composeops:open-cheatsheet', openCheatSheet);
   auth.check();
+});
+watch(() => auth.authenticated, authenticated => {
+  if (!authenticated) return;
+  const warm = () => { if (auth.authenticated) preloadRouteChunks(); };
+  if ('requestIdleCallback' in window) requestIdleCallback(warm);
+  else setTimeout(warm, 1500);
 });
 onBeforeUnmount(() => {
   stopPageTracking();

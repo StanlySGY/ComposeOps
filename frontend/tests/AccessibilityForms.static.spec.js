@@ -2,6 +2,18 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse as parseSfc } from '@vue/compiler-sfc';
 import { parse as parseTemplate } from '@vue/compiler-dom';
+import { parseExpression } from '@babel/parser';
+
+function staticCopy(expression) {
+  try {
+    const node = parseExpression(expression);
+    if (node.type === 'CallExpression' && node.callee.name === 'tUi' && node.arguments[0]?.type === 'StringLiteral') return node.arguments[0].value;
+  } catch { /* Dynamic labels are checked separately. */ }
+  return null;
+}
+function childCopy(child) {
+  return child.type === 2 ? child.content : child.type === 5 ? staticCopy(child.content.content) || '' : '';
+}
 
 function templateNodes(relativePath) {
   const filename = new URL(relativePath, import.meta.url);
@@ -28,7 +40,7 @@ function hasAttr(node, name, expectedValue) {
     if (attrName !== name) return false;
     if (expectedValue === undefined) return true;
     if (prop.type === 6) return prop.value?.content === expectedValue;
-    return false;
+    return prop.type === 7 && staticCopy(prop.exp?.content || '') === expectedValue;
   });
 }
 function findNamedControls(relativePath, name) {
@@ -104,7 +116,7 @@ describe('跨页面表单可访问性契约', () => {
     const file = '../src/views/WorkflowCenterView.vue';
     const nodes = templateNodes(file);
     for (const [id, label] of [['workflow-name', '名称'], ['workflow-description', '描述'], ['workflow-trigger-type', '触发方式']]) {
-      expect(nodes.some(n => n.tag === 'label' && hasAttr(n, 'for', id) && n.children.some(c => c.type === 2 && c.content === label))).toBe(true);
+      expect(nodes.some(n => n.tag === 'label' && hasAttr(n, 'for', id) && n.children.some(c => childCopy(c) === label))).toBe(true);
       expect(nodes.some(n => ['input', 'select'].includes(n.tag) && hasAttr(n, 'id', id))).toBe(true);
     }
     expect(nodes.some(n => n.tag === 'input' && hasAttr(n, 'aria-label'))).toBe(true);
@@ -121,7 +133,7 @@ describe('跨页面表单可访问性契约', () => {
         && hasAttr(node, 'role', 'status')
         && hasAttr(node, 'aria-live', 'polite')
         && hasAttr(node, 'aria-atomic', 'true')
-        && (node.children || []).some(child => child.type === 2 && child.content === label)), file).toBe(true);
+        && (node.children || []).some(child => childCopy(child) === label)), file).toBe(true);
     }
   });
 

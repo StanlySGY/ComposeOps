@@ -1,24 +1,24 @@
 <template>
   <section class="card agent-inspector-card">
-    <div class="agent-inspector-title"><span>日志上下文</span><em v-if="lines.length">{{ lines.length }} 条已挂载</em></div>
-    <p class="text-[11px] leading-5 text-surface-400">勾选容器日志挂载给 Agent 作为排障证据,与问题一起发送。</p>
+    <div class="agent-inspector-title"><span>{{ tUi("日志上下文") }}</span><em v-if="lines.length">{{ tUi("{0} 条已挂载", [lines.length]) }}</em></div>
+    <p class="text-[11px] leading-5 text-surface-400">{{ tUi("勾选容器日志挂载给 Agent 作为排障证据,与问题一起发送。") }}</p>
     <div class="mt-2 flex flex-col gap-1.5">
-      <select v-model="projectId" class="input input-sm" aria-label="选择项目" @change="onProjectChange"><option value="">选择项目</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.projectName }}</option></select>
+      <select v-model="projectId" class="input input-sm" :aria-label='tUi("选择项目")' @change="onProjectChange"><option value="">{{ tUi("选择项目") }}</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.projectName }}</option></select>
       <div class="flex gap-1.5">
-        <select v-model="containerId" class="input input-sm" aria-label="选择容器" :disabled="!projectId" @change="onContainerChange"><option value="">选择容器</option><option v-for="container in containers" :key="container.id" :value="container.id">{{ container.name }}</option></select>
-        <button class="btn-secondary btn-sm" :disabled="!projectId || !containerId || loading" aria-label="加载所选容器日志" @click="loadLogs"><RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loading }" />加载</button>
+        <select v-model="containerId" class="input input-sm" :aria-label='tUi("选择容器")' :disabled="!projectId" @change="onContainerChange"><option value="">{{ tUi("选择容器") }}</option><option v-for="container in containers" :key="container.id" :value="container.id">{{ container.name }}</option></select>
+        <button class="btn-secondary btn-sm" :disabled="!projectId || !containerId || loading" :aria-label='tUi("加载所选容器日志")' @click="loadLogs"><RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loading }" />{{ tUi("加载") }}</button>
       </div>
       <div v-if="logLines.length" class="flex items-center justify-between text-[11px] text-surface-400">
-        <span role="status" aria-live="polite" aria-atomic="true">{{ filteredLines.length }} 行</span>
-        <button class="text-cyan-400 hover:text-cyan-300" :disabled="!errorLines.length" :aria-label="allErrorsSelected ? '取消选择所有异常日志' : '选择所有异常日志'" @click="toggleAllErrors">{{ allErrorsSelected ? '取消全选异常' : '全选异常行' }}</button>
+        <span role="status" aria-live="polite" aria-atomic="true">{{ tUi("{0} 行", [filteredLines.length]) }}</span>
+        <button class="text-cyan-400 hover:text-cyan-300" :disabled="!errorLines.length" :aria-label="allErrorsSelected ? tUi(&quot;取消选择所有异常日志&quot;) : tUi(&quot;选择所有异常日志&quot;)" @click="toggleAllErrors">{{ allErrorsSelected ? tUi("取消全选异常") : tUi("全选异常行") }}</button>
       </div>
-      <label v-if="logLines.length" class="search-field min-h-8"><Search class="h-3.5 w-3.5" /><input v-model="query" class="py-1 text-xs" aria-label="检索日志上下文" placeholder="检索日志..." /></label>
+      <label v-if="logLines.length" class="search-field min-h-8"><Search class="h-3.5 w-3.5" /><input v-model="query" class="py-1 text-xs" :aria-label='tUi("检索日志上下文")' :placeholder='tUi("检索日志...")' /></label>
     </div>
     <div class="mt-1.5 max-h-64 overflow-y-auto">
-      <p v-if="!projectId" class="px-1 py-4 text-center text-[11px] text-surface-400">选择容器后加载最近日志</p>
-      <p v-else-if="loading" class="px-1 py-4 text-center text-[11px] text-surface-400" role="status" aria-live="polite">正在拉取日志…</p>
+      <p v-if="!projectId" class="px-1 py-4 text-center text-[11px] text-surface-400">{{ tUi("选择容器后加载最近日志") }}</p>
+      <p v-else-if="loading" class="px-1 py-4 text-center text-[11px] text-surface-400" role="status" aria-live="polite">{{ tUi("正在拉取日志…") }}</p>
       <p v-else-if="loadError" class="px-1 py-4 text-center text-[11px] text-status-error" role="alert">{{ loadError }}</p>
-      <EmptyState v-else-if="containerId && !logLines.length" compact title="暂无日志" description="容器产生日志后可重新加载。" action-label="重新加载" @action="loadLogs" />
+      <EmptyState v-else-if="containerId && !logLines.length" compact :title='tUi("暂无日志")' :description='tUi("容器产生日志后可重新加载。")' :action-label='tUi("重新加载")' @action="loadLogs" />
       <label v-for="log in filteredLines" :key="log.id" class="log-line-item" :class="{ 'is-error': log.level === 'error', 'is-selected': selected.includes(log.id) }">
         <input v-model="selected" type="checkbox" :value="log.id" class="checkbox" />
         <span class="shrink-0 font-mono text-[9px] uppercase" :class="levelClass(log.level)">{{ log.level }}</span>
@@ -26,13 +26,15 @@
       </label>
     </div>
     <div v-if="lines.length" class="mt-2 flex items-center justify-between gap-2">
-      <span class="mount-hint"><Check class="h-3 w-3" />将随下一条消息发送</span>
-      <button class="text-xs text-surface-400 hover:text-status-error" aria-label="清除已挂载日志" @click="clear">清除</button>
+      <span class="mount-hint"><Check class="h-3 w-3" />{{ tUi("将随下一条消息发送") }}</span>
+      <button class="text-xs text-surface-400 hover:text-status-error" :aria-label='tUi("清除已挂载日志")' @click="clear">{{ tUi("清除") }}</button>
     </div>
   </section>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import EmptyState from '../common/EmptyState.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { Check, RefreshCw, Search } from 'lucide-vue-next';

@@ -1,3 +1,5 @@
+import { identityFingerprint } from '../../backend/src/services/service-platform/domain.js';
+import { hostStorage, hostStorageCapacity } from './storage.mjs';
 import http from 'node:http';
 import { checkHealth } from './health.mjs';
 import { mkdir, readFile, writeFile, rename, chmod, lstat, unlink, realpath } from 'node:fs/promises';
@@ -108,7 +110,7 @@ export async function createHostServer(config) {
   async function execute(payload) {
     const { id, action, requestId, expectedFingerprint, confirmed } = payload;
     splitId(id);
-    if (!['start', 'stop', 'restart'].includes(action) || !/^([a-f0-9]{64})$/.test(expectedFingerprint || ''))
+    if (!['start', 'stop', 'restart', 'reload', 'enable', 'disable'].includes(action) || !/^([a-f0-9]{64})$/.test(expectedFingerprint || ''))
       throw failure('操作参数无效');
     if (!/^[a-zA-Z0-9-]{16,80}$/.test(requestId || '')) throw failure('缺少唯一请求标识');
     if (confirmed !== true) throw failure('必须确认此操作', 403);
@@ -132,14 +134,10 @@ export async function createHostServer(config) {
     };
     try {
       const service = await inspect(id);
-      if (
-        hash(
-          JSON.stringify({ id: service.id, pid: service.pid, startedAt: service.startedAt, status: service.status }),
-        ) !== expectedFingerprint
-      )
+      if (identityFingerprint(service) !== expectedFingerprint)
         throw failure('服务状态或身份已改变，请重新审阅', 409);
       if (!service.capabilities[action]) throw failure('此服务不支持或未授权该操作', 403);
-      if (service.runtime === 'systemd' && action !== 'stop') await definitions.guard(service.metadata.unit);
+      if (service.runtime === 'systemd' && ['start', 'restart'].includes(action)) await definitions.guard(service.metadata.unit);
       const pendingRecord = {
         requestId,
         id,
@@ -168,7 +166,9 @@ export async function createHostServer(config) {
           }
         }
       }
-      const verified = action === 'stop' ? after?.status === 'stopped' : after?.status === 'running';
+      const verified = action === 'enable' ? ['enabled', 'enabled-runtime'].includes(after?.metadata?.enabled)
+        : action === 'disable' ? after?.metadata?.enabled === 'disabled'
+        : action === 'stop' ? after?.status === 'stopped' : after?.status === 'running';
       record = {
         ...record,
         status: verified ? 'succeeded' : 'unverified',
@@ -212,6 +212,8 @@ export async function createHostServer(config) {
       }
       let result;
       if (req.method === 'GET' && url.pathname === '/snapshot') result = await snapshot(url.searchParams.has('fresh'));
+      else if (req.method === 'GET' && url.pathname === '/storage/capacity') result = await hostStorageCapacity();
+      else if (req.method === 'GET' && url.pathname === '/storage') result = await hostStorage();
       else if (req.method === 'GET' && url.pathname === '/inspect') {
         const s = await inspect(url.searchParams.get('id'));
         const snap = await snapshot();

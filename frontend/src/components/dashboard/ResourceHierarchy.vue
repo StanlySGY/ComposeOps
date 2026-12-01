@@ -1,30 +1,34 @@
 <template>
   <div class="resource-hierarchy">
-    <div class="resource-row resource-labels"><span>分组 / 项目 / 服务</span><span>整机 CPU</span><span>内存</span><span>收 / 发</span><span>读 / 写</span><span>操作</span></div>
-    <section v-for="group in groups" :key="group.id" class="resource-group" :aria-label="`分组 ${group.name}`">
+    <div class="resource-row resource-labels"><span>{{ tUi("分组 / 项目 / 服务") }}</span><span>{{ tUi("整机 CPU") }}</span><span>{{ tUi("内存") }}</span><span>{{ tUi("收 / 发") }}</span><span>{{ tUi("读 / 写") }}</span><span>{{ tUi("操作") }}</span></div>
+    <section v-for="group in groups" :key="group.id" class="resource-group" :aria-label="tUi(&quot;分组 {0}&quot;, [group.name])">
       <div class="resource-row resource-group-row">
-        <div class="resource-name"><button class="resource-toggle" :aria-expanded="groupOpen(group)" @click="$emit('toggle-group', group.id)"><ChevronDown :size="16" :class="{ '-rotate-90': !groupOpen(group) }" /><strong>{{ group.name }}</strong></button><small>{{ group.id === 'standalone' ? group.projects.flatMap(p => p.services).length : group.projects.length }} 个{{ group.id === 'standalone' ? '容器' : '项目' }}<span v-if="group.pinned"> · 已置顶</span></small></div>
-        <ResourceMetricCells :value="group.totals" /><button v-if="group.attention" class="text-status-warn text-xs" @click="revealAttention(group)">{{ group.attention }} 服务需关注</button><span v-else></span>
+        <div class="resource-name"><button class="resource-toggle" :aria-expanded="groupOpen(group)" @click="$emit('toggle-group', group.id)"><ChevronDown :size="16" :class="{ '-rotate-90': !groupOpen(group) }" /><strong>{{ ["standalone", "ungrouped"].includes(group.id) ? tUi(group.name) : group.name }}</strong></button><small>{{ tUi("{0} 个{1}", [group.id === 'standalone' ? group.projects.flatMap(p => p.services).length : group.projects.length, group.id === 'standalone' ? tUi("容器") : tUi("项目")]) }}<span v-if="group.pinned"> {{ tUi("· 已置顶") }}</span></small></div>
+        <ResourceMetricCells :value="group.totals" /><button v-if="group.attention" class="text-status-warn text-xs" @click="revealAttention(group)">{{ tUi("{0} 服务需关注", [group.attention]) }}</button><span v-else></span>
       </div>
       <template v-if="groupOpen(group)"><article v-for="project in group.projects" :key="project.id" class="cockpit-project">
         <div v-if="project.id !== 'standalone'" class="resource-row resource-project-row">
-          <div class="resource-name"><button class="resource-toggle cockpit-project-summary" :aria-expanded="projectOpen(project)" @click="$emit('toggle-project', project.id)"><ChevronDown :size="16" :class="{ '-rotate-90': !projectOpen(project) }" /><strong>{{ project.name }}</strong></button><small>{{ project.id === 'standalone' ? '独立容器' : 'Compose 项目' }} · {{ project.services.length }} 个{{ project.id === 'standalone' ? '容器' : '服务' }}<span v-if="project.id !== 'standalone' && !project.managed"> · 未纳管</span></small></div>
+          <div class="resource-name"><button class="resource-toggle cockpit-project-summary" :aria-expanded="projectOpen(project)" @click="$emit('toggle-project', project.id)"><ChevronDown :size="16" :class="{ '-rotate-90': !projectOpen(project) }" /><strong>{{ project.name }}</strong></button><small>{{ tUi("{0} · {1} 个{2}", [project.id === 'standalone' ? tUi("独立容器") : tUi("Compose 项目"), project.services.length, project.id === 'standalone' ? tUi("容器") : tUi("服务")]) }}<span v-if="project.id !== 'standalone' && !project.managed"> {{ tUi("· 未纳管") }}</span></small></div>
           <ResourceMetricCells :value="project" /><span></span>
         </div>
         <template v-if="project.id === 'standalone' || projectOpen(project)"><div v-for="service in project.services" :key="service.key" class="resource-row resource-service-row" :class="{ 'resource-standalone-row': project.id === 'standalone' }" :data-resource-key="service.key">
-          <div class="resource-name"><router-link :to="focusLink(service)" class="cockpit-service-name"><span class="resource-dot" :class="{ 'resource-dot-warning': serviceAttention(service) }"></span>{{ service.name }}</router-link><small>{{ project.id === 'standalone' ? stateLabel(service.containers[0]?.state) : `${service.running} / ${service.total} 运行` }}<span v-if="service.cpuPercent != null"> · {{ (service.cpuPercent / 100).toFixed(2) }} 核</span><span v-if="serviceAttention(service)" class="text-status-warn"> · 需关注</span></small></div>
+          <div class="resource-name"><router-link :to="focusLink(service)" class="cockpit-service-name"><span class="resource-dot" :class="{ 'resource-dot-warning': serviceAttention(service) }"></span>{{ service.name }}</router-link><small>{{ project.id === 'standalone' ? stateLabel(service.containers[0]?.state) : tUi("{0} / {1} 运行", [service.running, service.total]) }}<span v-if="service.cpuPercent != null"> {{ tUi("· {0} 核", [(service.cpuPercent / 100).toFixed(2)]) }}</span><span v-if="serviceAttention(service)" class="text-status-warn"> {{ tUi("· 需关注") }}</span></small></div>
           <ResourceMetricCells :value="service" />
-          <div class="resource-actions"><router-link :to="focusLink(service)" class="text-link">进入</router-link><button class="text-link" @click="$emit('trend', service)">趋势</button></div>
-          <details v-if="service.containers.length" class="cockpit-replicas"><summary>{{ project.id === 'standalone' ? '健康与资源限制' : `${service.containers.length} 个容器 · 健康与资源限制` }}</summary>
-            <div v-for="container in service.containers" :key="container.id" class="resource-container"><div><strong>{{ container.name }}</strong><small>{{ stateLabel(container.state) }} · {{ healthLabel(container) }} · {{ container.restartCount == null ? '重启次数待确认' : `累计重启 ${container.restartCount} 次` }}</small><small>{{ containerLimit(container, 'cpu') }} · {{ containerLimit(container, 'memory') }}</small><small v-if="container.detailsAt">配置采样于 {{ new Date(container.detailsAt).toLocaleTimeString('zh-CN', { hour12: false }) }}</small><small v-if="container.oomKilled || container.stateError" class="text-status-warn">{{ container.oomKilled ? '上次退出标记 OOM' : container.stateError }}</small></div><router-link :to="focusLink(container)" class="text-link">定位容器</router-link><router-link v-if="container.projectId" :to="logLink(container)" class="text-link">日志</router-link></div>
+          <div class="resource-actions"><router-link :to="focusLink(service)" class="text-link">{{ tUi("进入") }}</router-link><button class="text-link" @click="$emit('trend', service)">{{ tUi("趋势") }}</button></div>
+          <details v-if="service.containers.length" class="cockpit-replicas"><summary>{{ project.id === 'standalone' ? tUi("健康与资源限制") : tUi("{0} 个容器 · 健康与资源限制", [service.containers.length]) }}</summary>
+            <div v-for="container in service.containers" :key="container.id" class="resource-container"><div><strong>{{ container.name }}</strong><small>{{ tUi(stateLabel(container.state)) }} · {{ tUi(healthLabel(container)) }} · {{ container.restartCount == null ? tUi("重启次数待确认") : tUi("累计重启 {0} 次", [container.restartCount]) }}</small><small>{{ containerLimit(container, 'cpu') }} · {{ containerLimit(container, 'memory') }}</small><small v-if="container.detailsAt">{{ tUi("配置采样于 {0}", [new Date(container.detailsAt).toLocaleTimeString(uiLocale(), { hour12: false })]) }}</small><small v-if="container.oomKilled || container.stateError" class="text-status-warn">{{ container.oomKilled ? tUi("上次退出标记 OOM") : container.stateError }}</small></div><router-link :to="focusLink(container)" class="text-link">{{ tUi("定位容器") }}</router-link><router-link v-if="container.projectId" :to="logLink(container)" class="text-link">{{ tUi("日志") }}</router-link></div>
           </details>
         </div></template>
       </article></template>
     </section>
-    <p class="resource-footnote">{{ searching ? '当前为搜索命中项的小计。' : '分组与项目显示各自子项小计，不重复相加。' }}“—”表示未采集或数据不完整；容器工作集与宿主内存口径不同。</p>
+    <p class="resource-footnote">{{ tUi("{0}“—”表示未采集或数据不完整；容器工作集与宿主内存口径不同。", [searching ? tUi("当前为搜索命中项的小计。") : tUi("分组与项目显示各自子项小计，不重复相加。")]) }}</p>
   </div>
 </template>
 <script setup>
+import { currentLocale as uiLocale } from '../../i18n/index.js';
+
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, nextTick } from 'vue';
 import { ChevronDown } from 'lucide-vue-next';
 import { groupProjects } from '../../lib/project-groups.js';

@@ -1,25 +1,27 @@
 <template>
-  <BaseModal :show="true" :title="`备份数据库 · ${project.projectName}`" :close-disabled="dumping" size-class="max-w-[calc(100vw-2rem)] sm:max-w-lg flex max-h-[88vh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4 space-y-3" @close="close">
+  <BaseModal :show="true" :title="tUi(&quot;备份数据库 · {0}&quot;, [project.projectName])" :close-disabled="dumping" size-class="max-w-[calc(100vw-2rem)] sm:max-w-lg flex max-h-[88vh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4 space-y-3" @close="close">
     <template #header-actions>
       <Database class="w-4 h-4 text-status-ok" />
     </template>
-    <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
-    <button v-if="error && !containers.length && !loading" class="btn-secondary" @click="load">重新读取数据库容器</button>
-    <p v-if="loading" class="text-sm text-surface-400" role="status" aria-live="polite">正在读取可备份的数据库容器…</p>
-    <p v-if="!containers.length && !loading && !error" class="text-muted text-sm">该项目没有运行中的数据库容器(Postgres / MySQL / MariaDB / Redis / MongoDB)。</p>
+    <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}</p>
+    <button v-if="error && !containers.length && !loading" class="btn-secondary" @click="load">{{ tUi("重新读取数据库容器") }}</button>
+    <p v-if="loading" class="text-sm text-surface-400" role="status" aria-live="polite">{{ tUi("正在读取可备份的数据库容器…") }}</p>
+    <p v-if="!containers.length && !loading && !error" class="text-muted text-sm">{{ tUi("该项目没有运行中的数据库容器(Postgres / MySQL / MariaDB / Redis / MongoDB)。") }}</p>
     <div v-if="containers.length" class="space-y-3">
-      <label>目标容器<select v-model="containerId" aria-label="目标容器" :disabled="dumping" class="input"><option value="">选择数据库容器</option><option v-for="c in containers" :key="c.containerId" :value="c.containerId">{{ c.containerName }} ({{ c.type }})</option></select></label>
-      <label v-if="selectedType && selectedType !== 'redis'">库名(留空自动从 .env 识别)<input v-model="dbName" aria-label="库名" :disabled="dumping" class="input font-mono" :placeholder="autoDbHint || '例如 mydb'" /></label>
-      <p class="text-xs text-surface-400">导出方式:{{ selectedType === 'redis' ? 'redis-cli --rdb → RDB 归档' : `${selectedTypeCmd} 全量导出` }};自动 gzip 压缩,浏览器直接下载,服务器同时留存一份历史备份。</p>
+      <label>{{ tUi("目标容器") }}<select v-model="containerId" :aria-label='tUi("目标容器")' :disabled="dumping" class="input"><option value="">{{ tUi("选择数据库容器") }}</option><option v-for="c in containers" :key="c.containerId" :value="c.containerId">{{ c.containerName }} ({{ c.type }})</option></select></label>
+      <label v-if="selectedType && selectedType !== 'redis'">{{ tUi("库名(留空自动从 .env 识别)") }}<input v-model="dbName" :aria-label='tUi("库名")' :disabled="dumping" class="input font-mono" :placeholder="autoDbHint || tUi(&quot;例如 mydb&quot;)" /></label>
+      <p class="text-xs text-surface-400">{{ tUi("导出方式:{0};自动 gzip 压缩,浏览器直接下载,服务器同时留存一份历史备份。", [selectedType === 'redis' ? tUi("redis-cli --rdb → RDB 归档") : tUi("{0} 全量导出", [selectedTypeCmd])]) }}</p>
     </div>
     <template #footer>
-      <button class="btn-secondary" :disabled="dumping" @click="close">取消</button>
-      <button class="btn-primary" :disabled="!containerId || dumping" @click="dump"><Database class="w-4 h-4" :class="{ 'animate-pulse': dumping }" />{{ dumping ? '导出中...' : '开始导出并下载' }}</button>
+      <button class="btn-secondary" :disabled="dumping" @click="close">{{ tUi("取消") }}</button>
+      <button class="btn-primary" :disabled="!containerId || dumping" @click="dump"><Database class="w-4 h-4" :class="{ 'animate-pulse': dumping }" />{{ dumping ? tUi("导出中...") : tUi("开始导出并下载") }}</button>
     </template>
   </BaseModal>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue';
 import { api } from '../../api/client.js';
 import { useToastStore } from '../../stores/toast.js';

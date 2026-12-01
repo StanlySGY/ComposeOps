@@ -1,3 +1,5 @@
+import { storageOverview, storageAnalysis } from '../storage-center.js';
+import { SERVICE_ACTIONS } from '../service-platform/domain.js';
 import {
   discoverServices,
   inspectService,
@@ -21,6 +23,12 @@ export function registerServicePlatformTools(agent) {
       confirmationRequired: write,
       requiresProject: false,
     });
+  register('storage.analyze', '只读分析指定主机磁盘、Docker 资源、服务挂载关联、备份与有界目录统计。估算不等于实际释放空间；不删除任何数据。Storage disk capacity and service ownership analysis.', schema({ hostId }, ['hostId']), async p => {
+    const [overview,analysis] = await Promise.all([storageOverview(p.hostId),storageAnalysis(p.hostId)]);
+    const data = {...overview,...analysis};
+    return { hostId: data.hostId, scannedAt: data.scannedAt, disks: data.disks, native: data.native, paths: data.paths.slice(0,100), backupBytes: data.backupBytes, backupLimit: data.backupLimit,
+      recommendations: data.recommendations.slice(0,50), totalRecommendations: data.recommendations.length, readOnly: true };
+  });
   register(
     'service.discover',
     '发现指定节点的 Docker/Compose、systemd、普通进程、PM2/Supervisor 服务。返回准确 service ID、运行时和操作能力；未纳管不等于可控制。',
@@ -64,12 +72,12 @@ export function registerServicePlatformTools(agent) {
   }));
   register(
     'service.operate',
-    '经硬确认后通过原生运行时启动/停止/重启服务，保留幂等回执并验收状态。必须使用最新 service.inspect 的 fingerprint 和唯一 UUID requestId。无法控制关键 VPN 或未授权服务，不提供 Shell。',
+    '经硬确认后通过原生运行时启动/停止/重启、暂停/恢复、重载或修改开机启动（仅限已声明能力），保留幂等回执并验收状态。必须使用最新 service.inspect 的 fingerprint 和唯一 UUID requestId。无法控制关键 VPN 或未授权服务，不提供 Shell。',
     schema(
       {
         id,
         hostId,
-        action: { enum: ['start', 'stop', 'restart'] },
+        action: { enum: SERVICE_ACTIONS },
         expectedFingerprint: { type: 'string', pattern: '^[a-f0-9]{64}$' },
         requestId: { type: 'string', pattern: '^[a-f0-9-]{36}$' },
       },

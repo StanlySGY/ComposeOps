@@ -10,6 +10,7 @@ export const runtimeLabels = {
 export const statusLabels = {
   running: '运行中',
   stopped: '已停止',
+  paused: '已暂停',
   failed: '故障',
   degraded: '异常',
   unknown: '待确认',
@@ -20,7 +21,8 @@ export const bytes = (n) =>
 export const cpu = (n) => (Number.isFinite(n) ? n.toFixed(1) + '%' : '—');
 export const stateTone = (s) => (s === 'running' ? 'ok' : ['failed', 'degraded'].includes(s) ? 'warn' : 'muted');
 
-export const operationLabels = { start: '启动', stop: '停止', restart: '重启' };
+export const operationLabels = { start: '启动', stop: '停止', restart: '重启', pause: '暂停', resume: '恢复', reload: '重载配置', enable: '启用开机启动', disable: '关闭开机启动' };
+export const lifecycleActions = Object.keys(operationLabels);
 export const operationStatusLabels = {
   succeeded: '验收通过',
   failed: '失败',

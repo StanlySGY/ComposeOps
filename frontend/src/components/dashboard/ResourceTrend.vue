@@ -1,7 +1,7 @@
 <template>
   <div ref="element" class="resource-trend">
-    <p v-if="!points.length" class="text-muted py-8 text-center" role="status">此时间范围暂无采样；接入后会持续累积历史。</p>
-    <svg v-else :viewBox="`0 0 ${width} 180`" role="img" :aria-label="`${label}，${points.length} 个采样桶；断线处保留空隙`">
+    <p v-if="!points.length" class="text-muted py-8 text-center" role="status">{{ tUi("此时间范围暂无采样；接入后会持续累积历史。") }}</p>
+    <svg v-else :viewBox="`0 0 ${width} 180`" role="img" :aria-label="tUi(&quot;{0}，{1} 个采样桶；断线处保留空隙&quot;, [label, points.length])">
       <title>{{ label }}</title>
       <path :d="`M42 16H${width - 12}M42 84H${width - 12}M42 152H${width - 12}`" class="trend-grid" />
       <text x="42" y="10">{{ axisMax }}</text><text x="16" y="155">0</text>
@@ -11,10 +11,14 @@
       <line v-if="selected" :x1="selected.x" :x2="selected.x" y1="12" y2="152" class="trend-cursor" />
       <text x="42" y="175">{{ time(start) }}</text><text :x="width - 12" y="175" text-anchor="end">{{ time(end) }}</text>
     </svg>
-    <p class="trend-summary" role="status">{{ selected ? `${time(selected.point.timestamp)} · ${metricValue(selected.point.value, unit)} · 桶内峰值 ${metricValue(selected.point.max, unit)}` : `曲线为采样均值 · ${unitLabel} · 悬停或点击查看峰值` }}</p>
+    <p class="trend-summary" role="status">{{ selected ? tUi("{0} · {1} · 桶内峰值 {2}", [time(selected.point.timestamp), metricValue(selected.point.value, unit), metricValue(selected.point.max, unit)]) : tUi("曲线为采样均值 · {0} · 悬停或点击查看峰值", [tUi(unitLabel)]) }}</p>
   </div>
 </template>
 <script setup>
+import { currentLocale as uiLocale } from '../../i18n/index.js';
+
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { metricValue, trendSegments } from '../../lib/infrastructure.js';
 const props = defineProps({ points: { type: Array, default: () => [] }, interval: { type: Number, default: 10000 }, start: Number, end: Number, label: String, unit: { type: String, default: '%' } });
@@ -24,7 +28,7 @@ const chart = computed(() => trendSegments(props.points, props.interval, props.s
 const singles = computed(() => chart.value.segments.filter(segment => segment.length === 1).flat());
 const axisMax = computed(() => props.unit === '%' ? `${Math.ceil(chart.value.max)}%` : metricValue(chart.value.max, props.unit));
 const unitLabel = computed(() => props.unit === '%' ? '百分比' : props.unit === 'bytes/s' ? '每秒速率' : '实际用量');
-function time(value) { return new Date(value).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+function time(value) { return new Date(value).toLocaleString(uiLocale(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }
 function hover(event) {
   const bounds = event.currentTarget.ownerSVGElement.getBoundingClientRect();
   if (!(bounds.width > 0)) return;

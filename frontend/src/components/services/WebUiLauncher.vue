@@ -1,17 +1,19 @@
 <template>
-  <div v-if="links.length" class="app-access" aria-label="各应用访问入口">
+  <div v-if="links.length" class="app-access" :aria-label='tUi("各应用访问入口")'>
     <div v-for="group in groups" :key="group.id" class="app-access__group">
       <span class="app-access__name" :title="group.name"><Globe class="h-3 w-3" />{{ group.name }}</span>
       <a v-for="link in group.links" :key="link.port" :href="link.url" target="_blank" rel="noopener noreferrer"
-         class="app-access__port" :aria-label="`打开 ${group.name} 端口 ${link.port}`" :title="`打开 ${group.name} (${link.url})${link.source === 'host-exposed' ? ' · 主机网络，端口来自镜像声明' : ['host-environment', 'host-config-file'].includes(link.source) ? ' · 主机网络，端口来自应用配置' : ''}`">
+         class="app-access__port" :aria-label="tUi(&quot;打开 {0} 端口 {1}&quot;, [group.name, link.port])" :title="tUi(&quot;打开 {0} ({1}){2}&quot;, [group.name, link.url, link.source === 'host-exposed' ? tUi(&quot; · 主机网络，端口来自镜像声明&quot;) : ['host-environment', 'host-config-file'].includes(link.source) ? tUi(&quot; · 主机网络，端口来自应用配置&quot;) : ''])">
         {{ link.port }}<ArrowUpRight class="h-3 w-3" />
       </a>
-      <button class="app-access__settings" :aria-label="`配置 ${group.name} 访问入口`" title="配置访问入口" @click="$emit('configure', group.name)"><Settings2 class="h-3 w-3" /></button>
+      <button class="app-access__settings" :aria-label="tUi(&quot;配置 {0} 访问入口&quot;, [group.name])" :title='tUi("配置访问入口")' @click="$emit('configure', group.name)"><Settings2 class="h-3 w-3" /></button>
     </div>
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed } from 'vue';
 import { ArrowUpRight, Globe, Settings2 } from 'lucide-vue-next';
 defineEmits(['configure']);

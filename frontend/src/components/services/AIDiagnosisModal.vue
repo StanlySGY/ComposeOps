@@ -1,27 +1,29 @@
 <template>
-  <BaseModal :show="open" :title="`AI 一键诊断 · ${title}`" size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl flex max-h-[86vh] flex-col" body-class="min-h-0 flex-1 p-0" @close="close">
+  <BaseModal :show="open" :title="tUi(&quot;AI 一键诊断 · {0}&quot;, [tUi(title)])" size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl flex max-h-[86vh] flex-col" body-class="min-h-0 flex-1 p-0" @close="close">
     <template #header-actions>
       <Sparkles class="w-4 h-4 text-status-info" />
     </template>
     <div class="grid min-h-0 flex-1 md:grid-cols-[minmax(0,1fr)_11rem]">
       <div class="min-w-0 overflow-y-auto p-4">
-        <div v-if="!streaming && !text" class="flex h-full min-h-32 items-center justify-center text-muted">等待 AI 诊断结果…</div>
+        <div v-if="!streaming && !text" class="flex h-full min-h-32 items-center justify-center text-muted">{{ tUi("等待 AI 诊断结果…") }}</div>
         <AgentMarkdown class="ai-diagnosis agent-rich-markdown" :content="text" />
       </div>
       <aside class="flex flex-col gap-2 border-t border-surface-800 p-3 md:border-l md:border-t-0">
-        <p class="text-xs text-muted">快捷操作</p>
-        <button v-if="!streaming && status !== 'idle'" class="btn-secondary" aria-label="重新运行 AI 诊断" @click="start">重新诊断</button>
-        <button class="btn-primary" :disabled="!fullText || !projectId" @click="sendToAgent"><Sparkles class="w-4 h-4" />交给 Agent 制定修复</button>
-        <button class="btn-secondary" :disabled="!fullText" @click="copyFix"><Copy class="w-4 h-4" />复制修复建议</button>
-        <button class="btn-secondary" :disabled="!projectId" @click="goCompose"><FileCode2 class="w-4 h-4" />跳转 Compose 编辑器</button>
-        <button class="btn-secondary" :disabled="!projectId || !envEditable" @click="goEnv"><KeyRound class="w-4 h-4" />跳转 Env 编辑器</button>
+        <p class="text-xs text-muted">{{ tUi("快捷操作") }}</p>
+        <button v-if="!streaming && status !== 'idle'" class="btn-secondary" :aria-label='tUi("重新运行 AI 诊断")' @click="start">{{ tUi("重新诊断") }}</button>
+        <button class="btn-primary" :disabled="!fullText || !projectId" @click="sendToAgent"><Sparkles class="w-4 h-4" />{{ tUi("交给 Agent 制定修复") }}</button>
+        <button class="btn-secondary" :disabled="!fullText" @click="copyFix"><Copy class="w-4 h-4" />{{ tUi("复制修复建议") }}</button>
+        <button class="btn-secondary" :disabled="!projectId" @click="goCompose"><FileCode2 class="w-4 h-4" />{{ tUi("跳转 Compose 编辑器") }}</button>
+        <button class="btn-secondary" :disabled="!projectId || !envEditable" @click="goEnv"><KeyRound class="w-4 h-4" />{{ tUi("跳转 Env 编辑器") }}</button>
       </aside>
     </div>
-    <footer v-if="statusText" :role="status === 'error' ? 'alert' : 'status'" :aria-live="status === 'error' ? 'assertive' : 'polite'" aria-atomic="true" class="shrink-0 border-t border-surface-800 px-4 py-2 text-xs" :class="statusClass">{{ statusText }}</footer>
+    <footer v-if="statusText" :role="status === 'error' ? 'alert' : 'status'" :aria-live="status === 'error' ? 'assertive' : 'polite'" aria-atomic="true" class="shrink-0 border-t border-surface-800 px-4 py-2 text-xs" :class="statusClass">{{ tUi(statusText) }}</footer>
   </BaseModal>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { deepLink } from '../../lib/deep-links.js';
 import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import { streamSse } from '../../api/client.js';

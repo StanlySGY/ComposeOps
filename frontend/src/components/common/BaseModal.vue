@@ -3,12 +3,12 @@
     <Transition name="modal-fade">
       <div v-if="visible" class="modal-backdrop" @click.self="!closeDisabled && emit('close')" @keydown="trapTab">
         <Transition name="modal-pop" appear>
-          <div ref="modalRef" class="modal" :class="sizeClass" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1">
+          <div ref="modalRef" class="modal" :class="sizeClass" role="dialog" aria-modal="true" :aria-label="tUi(title)" tabindex="-1">
             <div class="modal-header">
-              <h2 class="m-0 truncate text-sm font-medium">{{ title }}</h2>
+              <h2 class="m-0 truncate text-sm font-medium">{{ tUi(title) }}</h2>
               <div class="flex items-center gap-1">
                 <slot name="header-actions" />
-                <button class="icon-btn" aria-label="关闭" :disabled="closeDisabled" @click="emit('close')"><X class="w-4 h-4" /></button>
+                <button class="icon-btn" :aria-label='tUi("关闭")' :disabled="closeDisabled" @click="emit('close')"><X class="w-4 h-4" /></button>
               </div>
             </div>
             <div :class="bodyClass">
@@ -25,6 +25,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import { X } from 'lucide-vue-next';
 import { useEscapeKey } from '../../composables/useEscapeKey.js';

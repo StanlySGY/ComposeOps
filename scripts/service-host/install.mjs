@@ -15,6 +15,7 @@ const files = [
   'optional.mjs',
   'openvpn3.mjs',
   'health.mjs',
+  'storage.mjs',
   'pm2-rpc.cjs',
 ];
 const source = path.dirname(fileURLToPath(import.meta.url)),
@@ -34,6 +35,9 @@ for (const name of redactors) {
     ),
   );
 }
+files.push('domain.mjs');
+content.push(await readFile(path.resolve(source, '../../backend/src/services/service-platform/domain.js'), 'utf8'));
+content[files.indexOf('server.mjs')] = content[files.indexOf('server.mjs')].replace("'../../backend/src/services/service-platform/domain.js'", "'./domain.mjs'");
 content[0] = content[0].replace("'../../backend/src/lib/secret-redactor.js'", "'./secret-redactor.mjs'");
 const revision = hash(content.join('\n')).slice(0, 16),
   release = path.join(base, 'releases', revision);

@@ -1,28 +1,30 @@
 <template>
   <section class="standalone-panel card">
     <header class="standalone-panel__header">
-      <div><h2>独立 Docker 容器</h2><p>不属于任何 Compose 项目的容器 · 当前节点：{{ hostName || hostId || '加载中' }}</p></div>
-      <button class="btn-secondary btn-sm" :disabled="loading" @click="load"><RefreshCw :size="14" :class="{ 'animate-spin': loading }" />刷新独立容器</button>
+      <div><h2>{{ tUi("独立 Docker 容器") }}</h2><p>{{ tUi("不属于任何 Compose 项目的容器 · 当前节点：{0}", [hostName || hostId || tUi("加载中")]) }}</p></div>
+      <button class="btn-secondary btn-sm" :disabled="loading" @click="load"><RefreshCw :size="14" :class="{ 'animate-spin': loading }" />{{ tUi("刷新独立容器") }}</button>
     </header>
-    <p v-if="error" class="alert-error mx-4 mb-3" role="alert">{{ error }}</p>
-    <div v-if="loading && !containers.length" class="p-5 text-sm text-muted" role="status">正在扫描独立容器…</div>
-    <div v-else-if="!containers.length" class="standalone-empty">当前节点没有发现独立容器。通过 Docker CLI 创建且未带 Compose 项目标记的容器会显示在这里。</div>
+    <p v-if="error" class="alert-error mx-4 mb-3" role="alert">{{ tUi(error) }}</p>
+    <div v-if="loading && !containers.length" class="p-5 text-sm text-muted" role="status">{{ tUi("正在扫描独立容器…") }}</div>
+    <div v-else-if="!containers.length" class="standalone-empty">{{ tUi("当前节点没有发现独立容器。通过 Docker CLI 创建且未带 Compose 项目标记的容器会显示在这里。") }}</div>
     <div v-else class="standalone-list">
       <article v-for="item in containers" :key="item.id" class="standalone-row" :data-container-id="item.id" :class="{ 'resource-focused': route?.query?.containerId === item.id }">
-        <div class="standalone-identity"><Box :size="17" /><div class="min-w-0"><strong>{{ item.name }}</strong><span :title="item.image">{{ item.image }}</span><small>{{ item.ports.length ? item.ports.map(p => `${p.public}→${p.private}`).join(' · ') : '未发布端口' }}</small></div></div>
-        <div class="standalone-state"><StatusBadge :status="item.state" /><span>{{ item.statusText }}</span></div>
-        <div class="standalone-actions" role="group" :aria-label="`${item.name} 容器操作`">
-          <button class="btn-ghost btn-sm" :disabled="busyId === item.id || item.state === 'running'" @click="run(item, 'start')"><Play :size="13" />启动</button>
-          <button class="btn-ghost btn-sm" :disabled="busyId === item.id || item.state !== 'running'" @click="requestAction(item, 'restart')"><RotateCw :size="13" />重启</button>
-          <button class="btn-ghost btn-sm text-status-error" :disabled="busyId === item.id || item.state !== 'running'" @click="requestAction(item, 'stop')"><Square :size="13" />停止</button>
+        <div class="standalone-identity"><Box :size="17" /><div class="min-w-0"><strong>{{ item.name }}</strong><span :title="item.image">{{ item.image }}</span><small>{{ item.ports.length ? item.ports.map(p => `${p.public}→${p.private}`).join(' · ') : tUi("未发布端口") }}</small></div></div>
+        <div class="standalone-state"><StatusBadge :status="item.state" /><span>{{ tUi(item.statusText) }}</span></div>
+        <div class="standalone-actions" role="group" :aria-label="tUi(&quot;{0} 容器操作&quot;, [item.name])">
+          <button class="btn-ghost btn-sm" :disabled="busyId === item.id || item.state === 'running'" @click="run(item, 'start')"><Play :size="13" />{{ tUi("启动") }}</button>
+          <button class="btn-ghost btn-sm" :disabled="busyId === item.id || item.state !== 'running'" @click="requestAction(item, 'restart')"><RotateCw :size="13" />{{ tUi("重启") }}</button>
+          <button class="btn-ghost btn-sm text-status-error" :disabled="busyId === item.id || item.state !== 'running'" @click="requestAction(item, 'stop')"><Square :size="13" />{{ tUi("停止") }}</button>
         </div>
       </article>
     </div>
-    <ConfirmDialog :show="!!pending" :title="pending?.action === 'stop' ? '停止独立容器' : '重启独立容器'" :message="pending ? `确认${pending.action === 'stop' ? '停止' : '重启'}「${pending.name}」？容器不会被删除，数据卷保持不变。` : ''" tone="warning" :confirm-text="pending?.action === 'stop' ? '停止容器' : '重启容器'" @confirm="confirmAction" @cancel="pending = null" />
+    <ConfirmDialog :show="!!pending" :title="pending?.action === 'stop' ? tUi(&quot;停止独立容器&quot;) : tUi(&quot;重启独立容器&quot;)" :message="pending ? tUi(&quot;确认{0}「{1}」？容器不会被删除，数据卷保持不变。&quot;, [pending.action === 'stop' ? tUi(&quot;停止&quot;) : tUi(&quot;重启&quot;), pending.name]) : ''" tone="warning" :confirm-text="pending?.action === 'stop' ? tUi(&quot;停止容器&quot;) : tUi(&quot;重启容器&quot;)" @confirm="confirmAction" @cancel="pending = null" />
   </section>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { onMounted, onBeforeUnmount, nextTick, ref, watch } from 'vue';
 import { Box, Play, RefreshCw, RotateCw, Square } from 'lucide-vue-next';
 import { useRoute } from 'vue-router';

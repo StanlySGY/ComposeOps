@@ -1,19 +1,21 @@
 <template>
-  <div class="container-ports" :aria-label="`${container.name} 端口`">
+  <div class="container-ports" :aria-label="tUi(&quot;{0} 端口&quot;, [container.name])">
     <template v-if="ports.length">
       <component :is="port.url ? 'a' : 'span'" v-for="port in ports" :key="port.key"
                  class="count-badge container-ports__item" :class="{ 'container-ports__item--link': port.url }"
                  :href="port.url || undefined" :target="port.url ? '_blank' : undefined" :rel="port.url ? 'noopener noreferrer' : undefined"
-                 :title="port.host ? (port.source === 'config-file' ? '来自 NPS 配置文件，实际监听以应用为准' : port.source === 'environment' ? '来自容器明确的 Web 端口配置，实际监听以应用为准' : '镜像声明的主机网络端口，实际监听以应用配置为准') : port.url ? `打开 ${port.url}` : '宿主端口 → 容器端口'">
-        <template v-if="port.host"><span>{{ port.public }}/{{ port.type }}<template v-if="port.label"> · {{ port.label }}</template></span><span class="container-ports__source">{{ ['environment', 'config-file'].includes(port.source) ? '主机网络（配置）' : '主机网络（声明）' }}</span></template>
+                 :title="port.host ? (port.source === 'config-file' ? tUi(&quot;来自 NPS 配置文件，实际监听以应用为准&quot;) : port.source === 'environment' ? tUi(&quot;来自容器明确的 Web 端口配置，实际监听以应用为准&quot;) : tUi(&quot;镜像声明的主机网络端口，实际监听以应用配置为准&quot;)) : port.url ? tUi(&quot;打开 {0}&quot;, [port.url]) : tUi(&quot;宿主端口 → 容器端口&quot;)">
+        <template v-if="port.host"><span>{{ port.public }}/{{ port.type }}<template v-if="port.label"> · {{ tUi(port.label) }}</template></span><span class="container-ports__source">{{ ['environment', 'config-file'].includes(port.source) ? tUi("主机网络（配置）") : tUi("主机网络（声明）") }}</span></template>
         <template v-else><span>{{ port.public }}<span class="container-ports__arrow"> → </span>{{ port.private }}/{{ port.type }}</span></template>
       </component>
     </template>
-    <span v-else class="container-ports__empty">{{ container.networkMode === 'host' ? '主机网络 · 无端口映射' : '未发布宿主端口' }}</span>
+    <span v-else class="container-ports__empty">{{ container.networkMode === 'host' ? tUi("主机网络 · 无端口映射") : tUi("未发布宿主端口") }}</span>
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed } from 'vue';
 const props = defineProps({ container: { type: Object, required: true }, links: { type: Array, default: () => [] } });
 const ports = computed(() => {

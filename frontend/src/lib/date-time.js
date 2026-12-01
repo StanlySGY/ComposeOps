@@ -1,3 +1,4 @@
+import { currentLocale as uiLocale } from '../i18n/index.js';
 /** API timestamps may be SQLite UTC strings, ISO values with offsets, or epoch milliseconds. */
 export function parseTimestamp(value) {
   if (value == null || value === '') return null;
@@ -11,5 +12,5 @@ export function parseTimestamp(value) {
 }
 
 export function formatTimestamp(value) {
-  return parseTimestamp(value)?.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) || '—';
+  return parseTimestamp(value)?.toLocaleString(uiLocale(), { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) || '—';
 }

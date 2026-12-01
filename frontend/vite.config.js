@@ -37,17 +37,18 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     chunkSizeWarningLimit: 3000,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        // 函数式分组:必须把 vite 的 __vitePreload 助手单独成块。
-        // 它被每个动态 import 用到,默认会被并进 monaco 块 —— 入口于是静态依赖 monaco,
-        // index.html 会给它挂 modulepreload,首屏白白多拉 2.2 MB(470 kB brotli)。
-        manualChunks(id) {
-          if (id.includes('vite/preload-helper')) return 'preload-helper';
-          for (const [name, packages] of MANUAL_CHUNKS) {
-            if (packages.some((pkg) => id.includes(`node_modules/${pkg}/`))) return name;
-          }
-          return null;
+        // Vite 8's manualChunks compatibility layer recursively absorbs shared
+        // dependencies. Keep shared helpers out of editor/terminal chunks.
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            { name: 'preload-helper', test: id => id.includes('vite/preload-helper'), priority: 100 },
+            ...MANUAL_CHUNKS.map(([name, packages]) => ({
+              name, test: id => packages.some(pkg => id.includes(`node_modules/${pkg}/`)),
+            })),
+          ],
         },
       },
     },

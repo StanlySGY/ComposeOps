@@ -1,63 +1,64 @@
 <template>
-  <BaseModal :show="open" title="Docker 磁盘空间与清理" size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl flex max-h-[88vh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4 space-y-4" :close-disabled="pruning" @close="close">
-    <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
+  <BaseModal :show="open" :title='tUi("Docker 磁盘空间与清理")' size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl flex max-h-[88vh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4 space-y-4" :close-disabled="pruning" @close="close">
+    <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}</p>
     <template v-if="df">
-      <p class="break-all text-sm text-surface-200">目标节点：<strong>{{ df.hostName || df.hostId }}</strong></p>
+      <p class="break-all text-sm text-surface-200">{{ tUi("目标节点：") }}<strong>{{ df.hostName || df.hostId }}</strong></p>
       <div>
-        <div class="mb-2 flex items-center justify-between text-sm"><span class="text-surface-200">Docker 资源统计</span><span class="text-muted">{{ formatBytes(df.total) }}</span></div>
-        <div class="storage-bar" role="img" :aria-label="`Docker 磁盘占用分布：镜像 ${formatBytes(df.images?.total)}，卷 ${formatBytes(df.volumes?.total)}，容器 ${formatBytes(df.containers?.total)}，构建缓存 ${formatBytes(df.buildCache?.total)}`">
-          <span v-if="df.images?.total" class="storage-seg bg-blue-500" :style="{ width: segPercent(df.images.total) }" title="镜像"></span>
-          <span v-if="df.volumes?.total" class="storage-seg bg-violet-500" :style="{ width: segPercent(df.volumes.total) }" title="卷"></span>
-          <span v-if="df.containers?.total" class="storage-seg bg-status-warn" :style="{ width: segPercent(df.containers.total) }" title="容器"></span>
-          <span v-if="df.buildCache?.total" class="storage-seg bg-status-ok" :style="{ width: segPercent(df.buildCache.total) }" title="构建缓存"></span>
+        <div class="mb-2 flex items-center justify-between text-sm"><span class="text-surface-200">{{ tUi("Docker 资源统计") }}</span><span class="text-muted">{{ formatBytes(df.total) }}</span></div>
+        <div class="storage-bar" role="img" :aria-label="tUi(&quot;Docker 磁盘占用分布：镜像 {0}，卷 {1}，容器 {2}，构建缓存 {3}&quot;, [formatBytes(df.images?.total), formatBytes(df.volumes?.total), formatBytes(df.containers?.total), formatBytes(df.buildCache?.total)])">
+          <span v-if="df.images?.total" class="storage-seg bg-blue-500" :style="{ width: segPercent(df.images.total) }" :title='tUi("镜像")'></span>
+          <span v-if="df.volumes?.total" class="storage-seg bg-violet-500" :style="{ width: segPercent(df.volumes.total) }" :title='tUi("卷")'></span>
+          <span v-if="df.containers?.total" class="storage-seg bg-status-warn" :style="{ width: segPercent(df.containers.total) }" :title='tUi("容器")'></span>
+          <span v-if="df.buildCache?.total" class="storage-seg bg-status-ok" :style="{ width: segPercent(df.buildCache.total) }" :title='tUi("构建缓存")'></span>
         </div>
         <div class="mt-2 flex flex-wrap gap-3 text-[11px] text-surface-400">
-          <span><span class="inline-block h-2 w-2 rounded-xs bg-blue-500"></span> 镜像 {{ formatBytes(df.images?.total) }}</span>
-          <span><span class="inline-block h-2 w-2 rounded-xs bg-violet-500"></span> 卷 {{ formatBytes(df.volumes?.total) }}</span>
-          <span><span class="inline-block h-2 w-2 rounded-xs bg-status-warn"></span> 容器 {{ formatBytes(df.containers?.total) }}</span>
-          <span><span class="inline-block h-2 w-2 rounded-xs bg-status-ok"></span> 缓存 {{ formatBytes(df.buildCache?.total) }}</span>
+          <span><span class="inline-block h-2 w-2 rounded-xs bg-blue-500"></span> {{ tUi("镜像 {0}", [formatBytes(df.images?.total)]) }}</span>
+          <span><span class="inline-block h-2 w-2 rounded-xs bg-violet-500"></span> {{ tUi("卷 {0}", [formatBytes(df.volumes?.total)]) }}</span>
+          <span><span class="inline-block h-2 w-2 rounded-xs bg-status-warn"></span> {{ tUi("容器 {0}", [formatBytes(df.containers?.total)]) }}</span>
+          <span><span class="inline-block h-2 w-2 rounded-xs bg-status-ok"></span> {{ tUi("缓存 {0}", [formatBytes(df.buildCache?.total)]) }}</span>
         </div>
-        <p class="mt-3 text-sm text-status-ok">潜在可回收 {{ formatBytes(df.reclaimable) }}<span v-if="df.volumes?.orphans">(含 {{ df.volumes.orphans }} 个未引用卷 {{ formatBytes(df.volumes.reclaimable) }})</span></p>
-        <p class="text-xs text-muted">各类资源可能共享底层数据，合计不等同于文件系统实际占用；可回收量是估算，实际释放以执行结果为准。</p>
-        <p v-if="df.volumes?.unknown" class="text-xs text-status-warn">{{ df.volumes.unknown }} 个卷的引用或大小未知，请在资源页核对。</p>
-        <p v-if="df.disk" class="text-muted text-xs">磁盘剩余 {{ formatBytes(df.disk.free) }} / {{ formatBytes(df.disk.total) }}</p>
+        <p class="mt-3 text-sm text-status-ok">{{ tUi("潜在可回收 {0}", [formatBytes(df.reclaimable)]) }}<span v-if="df.volumes?.orphans">{{ tUi("(含 {0} 个未引用卷 {1})", [df.volumes.orphans, formatBytes(df.volumes.reclaimable)]) }}</span></p>
+        <p class="text-xs text-muted">{{ tUi("各类资源可能共享底层数据，合计不等同于文件系统实际占用；可回收量是估算，实际释放以执行结果为准。") }}</p>
+        <p v-if="df.volumes?.unknown" class="text-xs text-status-warn">{{ tUi("{0} 个卷的引用或大小未知，请在资源页核对。", [df.volumes.unknown]) }}</p>
+        <p v-if="df.disk" class="text-muted text-xs">{{ tUi("磁盘剩余 {0} / {1}", [formatBytes(df.disk.free), formatBytes(df.disk.total)]) }}</p>
       </div>
 
       <div class="rounded-xl border border-surface-800 p-3 space-y-3">
         <div class="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-          <div class="flex items-center gap-2"><Zap class="h-4 w-4 text-status-warn" /><div><strong class="text-sm text-surface-200">清理悬空镜像与缓存</strong><p class="text-muted text-xs mt-0.5">删除悬空镜像与默认可清理缓存，保留容器和数据卷</p></div></div>
-          <button class="btn-primary shrink-0" :disabled="pruning" @click="requestPrune('safe')">{{ pruning ? '清理中…' : '选择清理' }}</button>
+          <div class="flex items-center gap-2"><Zap class="h-4 w-4 text-status-warn" /><div><strong class="text-sm text-surface-200">{{ tUi("清理悬空镜像与缓存") }}</strong><p class="text-muted text-xs mt-0.5">{{ tUi("删除悬空镜像与默认可清理缓存，保留容器和数据卷") }}</p></div></div>
+          <button class="btn-primary shrink-0" :disabled="pruning" @click="requestPrune('safe')">{{ pruning ? tUi("清理中…") : tUi("选择清理") }}</button>
         </div>
         <div class="border-t border-surface-800 pt-3">
-          <h3 class="text-sm font-semibold text-surface-200">选择深度清理范围</h3>
+          <h3 class="text-sm font-semibold text-surface-200">{{ tUi("选择深度清理范围") }}</h3>
           <div class="mt-2 grid gap-2">
-            <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-surface-800 p-3">
-              <input v-model="options.volumes" :disabled="pruning" type="checkbox" class="mt-0.5 shrink-0" />
-              <span class="min-w-0"><span class="block text-sm text-surface-200">清理未引用的匿名卷</span><span class="mt-1 block text-xs text-muted">卷内数据会删除；命名卷保留，需逐项核对。</span></span>
-            </label>
+            <div class="rounded-lg border border-surface-800 p-3">
+              <router-link to="/resources?tab=volumes" class="text-link" @click="close">{{ tUi('逐项核对数据卷') }}</router-link>
+              <p class="mt-1 text-xs text-muted">{{ tUi('数据卷需要预览、逐卷名称确认和结果验证；匿名卷同样可能保存重要数据。') }}</p>
+            </div>
             <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-surface-800 p-3">
               <input v-model="options.builder" :disabled="pruning" type="checkbox" class="mt-0.5 shrink-0" />
-              <span class="min-w-0"><span class="block text-sm text-surface-200">清理全部未使用的构建缓存</span><span class="mt-1 block text-xs text-muted">包括默认清理之外的缓存，下次构建可能变慢。</span></span>
+              <span class="min-w-0"><span class="block text-sm text-surface-200">{{ tUi("清理全部未使用的构建缓存") }}</span><span class="mt-1 block text-xs text-muted">{{ tUi("包括默认清理之外的缓存，下次构建可能变慢。") }}</span></span>
             </label>
           </div>
-          <p v-if="options.volumes" class="alert-warning mt-2">匿名卷也可能保存重要数据，删除前请确认已有可用备份。命名卷请在资源页逐项查看。</p>
-          <p v-else-if="options.builder" class="text-muted text-xs mt-2">构建缓存删除后，下次构建可能需要重新下载和编译。</p>
-          <button class="btn-danger mt-2" :disabled="pruning" @click="runDeep"><Trash2 class="w-4 h-4" />确认所选范围</button>
+          <p v-if="options.builder" class="text-muted text-xs mt-2">{{ tUi("构建缓存删除后，下次构建可能需要重新下载和编译。") }}</p>
+          <button class="btn-danger mt-2" :disabled="pruning" @click="runDeep"><Trash2 class="w-4 h-4" />{{ tUi("确认所选范围") }}</button>
         </div>
       </div>
     </template>
-    <div v-else-if="loadingDf" class="text-muted py-8 text-center" role="status" aria-live="polite">正在读取磁盘占用…</div>
-    <div v-else class="text-muted py-8 text-center">磁盘占用暂不可用，请检查 Docker 连接后重试。</div>
+    <div v-else-if="loadingDf" class="text-muted py-8 text-center" role="status" aria-live="polite">{{ tUi("正在读取磁盘占用…") }}</div>
+    <div v-else class="text-muted py-8 text-center">{{ tUi("磁盘占用暂不可用，请检查 Docker 连接后重试。") }}</div>
     <template #footer>
-      <span v-if="lastReclaimed" class="mr-auto text-sm text-status-ok" role="status" aria-live="polite" aria-atomic="true">已释放 {{ formatBytes(lastReclaimed) }}</span>
-      <button class="btn-secondary" :disabled="pruning || loadingDf" @click="load">重新读取</button>
-      <button class="btn-secondary" :disabled="pruning" @click="close">关闭</button>
+      <span v-if="lastReclaimed" class="mr-auto text-sm text-status-ok" role="status" aria-live="polite" aria-atomic="true">{{ tUi("已释放 {0}", [formatBytes(lastReclaimed)]) }}</span>
+      <button class="btn-secondary" :disabled="pruning || loadingDf" @click="load">{{ tUi("重新读取") }}</button>
+      <button class="btn-secondary" :disabled="pruning" @click="close">{{ tUi("关闭") }}</button>
     </template>
   </BaseModal>
-  <ConfirmDialog :show="!!pending" title="确认 Docker 清理范围" :message="confirmationMessage" tone="danger" confirm-text="确认清理" @confirm="runPrune" @cancel="pending = null" />
+  <ConfirmDialog :show="!!pending" :title='tUi("确认 Docker 清理范围")' :message="tUi(confirmationMessage)" tone="danger" :confirm-text='tUi("确认清理")' @confirm="runPrune" @cancel="pending = null" />
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import { api } from '../../api/client.js';
 import { useToastStore } from '../../stores/toast.js';
@@ -73,7 +74,7 @@ const error = ref('');
 const loadingDf = ref(true);
 const pruning = ref(false);
 const lastReclaimed = ref(0);
-const options = ref({ volumes: false, builder: false });
+const options = ref({ builder: false });
 const pending = ref(null);
 let version = 0, active = true, mounted = false;
 const descriptions = { safe: '删除悬空镜像与默认可清理的构建缓存；保留容器和数据卷', builder: '删除全部未使用的构建缓存，下次构建可能需要重新下载', volumes: '删除未被容器引用的匿名卷及其中的数据；命名卷请在资源页逐项确认', all: '删除全部未使用的构建缓存和未被容器引用的匿名卷，匿名卷中的数据不可恢复' };
@@ -120,8 +121,8 @@ async function runPrune() {
   }
 }
 function runDeep() {
-  if (!options.value.volumes && !options.value.builder) { toast.info('请至少勾选一项深度清理'); return; }
-  requestPrune(options.value.volumes && options.value.builder ? 'all' : options.value.volumes ? 'volumes' : 'builder');
+  if (!options.value.builder) { toast.info('请至少勾选一项深度清理'); return; }
+  requestPrune('builder');
 }
 function formatBytes(value = 0) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];

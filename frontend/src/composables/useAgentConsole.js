@@ -25,7 +25,7 @@ const PAGE_LABELS = {
   '/monitor': '实时监控',
   '/review': '变更与回滚',
   '/events': '事件中心',
-  '/resources': '存储清理',
+  '/resources': '存储管理',
   '/cron': '定时任务',
   '/gitops': 'GitOps',
   '/cost': '成本分析',
@@ -51,6 +51,7 @@ function collectPageSnapshot() {
     .filter((field) => !SENSITIVE_VALUE_RE.test(field.value))
     .filter((field) => field.value || field.label);
   const unifiedService = root.querySelector('[data-unified-service-id]');
+  const resource = root.querySelector('[data-resource-type]');
   const expandedCards = [...root.querySelectorAll('[data-project-id].is-expanded')];
   const activeCard = expandedCards.length === 1 ? expandedCards[0] : null;
   const expandedServices = activeCard
@@ -67,7 +68,8 @@ function collectPageSnapshot() {
     serviceId: unifiedService?.dataset.unifiedServiceId || '', runtime: unifiedService?.dataset.runtime || '',
     projectId: activeCard?.dataset.projectId || '',
     projectName: activeCard?.dataset.projectName || '',
-    hostId: unifiedService?.dataset.hostId || activeCard?.dataset.hostId || '',
+    resource: resource?.dataset.resourceType || '',
+    hostId: unifiedService?.dataset.hostId || activeCard?.dataset.hostId || resource?.dataset.hostId || '',
     serviceName: expandedServices.length === 1 && expandedServices[0].dataset.serviceName !== '未标记服务' ? expandedServices[0].dataset.serviceName || '' : '',
     containerId: containerRows.length === 1 ? containerRows[0].dataset.containerId || '' : '',
   };
@@ -82,7 +84,7 @@ function syncPageContext() {
     route: window.location.hash.replace(/^#/, '') || route,
     mode: '运维问答与操作',
     summary: snapshot.summary || `当前页面:${PAGE_LABELS[route] || route}`,
-    state: snapshot.state || '',
+    state: snapshot.state || '', resource: snapshot.resource || '',
     serviceId: snapshot.serviceId || '', runtime: snapshot.runtime || '',
     projectId: snapshot.projectId || '', projectName: snapshot.projectName || '',
     hostId: snapshot.hostId || '', serviceName: snapshot.serviceName || '', containerId: snapshot.containerId || '',

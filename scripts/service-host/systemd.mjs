@@ -18,7 +18,7 @@ export function parseProperties(text) {
   );
 }
 const properties =
-  'Id,Description,ActiveState,SubState,LoadState,UnitFileState,MainPID,ControlGroup,MemoryCurrent,CPUUsageNSec,ActiveEnterTimestamp,FragmentPath,Requires,Wants,After,Result,ExecMainStatus,Restart';
+  'Id,Description,ActiveState,SubState,LoadState,UnitFileState,MainPID,ControlGroup,MemoryCurrent,CPUUsageNSec,ActiveEnterTimestamp,FragmentPath,Requires,Wants,After,Result,ExecMainStatus,Restart,CanReload';
 export class SystemdAdapter {
   constructor(config) {
     this.config = config;
@@ -67,6 +67,9 @@ export class SystemdAdapter {
         start: allowed && !active,
         stop: allowed && active,
         restart: allowed,
+        reload: allowed && active && p.CanReload === 'yes',
+        enable: allowed && p.UnitFileState === 'disabled',
+        disable: allowed && ['enabled', 'enabled-runtime'].includes(p.UnitFileState),
         configure: false,
         register: false,
       },
@@ -154,7 +157,7 @@ export class SystemdAdapter {
   async action(service, action) {
     const { scope, unit } = service.metadata;
     if (!this.allowed(scope, unit)) throw failure('宿主没有授权此服务操作', 403);
-    if (!['start', 'stop', 'restart'].includes(action)) throw failure('不支持此操作');
+    if (!['start', 'stop', 'restart', 'reload', 'enable', 'disable'].includes(action) || !service.capabilities[action]) throw failure('不支持此操作', 403);
     await run('systemctl', [...unitArgs(scope), action, validateUnit(unit)], { timeout: 30000 });
     return this.read(scope, unit);
   }

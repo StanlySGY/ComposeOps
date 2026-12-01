@@ -2,26 +2,23 @@
   <div class="page-shell" :aria-busy="loading || running">
     <div class="page-header">
       <div>
-        <h1 class="page-title">AI 巡检中心</h1>
-        <p class="page-subtitle">只读巡检容器状态、磁盘、内存、备份时效与项目纳管,输出结论与建议,不执行任何变更</p>
+        <h1 class="page-title">{{ tUi("AI 巡检中心") }}</h1>
+        <p class="page-subtitle">{{ tUi("只读巡检容器状态、磁盘、内存、备份时效与项目纳管,输出结论与建议,不执行任何变更") }}</p>
       </div>
       <div class="page-actions">
         <button class="btn-secondary" :disabled="loading" @click="load">
-          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading || running }" />刷新
-        </button>
-        <button v-if="latest" class="btn-secondary" title="让 Agent 根据本次巡检结论给出处置建议" @click="askAgent">
-          <Bot class="w-4 h-4" />交给 Agent
-        </button>
+          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading || running }" />{{ tUi("刷新") }} </button>
+        <button v-if="latest" class="btn-secondary" :title='tUi("让 Agent 根据本次巡检结论给出处置建议")' @click="askAgent">
+          <Bot class="w-4 h-4" />{{ tUi("交给 Agent") }} </button>
         <button class="btn-primary" :disabled="running" @click="runNow">
-          <Play class="w-4 h-4" :class="{ 'animate-pulse': running }" />立即巡检
-        </button>
+          <Play class="w-4 h-4" :class="{ 'animate-pulse': running }" />{{ tUi("立即巡检") }} </button>
       </div>
     </div>
 
-    <p class="scope-callout mb-3">当前巡检节点：{{ overview?.currentTarget?.hostName || '当前工作节点' }} · 报告与容量预测保留实际采集范围</p>
-    <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
-    <p v-if="loading" class="sr-only" role="status" aria-live="polite" aria-atomic="true">正在加载巡检数据</p>
-    <p v-else-if="running" class="sr-only" role="status" aria-live="polite" aria-atomic="true">正在执行只读巡检</p>
+    <p class="scope-callout mb-3">{{ tUi("当前巡检节点：{0} · 报告与容量预测保留实际采集范围", [overview?.currentTarget?.hostName || tUi("当前工作节点")]) }}</p>
+    <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}</p>
+    <p v-if="loading" class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ tUi("正在加载巡检数据") }}</p>
+    <p v-else-if="running" class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ tUi("正在执行只读巡检") }}</p>
 
     <!-- 概览卡片 -->
     <div v-if="latest" class="card p-4 sm:p-5">
@@ -32,26 +29,26 @@
           </span>
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-base font-semibold text-surface-100">最近巡检:{{ gradeLabel(latest.grade) }}</h2>
-              <span class="count-badge" :class="gradeBadgeClass(latest.grade)">{{ latest.grade === 'healthy' ? '无需处理' : GRADE_LABELS[latest.grade] }}</span>
+              <h2 class="text-base font-semibold text-surface-100">{{ tUi("最近巡检:{0}", [tUi(gradeLabel(latest.grade))]) }}</h2>
+              <span class="count-badge" :class="gradeBadgeClass(latest.grade)">{{ latest.grade === 'healthy' ? tUi("无需处理") : GRADE_LABELS[latest.grade] }}</span>
             </div>
             <p class="mt-1 text-sm text-surface-300">{{ latest.summary }}</p>
             <p class="mt-1 text-xs text-muted">
-              {{ latest.hostName || '历史报告未记录节点' }} · {{ formatTime(latest.createdAt) }} · {{ sourceLabel(latest.source) }} · 耗时 {{ latest.durationMs != null ? `${latest.durationMs}ms` : '—' }}
+              {{ tUi("{0} · {1} · {2} · 耗时 {3}", [latest.hostName || tUi("历史报告未记录节点"), formatTime(latest.createdAt), tUi(sourceLabel(latest.source)), latest.durationMs != null ? `${latest.durationMs}ms` : '—']) }}
             </p>
           </div>
         </div>
         <div class="flex shrink-0 items-center gap-4 text-xs text-muted">
-          <span class="flex items-center gap-1.5"><i class="status-dot bg-status-error"></i>{{ latest.counts?.critical || 0 }} 严重</span>
-          <span class="flex items-center gap-1.5"><i class="status-dot bg-status-warn"></i>{{ latest.counts?.warning || 0 }} 关注</span>
-          <span class="flex items-center gap-1.5"><i class="status-dot bg-surface-500"></i>{{ latest.counts?.info || 0 }} 提示</span>
-          <button class="icon-btn" title="查看完整报告" aria-label="查看完整报告" @click="openDetail(latest.id)"><FileText class="h-4 w-4" /></button>
+          <span class="flex items-center gap-1.5"><i class="status-dot bg-status-error"></i>{{ tUi("{0} 严重", [latest.counts?.critical || 0]) }}</span>
+          <span class="flex items-center gap-1.5"><i class="status-dot bg-status-warn"></i>{{ tUi("{0} 关注", [latest.counts?.warning || 0]) }}</span>
+          <span class="flex items-center gap-1.5"><i class="status-dot bg-surface-500"></i>{{ tUi("{0} 提示", [latest.counts?.info || 0]) }}</span>
+          <button class="icon-btn" :title='tUi("查看完整报告")' :aria-label='tUi("查看完整报告")' @click="openDetail(latest.id)"><FileText class="h-4 w-4" /></button>
         </div>
       </div>
 
       <!-- 容量预测 -->
       <div v-if="latest.predictions?.length" class="mt-4 border-t border-surface-800 pt-4">
-        <div class="mb-2 flex items-center gap-2"><span class="section-eyebrow">容量预测</span></div>
+        <div class="mb-2 flex items-center gap-2"><span class="section-eyebrow">{{ tUi("容量预测") }}</span></div>
         <div class="grid gap-2 sm:grid-cols-2">
           <div v-for="prediction in latest.predictions" :key="prediction.metric" class="panel-card flex items-start gap-3">
             <component :is="prediction.status === 'unknown' ? Hourglass : prediction.status === 'warning' ? TriangleAlert : CheckCircle2" class="mt-0.5 h-4 w-4 shrink-0" :class="prediction.status === 'warning' ? 'text-status-warn' : prediction.status === 'unknown' ? 'text-surface-400' : 'text-status-ok'" />
@@ -68,83 +65,81 @@
     <div class="panel-card flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="section-eyebrow">自动巡检</span>
-          <span class="count-badge" :class="schedule.enabled ? 'text-status-ok' : 'text-surface-400'">{{ schedule.enabled ? '已启用' : '已停用' }}</span>
+          <span class="section-eyebrow">{{ tUi("自动巡检") }}</span>
+          <span class="count-badge" :class="schedule.enabled ? 'text-status-ok' : 'text-surface-400'">{{ schedule.enabled ? tUi("已启用") : tUi("已停用") }}</span>
         </div>
-        <p class="mt-1 text-xs text-muted">
-          按间隔自动执行只读巡检并留存报告;默认关闭,开启后每天最多执行一次。
-          <span v-if="schedule.target">固定节点：{{ schedule.target.hostName }}。</span>
+        <p class="mt-1 text-xs text-muted"> {{ tUi("按间隔自动执行只读巡检并留存报告;默认关闭,开启后每天最多执行一次。") }} <span v-if="schedule.target">{{ tUi("固定节点：{0}。", [schedule.target.hostName]) }}</span>
           <span v-if="schedule.targetError" class="text-status-warn">{{ schedule.targetError }}</span>
-          <template v-if="schedule.lastRunAt">上次执行:{{ formatTime(schedule.lastRunAt) }}</template>
+          <template v-if="schedule.lastRunAt">{{ tUi("上次执行:{0}", [formatTime(schedule.lastRunAt)]) }}</template>
         </p>
       </div>
       <div class="flex shrink-0 flex-wrap items-center gap-3">
-<select v-if="overview?.targets?.length" v-model="scheduleTargetId" class="input w-40 input-sm" aria-label="自动巡检节点" :disabled="scheduleSaving" @change="saveScheduleTarget"><option v-for="target in overview.targets" :key="target.hostId" :value="target.hostId">{{ target.hostName }}</option></select>
-        <select v-model="intervalHours" class="input w-40 input-sm" :disabled="!schedule.enabled || scheduleSaving" aria-label="自动巡检间隔" title="自动巡检间隔" @change="saveScheduleTarget">
-          <option v-for="option in intervalOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+<select v-if="overview?.targets?.length" v-model="scheduleTargetId" class="input w-40 input-sm" :aria-label='tUi("自动巡检节点")' :disabled="scheduleSaving" @change="saveScheduleTarget"><option v-for="target in overview.targets" :key="target.hostId" :value="target.hostId">{{ target.hostName }}</option></select>
+        <select v-model="intervalHours" class="input w-40 input-sm" :disabled="!schedule.enabled || scheduleSaving" :aria-label='tUi("自动巡检间隔")' :title='tUi("自动巡检间隔")' @change="saveScheduleTarget">
+          <option v-for="option in intervalOptions" :key="option.value" :value="option.value">{{ tUi(option.label) }}</option>
         </select>
-        <label class="toggle-label"><input type="checkbox" :checked="schedule.enabled" :disabled="scheduleSaving" @change="toggleSchedule" /><span>{{ schedule.enabled ? '关闭自动巡检' : '开启自动巡检' }}</span></label>
+        <label class="toggle-label"><input type="checkbox" :checked="schedule.enabled" :disabled="scheduleSaving" @change="toggleSchedule" /><span>{{ schedule.enabled ? tUi("关闭自动巡检") : tUi("开启自动巡检") }}</span></label>
       </div>
     </div>
 
     <!-- 报告列表 -->
     <div>
       <div class="mb-2 flex items-center justify-between">
-        <h2 class="section-title">报告历史</h2>
-        <button v-if="reports.length" class="btn-ghost btn-sm" @click="pruneReports"><Trash2 class="h-3.5 w-3.5" />清理 180 天前</button>
+        <h2 class="section-title">{{ tUi("报告历史") }}</h2>
+        <button v-if="reports.length" class="btn-ghost btn-sm" @click="pruneReports"><Trash2 class="h-3.5 w-3.5" />{{ tUi("清理 180 天前") }}</button>
       </div>
       <div v-if="reports.length" class="table-wrap">
         <table class="data-table inspection-report-table">
           <thead>
             <tr>
-              <th>时间</th>
-              <th>节点 / 来源</th>
-              <th>评分</th>
-              <th>结论</th>
-              <th>明细</th>
+              <th>{{ tUi("时间") }}</th>
+              <th>{{ tUi("节点 / 来源") }}</th>
+              <th>{{ tUi("评分") }}</th>
+              <th>{{ tUi("结论") }}</th>
+              <th>{{ tUi("明细") }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="report in reports" :key="report.id" class="cursor-pointer" @click="openDetail(report.id)">
-              <td data-label="时间" class="whitespace-nowrap">
-                <button type="button" class="text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" :aria-label="`查看巡检报告：${formatTime(report.createdAt)}，来源：${sourceLabel(report.source)}`" @click.stop="openDetail(report.id)">
+              <td :data-label='tUi("时间")' class="whitespace-nowrap">
+                <button type="button" class="text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" :aria-label="tUi(&quot;查看巡检报告：{0}，来源：{1}&quot;, [formatTime(report.createdAt), tUi(sourceLabel(report.source))])" @click.stop="openDetail(report.id)">
                   {{ formatTime(report.createdAt) }}
                 </button>
               </td>
-              <td data-label="节点 / 来源"><p class="text-xs mb-1">{{ report.hostName || '历史报告未记录节点' }}</p><span class="count-badge">{{ sourceLabel(report.source) }}</span></td>
-              <td data-label="评分">
+              <td :data-label='tUi("节点 / 来源")'><p class="text-xs mb-1">{{ report.hostName || tUi("历史报告未记录节点") }}</p><span class="count-badge">{{ tUi(sourceLabel(report.source)) }}</span></td>
+              <td :data-label='tUi("评分")'>
                 <span class="inline-flex items-center gap-1.5">
                   <span class="font-mono font-semibold" :class="scoreTextClass(report.score)">{{ report.score ?? '—' }}</span>
                   <span class="text-xs" :class="gradeBadgeClass(report.grade)">{{ GRADE_LABELS[report.grade] }}</span>
                 </span>
               </td>
-              <td data-label="结论" class="max-w-[380px] truncate text-surface-400">{{ report.summary }}</td>
-              <td data-label="明细" class="whitespace-nowrap">
-                <span class="text-status-error">{{ report.counts?.critical || 0 }} 严重</span>
+              <td :data-label='tUi("结论")' class="max-w-[380px] truncate text-surface-400">{{ report.summary }}</td>
+              <td :data-label='tUi("明细")' class="whitespace-nowrap">
+                <span class="text-status-error">{{ tUi("{0} 严重", [report.counts?.critical || 0]) }}</span>
                 <span class="mx-0.5 text-surface-400">/</span>
-                <span class="text-status-warn">{{ report.counts?.warning || 0 }} 关注</span>
+                <span class="text-status-warn">{{ tUi("{0} 关注", [report.counts?.warning || 0]) }}</span>
                 <span class="mx-0.5 text-surface-400">/</span>
-                <span class="text-surface-400">{{ report.counts?.info || 0 }} 提示</span>
+                <span class="text-surface-400">{{ tUi("{0} 提示", [report.counts?.info || 0]) }}</span>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <EmptyState v-else-if="!loading" :action-disabled="running" compact title="还没有巡检报告" description="检查项目健康、资源与备份情况，生成可处理的建议。" action-label="现在巡检一次" @action="runNow" />
+      <EmptyState v-else-if="!loading" :action-disabled="running" compact :title='tUi("还没有巡检报告")' :description='tUi("检查项目健康、资源与备份情况，生成可处理的建议。")' :action-label='tUi("现在巡检一次")' @action="runNow" />
     </div>
 
     <!-- 报告明细抽屉 -->
-    <BaseModal :show="!!detail" :title="detail ? `${formatTime(detail.report?.createdAt || detail.createdAt)} · ${sourceLabel(detail.report?.source || detail.source)} · 评分 ${detailScore() ?? '—'} / ${detailGradeLabel()}` : ''" size-class="max-h-[88vh] max-w-3xl flex flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4" @close="closeDetail">
+    <BaseModal :show="!!detail" :title="detail ? tUi(&quot;{0} · {1} · 评分 {2} / {3}&quot;, [formatTime(detail.report?.createdAt || detail.createdAt), tUi(sourceLabel(detail.report?.source || detail.source)), detailScore() ?? '—', tUi(detailGradeLabel())]) : ''" size-class="max-h-[88vh] max-w-3xl flex flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4" @close="closeDetail">
       <template #header-actions>
-        <button class="btn-secondary btn-sm" :disabled="detailLoading" @click="askAgentForReport">交给 Agent</button>
+        <button class="btn-secondary btn-sm" :disabled="detailLoading" @click="askAgentForReport">{{ tUi("交给 Agent") }}</button>
       </template>
-      <p v-if="detailLoading" class="text-sm text-muted" role="status" aria-live="polite" aria-atomic="true">正在加载巡检报告明细…</p>
+      <p v-if="detailLoading" class="text-sm text-muted" role="status" aria-live="polite" aria-atomic="true">{{ tUi("正在加载巡检报告明细…") }}</p>
       <template v-else-if="detail?.report">
-        <p class="text-xs text-muted mb-3">目标节点：{{ detail.report.hostName || '历史报告未记录节点' }}<span v-if="detail.report.stats?.assessment?.complete === false"> · 采集不完整，未给出整体健康评分；已发现的问题仍需处理。</span></p>
+        <p class="text-xs text-muted mb-3">{{ tUi("目标节点：{0}", [detail.report.hostName || tUi("历史报告未记录节点")]) }}<span v-if="detail.report.stats?.assessment?.complete === false"> {{ tUi("· 采集不完整，未给出整体健康评分；已发现的问题仍需处理。") }}</span></p>
         <p class="mb-4 rounded-lg border border-surface-800 bg-surface-950/50 px-3 py-2 text-sm text-surface-300">{{ detail.report.summary }}</p>
 
         <div v-if="detail.report.predictions?.length" class="mb-5">
-          <h3 class="section-title mb-2">容量预测</h3>
+          <h3 class="section-title mb-2">{{ tUi("容量预测") }}</h3>
           <div class="space-y-1.5">
             <p v-for="prediction in detail.report.predictions" :key="prediction.metric" class="flex items-start gap-2 text-sm text-surface-300">
               <component :is="prediction.status === 'unknown' ? Hourglass : prediction.status === 'warning' ? TriangleAlert : CheckCircle2" class="mt-0.5 h-4 w-4 shrink-0" :class="prediction.status === 'warning' ? 'text-status-warn' : 'text-status-ok'" />
@@ -153,32 +148,36 @@
           </div>
         </div>
 
-        <h3 class="section-title mb-2">巡检项({{ (detail.report.findings || []).length }})</h3>
+        <h3 class="section-title mb-2">{{ tUi("巡检项({0})", [(detail.report.findings || []).length]) }}</h3>
         <div v-if="detail.report.findings?.length" class="space-y-2">
           <article v-for="item in detail.report.findings" :key="item.id" class="rounded-xl border p-3" :class="levelBorderClass(item.level)">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-medium text-surface-100" :class="levelTextClass(item.level)">
-                  <component :is="levelIcon(item.level)" class="mr-1.5 inline h-4 w-4 -mt-0.5" />{{ item.title }}
+                  <component :is="levelIcon(item.level)" class="mr-1.5 inline h-4 w-4 -mt-0.5" />{{ tUi(item.title) }}
                 </p>
                 <p class="mt-1 text-sm leading-relaxed text-surface-300">{{ item.detail }}</p>
-                <p v-if="item.advice" class="mt-1.5 text-xs leading-5 text-muted">建议:{{ item.advice }}</p>
+                <p v-if="item.advice" class="mt-1.5 text-xs leading-5 text-muted">{{ tUi("建议:{0}", [item.advice]) }}</p>
               </div>
               <div v-if="item.tool" class="flex shrink-0 flex-col items-end gap-1.5">
                 <button class="count-badge text-status-info hover:underline" @click="handoffToAgent(item)">{{ item.tool }}</button>
-                <button class="btn-secondary btn-sm" @click="handoffToAgent(item)"><Bot class="h-3.5 w-3.5" />让 Agent 处理</button>
+                <button class="btn-secondary btn-sm" @click="handoffToAgent(item)"><Bot class="h-3.5 w-3.5" />{{ tUi("让 Agent 处理") }}</button>
               </div>
             </div>
           </article>
         </div>
-        <p v-else class="text-sm text-muted">本次巡检未发现需要提示的事项。</p>
-        <p v-if="detail.report.durationMs != null" class="mt-4 text-xs text-muted">耗时 {{ detail.report.durationMs }}ms</p>
+        <p v-else class="text-sm text-muted">{{ tUi("本次巡检未发现需要提示的事项。") }}</p>
+        <p v-if="detail.report.durationMs != null" class="mt-4 text-xs text-muted">{{ tUi("耗时 {0}ms", [detail.report.durationMs]) }}</p>
       </template>
     </BaseModal>
   </div>
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../i18n/index.js';
+
+import { msg as tUi } from '../i18n/index.js';
+
 import EmptyState from '../components/common/EmptyState.vue';
 import { useRoute } from 'vue-router';
 const route = useRoute();
@@ -280,7 +279,7 @@ function formatTime(value) {
   if (!value) return '—';
   const time = typeof value === 'string' ? (value.includes('T') ? new Date(value) : new Date(`${value.replace(' ', 'T')}Z`)) : new Date(Number(value));
   if (Number.isNaN(time.getTime())) return value;
-  return time.toLocaleString('zh-CN', { hour12: false });
+  return time.toLocaleString(uiLocale(), { hour12: false });
 }
 
 async function load() {

@@ -1,63 +1,65 @@
 <template>
   <div class="relative header-events">
-    <button ref="eventCenterTrigger" class="icon-btn relative" title="事件中心" aria-label="打开事件中心" :aria-expanded="open" :aria-controls="open ? 'event-center-panel' : undefined" @click="toggle">
+    <button ref="eventCenterTrigger" class="icon-btn relative" :title='tUi("事件中心")' :aria-label='tUi("打开事件中心")' :aria-expanded="open" :aria-controls="open ? 'event-center-panel' : undefined" @click="toggle">
       <Bell class="h-4 w-4" />
       <span v-if="unreadCount" class="event-count">{{ unreadCount > 9 ? '9+' : unreadCount }}</span>
     </button>
     <div v-if="open" class="fixed inset-0 z-50" aria-hidden="true" @click="closePanel"></div>
     <section v-if="open" id="event-center-panel" ref="eventCenterPanel" class="event-panel z-50" role="dialog" aria-modal="true" aria-labelledby="event-center-title" tabindex="-1" @keydown="trapFocus">
       <header class="event-panel-header border-b border-surface-800 px-4 py-3">
-        <div class="min-w-0 flex-1"><h2 id="event-center-title" class="text-sm font-semibold text-surface-100">事件中心</h2><p class="mt-0.5 text-muted">需要关注的运行状态与系统操作</p></div>
+        <div class="min-w-0 flex-1"><h2 id="event-center-title" class="text-sm font-semibold text-surface-100">{{ tUi("事件中心") }}</h2><p class="mt-0.5 text-muted">{{ tUi("需要关注的运行状态与系统操作") }}</p></div>
         <div class="event-panel-options">
-          <label class="toggle-label gap-1.5 text-[11px]" :title="guardian.aiConfigured ? '开启后,新告警会自动触发 AI 诊断(守护模式)' : '守护模式需要先在设置中配置 AI API Key'"><input type="checkbox" class="w-8 h-[18px]" :checked="guardian.enabled" :disabled="!guardian.aiConfigured" @change="toggleGuardian" />AI 值守</label>
-          <label class="toggle-label gap-1.5 text-[11px]" title="页面在后台时,新告警弹出系统通知"><input type="checkbox" class="w-8 h-[18px]" :checked="desktopNotify" @change="toggleDesktopNotify" />通知</label>
-          <button class="icon-btn" title="刷新" aria-label="刷新事件" :disabled="loading" @click="load"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" /></button>
+          <label class="toggle-label gap-1.5 text-[11px]" :title="guardian.aiConfigured ? tUi(&quot;开启后,新告警会自动触发 AI 诊断(守护模式)&quot;) : tUi(&quot;守护模式需要先在设置中配置 AI API Key&quot;)"><input type="checkbox" class="w-8 h-[18px]" :checked="guardian.enabled" :disabled="!guardian.aiConfigured" @change="toggleGuardian" />{{ tUi("AI 值守") }}</label>
+          <label class="toggle-label gap-1.5 text-[11px]" :title='tUi("页面在后台时,新告警弹出系统通知")'><input type="checkbox" class="w-8 h-[18px]" :checked="desktopNotify" @change="toggleDesktopNotify" />{{ tUi("通知") }}</label>
+          <button class="icon-btn" :title='tUi("刷新")' :aria-label='tUi("刷新事件")' :disabled="loading" @click="load"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" /></button>
         </div>
-        <button class="icon-btn event-panel-close" aria-label="关闭事件中心" @click="closePanel"><X class="h-4 w-4" /></button>
+        <button class="icon-btn event-panel-close" :aria-label='tUi("关闭事件中心")' @click="closePanel"><X class="h-4 w-4" /></button>
       </header>
       <div class="max-h-[min(68vh,32rem)] overflow-y-auto p-2">
-        <Skeleton v-if="loading && !events.length" class="p-3" :rows="3" label="正在加载事件" />
+        <Skeleton v-if="loading && !events.length" class="p-3" :rows="3" :label='tUi("正在加载事件")' />
         <div v-for="event in events" :key="event.key" class="event-item" :class="{ 'event-read': event.read }">
           <router-link :to="event.to" class="flex min-w-0 flex-1 items-center gap-2" @click="closePanel">
             <span class="event-icon shrink-0" :class="event.tone"><component :is="event.icon" class="h-4 w-4" /></span>
             <span class="min-w-0 flex-1">
-              <strong class="flex items-center gap-1.5">{{ event.title }}<span v-if="event.priority === 'danger'" class="event-priority">紧急</span></strong>
+              <strong class="flex items-center gap-1.5">{{ tUi(event.title) }}<span v-if="event.priority === 'danger'" class="event-priority">{{ tUi("紧急") }}</span></strong>
               <small>{{ event.detail }}</small>
             </span>
           </router-link>
           <div class="flex shrink-0 items-center gap-1">
-            <button v-if="event.persisted" class="icon-btn icon-btn-sm" :title="event.diagnosis ? '查看 AI 诊断' : 'AI 诊断此告警(守护模式)'" :aria-label="event.diagnosis ? '查看 AI 诊断' : 'AI 诊断此告警(守护模式)'" :disabled="diagnosingId === event.id" @click="diagnose(event)"><Sparkles class="h-3 w-3" :class="{ 'animate-spin text-status-info': diagnosingId === event.id, 'text-violet-400': event.diagnosis && diagnosingId !== event.id }" /></button>
-            <button v-if="event.logs" class="icon-btn icon-btn-sm" :title="expandedLogEventId === event.id ? '折叠日志' : '展开日志'" :aria-label="expandedLogEventId === event.id ? '折叠日志' : '展开日志'" @click="toggleLogs(event)"><ChevronRight class="h-3 w-3" :class="{ 'rotate-90': expandedLogEventId === event.id }" /></button>
-            <button v-if="event.persisted && !event.read" class="icon-btn icon-btn-sm" title="标记已读" aria-label="标记已读" @click="markRead(event)"><Check class="h-3 w-3" /></button>
-            <button v-if="event.persisted" class="icon-btn icon-btn-sm" title="静默此告警" aria-label="静默此告警" @click="muteEvent(event)"><VolumeX class="h-3 w-3" /></button>
+            <button v-if="event.persisted" class="icon-btn icon-btn-sm" :title="event.diagnosis ? tUi(&quot;查看 AI 诊断&quot;) : tUi(&quot;AI 诊断此告警(守护模式)&quot;)" :aria-label="event.diagnosis ? tUi(&quot;查看 AI 诊断&quot;) : tUi(&quot;AI 诊断此告警(守护模式)&quot;)" :disabled="diagnosingId === event.id" @click="diagnose(event)"><Sparkles class="h-3 w-3" :class="{ 'animate-spin text-status-info': diagnosingId === event.id, 'text-violet-400': event.diagnosis && diagnosingId !== event.id }" /></button>
+            <button v-if="event.logs" class="icon-btn icon-btn-sm" :title="expandedLogEventId === event.id ? tUi(&quot;折叠日志&quot;) : tUi(&quot;展开日志&quot;)" :aria-label="expandedLogEventId === event.id ? tUi(&quot;折叠日志&quot;) : tUi(&quot;展开日志&quot;)" @click="toggleLogs(event)"><ChevronRight class="h-3 w-3" :class="{ 'rotate-90': expandedLogEventId === event.id }" /></button>
+            <button v-if="event.persisted && !event.read" class="icon-btn icon-btn-sm" :title='tUi("标记已读")' :aria-label='tUi("标记已读")' @click="markRead(event)"><Check class="h-3 w-3" /></button>
+            <button v-if="event.persisted" class="icon-btn icon-btn-sm" :title='tUi("静默此告警")' :aria-label='tUi("静默此告警")' @click="muteEvent(event)"><VolumeX class="h-3 w-3" /></button>
           </div>
           <div v-if="event.logs && expandedLogEventId === event.id" class="w-full basis-full"><pre class="event-logs">{{ event.logs }}</pre></div>
           <div v-if="expandedDiagnosisId === event.id" class="w-full basis-full rounded-lg border border-violet-500/30 bg-violet-950/20 p-2.5">
-            <p class="mb-1 flex items-center gap-1 text-[11px] font-medium text-violet-300"><Sparkles class="h-3 w-3" />AI 诊断(守护模式)</p>
+            <p class="mb-1 flex items-center gap-1 text-[11px] font-medium text-violet-300"><Sparkles class="h-3 w-3" />{{ tUi("AI 诊断(守护模式)") }}</p>
             <pre class="max-h-56 overflow-auto whitespace-pre-wrap font-mono text-[11px] leading-5 text-surface-200">{{ event.diagnosis || '正在诊断...' }}</pre>
-            <div v-if="eventContainerLink({ target: event.to }, '/logs')" class="mt-2 flex gap-3 text-xs text-status-info"><router-link :to="eventContainerLink({ target: event.to }, '/logs')" @click="closePanel">去日志</router-link><router-link :to="eventContainerLink({ target: event.to }, '/monitor')" @click="closePanel">去监控</router-link></div>
-            <button v-if="event.diagnosis" class="mt-2 inline-flex items-center gap-1 rounded-md border border-violet-500/40 bg-violet-500/10 px-2 py-1 text-[11px] text-violet-300 hover:bg-violet-500/20" @click="planRepair(event)"><Wand2 class="h-3 w-3" />一键生成修复计划</button>
+            <div v-if="eventContainerLink({ target: event.to }, '/logs')" class="mt-2 flex gap-3 text-xs text-status-info"><router-link :to="eventContainerLink({ target: event.to }, '/logs')" @click="closePanel">{{ tUi("去日志") }}</router-link><router-link :to="eventContainerLink({ target: event.to }, '/monitor')" @click="closePanel">{{ tUi("去监控") }}</router-link></div>
+            <button v-if="event.diagnosis" class="mt-2 inline-flex items-center gap-1 rounded-md border border-violet-500/40 bg-violet-500/10 px-2 py-1 text-[11px] text-violet-300 hover:bg-violet-500/20" @click="planRepair(event)"><Wand2 class="h-3 w-3" />{{ tUi("一键生成修复计划") }}</button>
           </div>
         </div>
         <div v-if="loadError" class="flex items-center justify-between gap-3 rounded-lg bg-status-warn/10 px-3 py-3 text-xs text-status-warn" role="status">
-          <span>{{ events.length ? '刷新暂未完成，当前显示上次的事件' : '事件暂时无法加载，请重试' }}</span>
-          <button class="btn-secondary btn-sm shrink-0" :disabled="loading" @click="load">重试</button>
+          <span>{{ events.length ? tUi("刷新暂未完成，当前显示上次的事件") : tUi("事件暂时无法加载，请重试") }}</span>
+          <button class="btn-secondary btn-sm shrink-0" :disabled="loading" @click="load">{{ tUi("重试") }}</button>
         </div>
-        <EmptyState v-if="!loading && !loadError && !events.length" icon="CircleCheckBig" icon-class="text-status-ok" compact title="当前没有待处理事件" description="异常与告警事件会出现在这里" />
+        <EmptyState v-if="!loading && !loadError && !events.length" icon="CircleCheckBig" icon-class="text-status-ok" compact :title='tUi("当前没有待处理事件")' :description='tUi("异常与告警事件会出现在这里")' />
       </div>
       <footer class="flex items-center justify-between border-t border-surface-800 px-4 py-2.5 text-muted">
-        <span>{{ unreadCount }} 未读 · {{ eventCount }} 个需要关注</span>
+        <span>{{ tUi("{0} 未读 · {1} 个需要关注", [unreadCount, eventCount]) }}</span>
         <div class="flex items-center gap-2">
-          <button class="text-muted hover:text-surface-200 text-xs" @click="pruneAll">清空 7 天前</button>
-          <router-link to="/events?tab=operations" class="text-status-info hover:text-blue-300" @click="closePanel">操作与任务</router-link>
+          <button class="text-muted hover:text-surface-200 text-xs" @click="pruneAll">{{ tUi("清空 7 天前") }}</button>
+          <router-link to="/events?tab=operations" class="text-status-info hover:text-blue-300" @click="closePanel">{{ tUi("操作与任务") }}</router-link>
         </div>
       </footer>
     </section>
-    <ConfirmDialog :show="pruneDialog" title="清理历史告警" message="确认清空 7 天前的告警事件?此操作不可恢复。" tone="warning" confirm-text="清空历史" @confirm="confirmPrune" @cancel="pruneDialog = false" />
+    <ConfirmDialog :show="pruneDialog" :title='tUi("清理历史告警")' :message='tUi("确认清空 7 天前的告警事件?此操作不可恢复。")' tone="warning" :confirm-text='tUi("清空历史")' @confirm="confirmPrune" @cancel="pruneDialog = false" />
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import { notifyDataChanged } from '../lib/data-changes.js';
 import { deepLink, eventContainerLink } from '../lib/deep-links.js';
 import { computed, markRaw, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';

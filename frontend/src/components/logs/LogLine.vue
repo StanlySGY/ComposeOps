@@ -4,7 +4,7 @@
     <span v-if="ts" class="line-ts">{{ shortTs }}</span>
     <template v-if="jsonState !== null">
       <pre class="json-block" :class="{ open: jsonOpen }">{{ jsonText }}</pre>
-      <button class="json-toggle" :aria-expanded="jsonOpen" :aria-label="`${jsonOpen ? '折叠' : '展开'} JSON 日志：${text.slice(0, 80)}`" @click="toggleJson">{{ jsonOpen ? '折叠' : '展开' }}</button>
+      <button class="json-toggle" :aria-expanded="jsonOpen" :aria-label="tUi(&quot;{0} JSON 日志：{1}&quot;, [jsonOpen ? tUi(&quot;折叠&quot;) : tUi(&quot;展开&quot;), text.slice(0, 80)])" @click="toggleJson">{{ jsonOpen ? tUi("折叠") : tUi("展开") }}</button>
     </template>
     <template v-else>
       <span v-if="levelBadge" class="level-badge" :class="levelBadgeClass">{{ levelBadge }}</span>
@@ -16,6 +16,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, ref } from 'vue';
 import { hashColor } from '../../lib/log-colors.js';
 

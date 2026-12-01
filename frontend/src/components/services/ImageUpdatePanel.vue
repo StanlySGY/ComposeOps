@@ -1,15 +1,17 @@
 <template>
   <div :class="compact ? 'inline-flex items-center' : 'space-y-3'">
-    <button v-if="!project || result?.hasUpdate || uncertain || error" class="btn-secondary" :disabled="busy" @click="project ? openProject(project.id) : check()"><RefreshCw v-if="!project" class="h-4 w-4" :class="{ 'animate-spin': busy }" /><AlertCircle v-else-if="uncertain || error" class="h-3.5 w-3.5 text-status-warn" /><Sparkles v-else class="h-3.5 w-3.5" />{{ project ? (result?.hasUpdate ? `可升级 ${updateCount} 项${uncertain ? ' · 部分待确认' : ''}` : '镜像检查待确认') : busy ? '正在检查镜像…' : '检查镜像更新' }}</button>
+    <button v-if="!project || result?.hasUpdate || uncertain || error" class="btn-secondary" :disabled="busy" @click="project ? openProject(project.id) : check()"><RefreshCw v-if="!project" class="h-4 w-4" :class="{ 'animate-spin': busy }" /><AlertCircle v-else-if="uncertain || error" class="h-3.5 w-3.5 text-status-warn" /><Sparkles v-else class="h-3.5 w-3.5" />{{ project ? (result?.hasUpdate ? tUi("可升级 {0} 项{1}", [updateCount, uncertain ? tUi(" · 部分待确认") : '']) : tUi("镜像检查待确认")) : busy ? tUi("正在检查镜像…") : tUi("检查镜像更新") }}</button>
     <template v-if="!compact && checked">
       <p class="text-sm text-muted" role="status">{{ summary }}</p>
-      <p v-if="nodeErrors.length" class="text-xs text-status-warn" role="alert">{{ nodeErrors.length }} 个节点未完成项目扫描，未纳入以上结果：{{ nodeErrors.map(node => `${node.hostName}（${node.message}）`).join('；') }}。检查连接后可重新检查。</p>
-      <div v-for="item in projects" :key="item.projectId" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-surface-800 p-3"><span class="text-sm">{{ item.projectName || item.projectId }}</span><button class="btn-ghost" @click="openProject(item.projectId)">{{ item.hasUpdate ? `有 ${item.images?.filter(image => image.hasUpdate).length || 1} 项可升级` : '查看检查结果' }} →</button></div>
+      <p v-if="nodeErrors.length" class="text-xs text-status-warn" role="alert">{{ tUi("{0} 个节点未完成项目扫描，未纳入以上结果：{1}。检查连接后可重新检查。", [nodeErrors.length, tUi(nodeErrors.map(node => `${node.hostName}（${node.message}）`).join('；'))]) }}</p>
+      <div v-for="item in projects" :key="item.projectId" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-surface-800 p-3"><span class="text-sm">{{ item.projectName || item.projectId }}</span><button class="btn-ghost" @click="openProject(item.projectId)">{{ item.hasUpdate ? tUi("有 {0} 项可升级", [item.images?.filter(image => image.hasUpdate).length || 1]) : tUi("查看检查结果") }} →</button></div>
     </template>
-    <p v-if="error && !compact" class="text-xs text-status-error" role="alert">{{ error }}</p>
+    <p v-if="error && !compact" class="text-xs text-status-error" role="alert">{{ tUi(error) }}</p>
   </div>
 </template>
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { AlertCircle, RefreshCw, Sparkles } from 'lucide-vue-next';

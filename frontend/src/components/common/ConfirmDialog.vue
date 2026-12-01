@@ -1,5 +1,5 @@
 <template>
-  <BaseModal :show="show" :title="title" :size-class="sizeClass" body-class="p-4 space-y-3" :close-disabled="busy" @close="$emit('cancel')">
+  <BaseModal :show="show" :title="tUi(title)" :size-class="sizeClass" body-class="p-4 space-y-3" :close-disabled="busy" @close="$emit('cancel')">
     <div class="flex items-start gap-3">
       <div
         class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border"
@@ -8,22 +8,24 @@
         <component :is="tone.icon" class="h-5 w-5" :class="tone.text" />
       </div>
       <div class="min-w-0 flex-1 space-y-1.5">
-        <p class="text-sm leading-relaxed text-surface-200">{{ message }}</p>
+        <p class="text-sm leading-relaxed text-surface-200">{{ tUi(message) }}</p>
         <slot />
       </div>
     </div>
     <template #footer>
-      <button class="btn-ghost" :disabled="busy" @click="emit('cancel')">{{ cancelText }}</button>
+      <button class="btn-ghost" :disabled="busy" @click="emit('cancel')">{{ tUi(cancelText) }}</button>
       <button class="btn" :class="tone.btn" :disabled="busy" @click="$emit('confirm')">
         <Loader2 v-if="busy" class="h-4 w-4 animate-spin" />
         <component v-else :is="tone.icon" class="h-4 w-4" />
-        {{ confirmText }}
+        {{ tUi(confirmText) }}
       </button>
     </template>
   </BaseModal>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed } from 'vue';
 import { AlertTriangle, Info, Loader2, ShieldAlert } from 'lucide-vue-next';
 import BaseModal from './BaseModal.vue';

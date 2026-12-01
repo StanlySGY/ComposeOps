@@ -2,43 +2,42 @@
   <div class="page-shell page-shell-workspace">
     <div class="page-header">
       <div>
-        <h1 class="page-title">Agent 执行历史</h1>
-        <p class="page-subtitle">查看最近 100 个计划；展开后读取该计划最多 500 条工具调用</p>
+        <h1 class="page-title">{{ tUi("Agent 执行历史") }}</h1>
+        <p class="page-subtitle">{{ tUi("查看最近 100 个计划；展开后读取该计划最多 500 条工具调用") }}</p>
       </div>
       <div class="flex items-center gap-3">
         <button class="btn-secondary" :disabled="loading" @click="load">
-          <RefreshCw :class="{ 'animate-spin': loading }" class="h-4 w-4" />刷新
-        </button>
+          <RefreshCw :class="{ 'animate-spin': loading }" class="h-4 w-4" />{{ tUi("刷新") }} </button>
       </div>
     </div>
 
     <div v-if="error" class="card flex flex-wrap items-center gap-3 border-status-error/20 bg-status-error/5 p-4 text-status-error" role="alert">
-      <span class="min-w-0 flex-1">{{ error }}{{ executions.length ? '；以下保留上次读取的历史。' : '' }}</span>
-      <button class="btn-secondary btn-sm" :disabled="loading" @click="load">重新读取历史</button>
+      <span class="min-w-0 flex-1">{{ tUi(error) }}{{ executions.length ? tUi("；以下保留上次读取的历史。") : '' }}</span>
+      <button class="btn-secondary btn-sm" :disabled="loading" @click="load">{{ tUi("重新读取历史") }}</button>
     </div>
     <div v-if="usageError" class="card flex flex-wrap items-center gap-3 p-4 text-status-warn" role="alert">
-      <span class="min-w-0 flex-1">用量读取失败：{{ usageError }}{{ usage ? '；以下用量为上次读取结果。' : '' }}</span>
-      <button class="btn-secondary btn-sm" :disabled="loading" @click="load">重新读取用量</button>
+      <span class="min-w-0 flex-1">{{ tUi("用量读取失败：{0}{1}", [usageError, usage ? tUi("；以下用量为上次读取结果。") : '']) }}</span>
+      <button class="btn-secondary btn-sm" :disabled="loading" @click="load">{{ tUi("重新读取用量") }}</button>
     </div>
-    <p v-if="loading" class="text-sm text-surface-400" role="status">正在读取执行历史与用量…</p>
+    <p v-if="loading" class="text-sm text-surface-400" role="status">{{ tUi("正在读取执行历史与用量…") }}</p>
 
     <section v-if="usage" class="space-y-3">
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <MetricTile title="总 token" :value="formatNumber(usage.totals?.total_tokens)" :sub="`最近 ${usage.days} 天`" />
-        <MetricTile title="LLM 调用" :value="formatNumber(usage.totals?.calls)" sub="Tool Loop 轮次" />
-        <MetricTile title="输入 token" :value="formatNumber(usage.totals?.prompt_tokens)" sub="上下文与工具结果" />
-        <MetricTile title="输出 token" :value="formatNumber(usage.totals?.completion_tokens)" sub="模型生成内容" />
+        <MetricTile :title='tUi("总 token")' :value="formatNumber(usage.totals?.total_tokens)" :sub="tUi(&quot;最近 {0} 天&quot;, [usage.days])" />
+        <MetricTile :title='tUi("LLM 调用")' :value="formatNumber(usage.totals?.calls)" :sub='tUi("Tool Loop 轮次")' />
+        <MetricTile :title='tUi("输入 token")' :value="formatNumber(usage.totals?.prompt_tokens)" :sub='tUi("上下文与工具结果")' />
+        <MetricTile :title='tUi("输出 token")' :value="formatNumber(usage.totals?.completion_tokens)" :sub='tUi("模型生成内容")' />
       </div>
 
       <div v-if="usage.byModel?.length" class="card p-4">
         <div class="flex items-center justify-between gap-3">
-          <h2 class="text-sm font-medium text-surface-200">模型用量</h2>
-          <span class="text-xs text-surface-400">按总 token 排序</span>
+          <h2 class="text-sm font-medium text-surface-200">{{ tUi("模型用量") }}</h2>
+          <span class="text-xs text-surface-400">{{ tUi("按总 token 排序") }}</span>
         </div>
         <div class="mt-3 grid gap-2 md:grid-cols-2">
           <div v-for="model in usage.byModel" :key="model.model" class="flex items-center justify-between gap-3 rounded-sm border border-surface-800 bg-surface-900/40 px-3 py-2 text-xs">
             <span class="min-w-0 truncate font-mono text-surface-300">{{ model.model }}</span>
-            <span class="shrink-0 text-surface-400">{{ formatNumber(model.total_tokens) }} · {{ formatNumber(model.calls) }} 次</span>
+            <span class="shrink-0 text-surface-400">{{ tUi("{0} · {1} 次", [formatNumber(model.total_tokens), formatNumber(model.calls)]) }}</span>
           </div>
         </div>
       </div>
@@ -48,40 +47,40 @@
       <div class="flex flex-wrap items-center gap-2">
         <label class="search-field min-h-9 min-w-48 flex-1">
           <Search class="h-3.5 w-3.5" />
-          <input v-model="searchQuery" class="py-1 text-xs" placeholder="搜索任务内容或计划 ID" aria-label="搜索 Agent 执行历史" />
+          <input v-model="searchQuery" class="py-1 text-xs" :placeholder='tUi("搜索任务内容或计划 ID")' :aria-label='tUi("搜索 Agent 执行历史")' />
         </label>
-        <select v-model="statusFilter" class="input w-full sm:w-36 input-sm" aria-label="按执行状态筛选">
-          <option value="all">全部状态</option>
-          <option value="executing">执行中</option>
-          <option value="pending_confirmation">待确认</option>
-          <option value="completed">已完成</option>
-          <option value="failed">失败</option>
-          <option value="outcome_unknown">结果待核对</option>
-          <option value="pending">待执行</option>
+        <select v-model="statusFilter" class="input w-full sm:w-36 input-sm" :aria-label='tUi("按执行状态筛选")'>
+          <option value="all">{{ tUi("全部状态") }}</option>
+          <option value="executing">{{ tUi("执行中") }}</option>
+          <option value="pending_confirmation">{{ tUi("待确认") }}</option>
+          <option value="completed">{{ tUi("已完成") }}</option>
+          <option value="failed">{{ tUi("失败") }}</option>
+          <option value="outcome_unknown">{{ tUi("结果待核对") }}</option>
+          <option value="pending">{{ tUi("待执行") }}</option>
         </select>
-        <select v-model="roleFilter" class="input w-full sm:w-40 input-sm" aria-label="按 Worker 筛选">
-          <option value="all">全部 Worker</option>
-          <option value="planner">运维规划师</option>
-          <option value="executor">执行者</option>
-          <option value="validator">只读验证者</option>
-          <option value="incident_responder">应急响应者</option>
+        <select v-model="roleFilter" class="input w-full sm:w-40 input-sm" :aria-label='tUi("按 Worker 筛选")'>
+          <option value="all">{{ tUi("全部 Worker") }}</option>
+          <option value="planner">{{ tUi("运维规划师") }}</option>
+          <option value="executor">{{ tUi("执行者") }}</option>
+          <option value="validator">{{ tUi("只读验证者") }}</option>
+          <option value="incident_responder">{{ tUi("应急响应者") }}</option>
         </select>
-        <button v-if="searchQuery || statusFilter !== 'all' || roleFilter !== 'all'" class="btn-secondary btn-sm" @click="resetFilters">清除筛选</button>
+        <button v-if="searchQuery || statusFilter !== 'all' || roleFilter !== 'all'" class="btn-secondary btn-sm" @click="resetFilters">{{ tUi("清除筛选") }}</button>
       </div>
       <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-surface-400">
-        <span>显示 {{ filteredExecutions.length }} / {{ executions.length }} 次执行</span>
-        <span>按计划记录聚合 · 展开查看步骤、结果与轨迹</span>
+        <span>{{ tUi("显示 {0} / {1} 次执行", [filteredExecutions.length, executions.length]) }}</span>
+        <span>{{ tUi("按计划记录聚合 · 展开查看步骤、结果与轨迹") }}</span>
       </div>
     </section>
 
-    <HistoryControls v-if="executions.length" v-model:page="page" v-model:sort-key="sortKey" v-model:descending="descending" :total="total" :page-size="pageSize" :options="sortOptions" label="执行历史" />
+    <HistoryControls v-if="executions.length" v-model:page="page" v-model:sort-key="sortKey" v-model:descending="descending" :total="total" :page-size="pageSize" :options="sortOptions" :label='tUi("执行历史")' />
     <div v-if="loaded && !loading && !error && !executions.length" class="card p-8">
-      <EmptyState icon="history" title="暂无执行记录" description="Agent 工作流执行后会在此显示" />
+      <EmptyState icon="history" :title='tUi("暂无执行记录")' :description='tUi("Agent 工作流执行后会在此显示")' />
     </div>
 
     <div v-else-if="executions.length && !filteredExecutions.length" class="card p-8 text-center">
-      <EmptyState icon="search" title="没有符合条件的执行记录" description="尝试缩短关键词，或清除状态和 Worker 筛选。" />
-      <button class="btn-secondary mx-auto mt-3" @click="resetFilters">清除筛选</button>
+      <EmptyState icon="search" :title='tUi("没有符合条件的执行记录")' :description='tUi("尝试缩短关键词，或清除状态和 Worker 筛选。")' />
+      <button class="btn-secondary mx-auto mt-3" @click="resetFilters">{{ tUi("清除筛选") }}</button>
     </div>
 
     <div v-else-if="filteredExecutions.length" class="space-y-3">
@@ -89,35 +88,35 @@
         <div class="mb-3 flex items-start justify-between gap-4">
           <div class="min-w-0 flex-1">
             <div class="mb-1 flex flex-wrap items-center gap-2">
-              <h3 class="min-w-0 break-words text-base font-semibold text-surface-200">{{ exec.message || '工作流执行' }}</h3>
-              <span :class="statusClass(exec.status)" class="status-badge">{{ statusLabel(exec.status) }}</span>
+              <h3 class="min-w-0 break-words text-base font-semibold text-surface-200">{{ exec.message || tUi("工作流执行") }}</h3>
+              <span :class="statusClass(exec.status)" class="status-badge">{{ tUi(statusLabel(exec.status)) }}</span>
             </div>
-            <p class="text-sm text-surface-400">计划 ID: {{ exec.planId }}</p>
+            <p class="text-sm text-surface-400">{{ tUi("计划 ID: {0}", [exec.planId]) }}</p>
             <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-surface-400">
-              <span>角色: {{ roleLabel(exec.role) }}</span>
-              <span>已载入工具调用: {{ exec.results.length }}</span>
-              <span v-if="exec.createdAt">创建: {{ formatTime(exec.createdAt) }}</span>
-              <span v-if="exec.executedAt">执行: {{ formatTime(exec.executedAt) }}</span>
+              <span>{{ tUi("角色: {0}", [tUi(roleLabel(exec.role))]) }}</span>
+              <span>{{ tUi("已载入工具调用: {0}", [exec.results.length]) }}</span>
+              <span v-if="exec.createdAt">{{ tUi("创建: {0}", [formatTime(exec.createdAt)]) }}</span>
+              <span v-if="exec.executedAt">{{ tUi("执行: {0}", [formatTime(exec.executedAt)]) }}</span>
             </div>
           </div>
           <button class="btn-secondary btn-sm shrink-0" :aria-expanded="expandedPlan === exec.planId" :aria-controls="`agent-plan-detail-${exec.planId}`" @click="toggleDetail(exec.planId)">
             <ChevronDown :class="{ 'rotate-180': expandedPlan === exec.planId }" class="h-3.5 w-3.5 transition-transform" />
-            {{ expandedPlan === exec.planId ? '收起' : '详情' }}
+            {{ expandedPlan === exec.planId ? tUi("收起") : tUi("详情") }}
           </button>
         </div>
 
         <div v-if="expandedPlan === exec.planId" :id="`agent-plan-detail-${exec.planId}`" class="space-y-4 border-t border-surface-800 pt-4" :aria-busy="detailLoading">
-          <p v-if="detailLoading" class="text-sm text-surface-400" role="status">正在读取该计划的工具调用…</p>
+          <p v-if="detailLoading" class="text-sm text-surface-400" role="status">{{ tUi("正在读取该计划的工具调用…") }}</p>
           <div v-else-if="detailError" class="flex flex-wrap items-center gap-3 text-sm text-status-error" role="alert">
             <span class="min-w-0 flex-1">{{ detailError }}</span>
-            <button class="btn-secondary btn-sm" @click="loadDetail(exec.planId)">重试详情</button>
+            <button class="btn-secondary btn-sm" @click="loadDetail(exec.planId)">{{ tUi("重试详情") }}</button>
           </div>
           <template v-else>
-          <p class="text-xs text-surface-400">按调用顺序展示该计划前 500 条工具记录；历史列表中的数量可能因读取上限而不完整。</p>
-          <p v-if="!exec.steps.length && !exec.results.length && !exec.thoughts.length" class="text-sm text-surface-400">此计划尚无工具调用记录。</p>
+          <p class="text-xs text-surface-400">{{ tUi("按调用顺序展示该计划前 500 条工具记录；历史列表中的数量可能因读取上限而不完整。") }}</p>
+          <p v-if="!exec.steps.length && !exec.results.length && !exec.thoughts.length" class="text-sm text-surface-400">{{ tUi("此计划尚无工具调用记录。") }}</p>
           <!-- 工作流步骤 -->
           <div v-if="exec.steps && exec.steps.length">
-            <h4 class="mb-2 text-sm font-medium text-surface-300">工作流步骤</h4>
+            <h4 class="mb-2 text-sm font-medium text-surface-300">{{ tUi("工作流步骤") }}</h4>
             <div class="space-y-2">
               <div v-for="(step, idx) in exec.steps" :key="idx" class="rounded-sm border border-surface-800 bg-surface-900/40 p-3">
                 <div class="mb-2 flex items-start justify-between">
@@ -126,11 +125,11 @@
                     <span class="break-all font-mono text-sm text-surface-300">{{ step.tool }}</span>
                     <RiskBadge v-if="step.risk" :risk="step.risk" />
                   </div>
-                  <span v-if="step.confirmationRequired" class="text-xs text-status-warn">需确认</span>
+                  <span v-if="step.confirmationRequired" class="text-xs text-status-warn">{{ tUi("需确认") }}</span>
                 </div>
                 <div v-if="step.reason" class="mb-2 text-xs text-surface-400">{{ step.reason }}</div>
                 <div v-if="step.params && Object.keys(step.params).length" class="text-xs">
-                  <span class="text-surface-400">参数:</span>
+                  <span class="text-surface-400">{{ tUi("参数:") }}</span>
                   <code class="ml-2 break-all rounded-sm bg-surface-800 px-1.5 py-0.5 font-mono text-surface-300">{{ formatParams(step.params) }}</code>
                 </div>
               </div>
@@ -139,7 +138,7 @@
 
           <!-- 执行结果 -->
           <div v-if="exec.results && exec.results.length">
-            <h4 class="mb-2 text-sm font-medium text-surface-300">执行结果</h4>
+            <h4 class="mb-2 text-sm font-medium text-surface-300">{{ tUi("执行结果") }}</h4>
             <div class="space-y-2">
               <div v-for="(result, idx) in exec.results" :key="idx" class="rounded-sm border p-3" :class="resultBorderClass(result.status)">
                 <div class="mb-2 flex flex-wrap items-start justify-between gap-2">
@@ -149,7 +148,7 @@
                   </div>
                   <span v-if="result.durationMs != null" class="shrink-0 text-xs text-surface-400">{{ result.durationMs }}ms</span>
                 </div>
-                <div v-if="result.error" class="mb-2 break-words text-sm text-status-error">{{ result.error }}</div>
+                <div v-if="result.error" class="mb-2 break-words text-sm text-status-error">{{ tUi(result.error) }}</div>
                 <div v-if="result.result != null && result.result !== ''" class="max-h-32 overflow-auto rounded-sm bg-surface-900 p-2 text-xs">
                   <pre class="whitespace-pre-wrap break-all text-surface-400">{{ stringifyResult(result.result) }}</pre>
                 </div>
@@ -159,10 +158,10 @@
 
           <!-- 执行轨迹 -->
           <div v-if="exec.thoughts && exec.thoughts.length">
-            <h4 class="mb-2 text-sm font-medium text-surface-300">执行轨迹</h4>
+            <h4 class="mb-2 text-sm font-medium text-surface-300">{{ tUi("执行轨迹") }}</h4>
             <div class="space-y-1.5">
               <div v-for="(thought, idx) in exec.thoughts" :key="idx" class="flex gap-3 text-xs">
-                <span :class="phaseColor(thought.phase)" class="w-16 shrink-0 font-medium">{{ phaseLabel(thought.phase) }}</span>
+                <span :class="phaseColor(thought.phase)" class="w-16 shrink-0 font-medium">{{ tUi(phaseLabel(thought.phase)) }}</span>
                 <span class="min-w-0 flex-1 break-words text-surface-400">{{ thought.content }}</span>
               </div>
             </div>
@@ -175,6 +174,10 @@
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../i18n/index.js';
+
+import { msg as tUi } from '../i18n/index.js';
+
 import RiskBadge from '../components/common/RiskBadge.vue';
 import { usePagedRows } from '../composables/usePagedRows.js';
 import HistoryControls from '../components/common/HistoryControls.vue';
@@ -281,7 +284,7 @@ async function loadDetail(planId) {
 }
 
 function formatNumber(value) {
-  return (Number(value) || 0).toLocaleString('zh-CN');
+  return (Number(value) || 0).toLocaleString(uiLocale());
 }
 
 function toggleDetail(planId) {

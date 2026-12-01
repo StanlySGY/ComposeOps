@@ -1,7 +1,7 @@
 <template>
   <aside class="app-sidebar fixed md:static bottom-0 left-0 right-0 z-40 h-16 md:h-auto md:pt-16 md:w-[216px] shrink-0 flex flex-col">
-    <nav class="hidden md:flex md:flex-col flex-1 md:px-3 md:py-4 overflow-y-auto" aria-label="桌面主导航">
-      <div class="hidden md:block px-2 pb-1 pt-0 text-[10px] font-semibold uppercase tracking-[0.16em] text-surface-400">运行</div>
+    <nav class="hidden md:flex md:flex-col flex-1 md:px-3 md:py-4 overflow-y-auto" :aria-label='tUi("桌面主导航")'>
+      <div class="hidden md:block px-2 pb-1 pt-0 text-[10px] font-semibold uppercase tracking-[0.16em] text-surface-400">{{ tUi("运行") }}</div>
       <router-link
         v-for="item in primaryItems"
         :key="item.to"
@@ -10,11 +10,11 @@
         active-class="nav-link-active"
       >
         <component :is="item.icon" class="w-[18px] h-[18px] shrink-0" />
-        <span class="md:flex-1">{{ item.label }}</span>
+        <span class="md:flex-1">{{ tUi(item.label) }}</span>
         <span class="nav-indicator hidden md:block w-1.5 h-1.5 rounded-full bg-accent opacity-0"></span>
       </router-link>
       <section v-for="group in desktopGroups" :key="group.label" class="mt-3 first:mt-4">
-        <button class="flex w-full items-center justify-between px-2 py-2 text-[10px] font-semibold tracking-[0.16em] text-surface-400 hover:text-surface-200" :aria-expanded="expandedGroups[group.label] !== false" :aria-controls="'nav-group-' + group.label" @click="toggleGroup(group.label)">{{ group.label }}<ChevronDown class="h-3.5 w-3.5 transition-transform" :class="{ '-rotate-90': expandedGroups[group.label] === false }" /></button>
+        <button class="flex w-full items-center justify-between px-2 py-2 text-[10px] font-semibold tracking-[0.16em] text-surface-400 hover:text-surface-200" :aria-expanded="expandedGroups[group.label] !== false" :aria-controls="'nav-group-' + group.label" @click="toggleGroup(group.label)">{{ tUi(group.label) }}<ChevronDown class="h-3.5 w-3.5 transition-transform" :class="{ '-rotate-90': expandedGroups[group.label] === false }" /></button>
         <div v-show="expandedGroups[group.label] !== false" :id="'nav-group-' + group.label">
         <router-link
           v-for="item in group.items"
@@ -24,38 +24,38 @@
           active-class="nav-link-active"
         >
           <component :is="item.icon" class="w-[18px] h-[18px] shrink-0" />
-          <span class="flex-1">{{ item.label }}</span>
+          <span class="flex-1">{{ tUi(item.label) }}</span>
         </router-link>
         </div>
       </section>
     </nav>
-    <nav class="flex md:hidden h-16 items-stretch justify-around px-1 pb-[env(safe-area-inset-bottom)]" aria-label="主导航">
+    <nav class="flex md:hidden h-16 items-stretch justify-around px-1 pb-[env(safe-area-inset-bottom)]" :aria-label='tUi("主导航")'>
       <router-link v-for="item in mobileItems" :key="item.to" :to="item.to" class="nav-link flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-[10px] text-surface-400" active-class="nav-link-active">
         <component :is="item.icon" class="h-[18px] w-[18px] shrink-0" />
-        <span class="max-w-full truncate">{{ item.label }}</span>
+        <span class="max-w-full truncate">{{ tUi(item.label) }}</span>
       </router-link>
-      <button ref="moreTriggerRef" class="nav-link flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-[10px] text-surface-400" :class="{ 'nav-link-active': moreOpen || moreActive }" aria-label="更多功能" :aria-expanded="moreOpen" :aria-controls="moreOpen ? 'mobile-more-dialog' : undefined" @click="moreOpen = true">
+      <button ref="moreTriggerRef" class="nav-link flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-[10px] text-surface-400" :class="{ 'nav-link-active': moreOpen || moreActive }" :aria-label='tUi("更多功能")' :aria-expanded="moreOpen" :aria-controls="moreOpen ? 'mobile-more-dialog' : undefined" @click="moreOpen = true">
         <Menu class="h-[18px] w-[18px]" />
-        <span>更多</span>
+        <span>{{ tUi("更多") }}</span>
       </button>
     </nav>
     <div class="hidden md:block mx-4 mb-4 rounded-xl border border-surface-800/80 bg-surface-950/50 p-3">
-      <div class="flex items-center gap-2 text-xs text-surface-300"><span class="status-dot bg-status-ok"></span>本地控制台</div>
-      <button class="mt-2 inline-flex min-h-9 items-center gap-2 text-xs text-surface-400 hover:text-status-ok" @click="openGuide"><CircleHelp class="h-3.5 w-3.5" />入门指南</button>
+      <div class="flex items-center gap-2 text-xs text-surface-300"><span class="status-dot bg-status-ok"></span>{{ tUi("本地控制台") }}</div>
+      <button class="mt-2 inline-flex min-h-9 items-center gap-2 text-xs text-surface-400 hover:text-status-ok" @click="openGuide"><CircleHelp class="h-3.5 w-3.5" />{{ tUi("入门指南") }}</button>
     </div>
   </aside>
   <teleport to="body">
     <div v-if="moreOpen" class="fixed inset-0 z-51 bg-black/55 md:hidden" @click.self="moreOpen = false">
       <section ref="moreDialogRef" id="mobile-more-dialog" class="absolute inset-x-0 bottom-0 max-h-[78dvh] overflow-y-auto rounded-t-2xl border-t border-surface-700 bg-surface-950 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="mobile-more-dialog-title" tabindex="-1" @keydown="trapMoreDialogTab">
-        <button class="btn-secondary mb-3 w-full" @click="moreOpen = false; openGuide()"><CircleHelp class="h-4 w-4" />入门指南</button>
-        <div class="mb-3 flex items-center justify-between"><div><h2 id="mobile-more-dialog-title" class="text-base font-semibold text-surface-100">更多功能</h2><p class="mt-0.5 text-xs text-muted">配置、排障与系统工具</p></div><button class="icon-btn" aria-label="关闭更多功能" @click="moreOpen = false">×</button></div>
-        <label class="search-field mb-4"><Search class="h-4 w-4 shrink-0" /><input v-model="navigationQuery" type="search" aria-label="查找功能" placeholder="查找配置、终端、备份…" /></label>
-        <p v-if="!filteredMobileGroups.length" class="py-8 text-center text-sm text-surface-400" role="status">没有匹配的功能，试试其他关键词</p>
+        <button class="btn-secondary mb-3 w-full" @click="moreOpen = false; openGuide()"><CircleHelp class="h-4 w-4" />{{ tUi("入门指南") }}</button>
+        <div class="mb-3 flex items-center justify-between"><div><h2 id="mobile-more-dialog-title" class="text-base font-semibold text-surface-100">{{ tUi("更多功能") }}</h2><p class="mt-0.5 text-xs text-muted">{{ tUi("配置、排障与系统工具") }}</p></div><button class="icon-btn" :aria-label='tUi("关闭更多功能")' @click="moreOpen = false">×</button></div>
+        <label class="search-field mb-4"><Search class="h-4 w-4 shrink-0" /><input v-model="navigationQuery" type="search" :aria-label='tUi("查找功能")' :placeholder='tUi("查找配置、终端、备份…")' /></label>
+        <p v-if="!filteredMobileGroups.length" class="py-8 text-center text-sm text-surface-400" role="status">{{ tUi("没有匹配的功能，试试其他关键词") }}</p>
         <div v-for="group in filteredMobileGroups" :key="group.label" class="mb-4 last:mb-0">
-          <h3 class="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-surface-400">{{ group.label }}</h3>
+          <h3 class="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-surface-400">{{ tUi(group.label) }}</h3>
           <div class="grid grid-cols-2 gap-2">
             <router-link v-for="item in group.items" :key="item.to" :to="item.to" class="flex min-h-14 items-center gap-3 rounded-xl border border-surface-800 bg-surface-900/60 px-3 py-2.5 text-sm text-surface-300 transition hover:border-surface-600 hover:bg-surface-800" active-class="mobile-destination-active" @click="moreOpen = false">
-              <component :is="item.icon" class="h-4 w-4 shrink-0 text-status-info" /><span>{{ item.label }}</span>
+              <component :is="item.icon" class="h-4 w-4 shrink-0 text-status-info" /><span>{{ tUi(item.label) }}</span>
             </router-link>
           </div>
         </div>
@@ -65,6 +65,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import { computed, nextTick, ref, watch } from 'vue';
 import { primaryItems, navGroups } from '../lib/page-navigation.js';
 import { useRoute } from 'vue-router';
@@ -93,7 +95,7 @@ const moreActive = computed(() => !mobileItems.some(item => item.to === route.pa
 const navigationQuery = ref('');
 const filteredMobileGroups = computed(() => {
   const query = navigationQuery.value.trim().toLocaleLowerCase();
-  return mobileGroups.map(group => ({ ...group, items: group.items.filter(item => `${group.label} ${item.label} ${item.to} ${item.category} ${item.description}`.toLocaleLowerCase().includes(query)) })).filter(group => group.items.length);
+  return mobileGroups.map(group => ({ ...group, items: group.items.filter(item => `${group.label} ${item.label} ${tUi(item.label)} ${item.to} ${item.category} ${item.description} ${tUi(item.description)}`.toLocaleLowerCase().includes(query)) })).filter(group => group.items.length);
 });
 const moreTriggerRef = ref(null);
 const moreDialogRef = ref(null);

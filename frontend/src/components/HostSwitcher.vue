@@ -1,32 +1,32 @@
 <template>
   <div class="relative host-switcher">
-    <button ref="triggerRef" class="header-control host-switch" title="切换 Docker 节点" aria-label="切换 Docker 节点" aria-describedby="active-host-status" :aria-expanded="open" :aria-controls="open ? 'docker-host-switcher-panel' : undefined" @click="toggle">
+    <button ref="triggerRef" class="header-control host-switch" :title='tUi("切换 Docker 节点")' :aria-label='tUi("切换 Docker 节点")' aria-describedby="active-host-status" :aria-expanded="open" :aria-controls="open ? 'docker-host-switcher-panel' : undefined" @click="toggle">
       <span class="header-status-dot" :data-state="active?.status || 'unknown'" aria-hidden="true"></span>
-      <span class="host-name-short">{{ active?.type === 'local' ? '本机' : (active?.name || '节点') }}</span>
-      <span class="host-name">{{ active?.name || '选择节点' }}</span>
+      <span class="host-name-short">{{ active?.type === 'local' ? tUi("本机") : (active?.name || tUi("节点")) }}</span>
+      <span class="host-name">{{ active?.name || tUi("选择节点") }}</span>
       <ChevronDown class="header-chevron w-3 h-3" />
     </button>
-    <span id="active-host-status" class="sr-only">{{ active?.name || '未选择节点' }}，{{ active?.status === 'online' ? '在线' : active?.status === 'offline' ? '离线' : '状态待确认' }}</span>
+    <span id="active-host-status" class="sr-only">{{ active?.name || tUi("未选择节点") }}，{{ active?.status === 'online' ? tUi("在线") : active?.status === 'offline' ? tUi("离线") : tUi("状态待确认") }}</span>
     <div v-if="open" class="fixed inset-0 z-[46]" @click="open = false"></div>
     <section v-if="open" id="docker-host-switcher-panel" class="host-dropdown z-[46]" role="group" aria-labelledby="docker-host-switcher-title">
       <header class="flex items-center justify-between border-b border-surface-800 px-3 py-2">
-        <span id="docker-host-switcher-title" class="text-xs font-medium text-surface-300">Docker 节点</span>
-        <button class="icon-btn" title="刷新节点状态" aria-label="刷新节点状态" :disabled="store.loading" @click="reload"><RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': store.loading }" /></button>
+        <span id="docker-host-switcher-title" class="text-xs font-medium text-surface-300">{{ tUi("Docker 节点") }}</span>
+        <button class="icon-btn" :title='tUi("刷新节点状态")' :aria-label='tUi("刷新节点状态")' :disabled="store.loading" @click="reload"><RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': store.loading }" /></button>
       </header>
       <div class="max-h-72 overflow-y-auto p-1.5">
-        <template v-for="group in hostGroups" :key="group.id"><p class="px-3 pb-1 pt-3 text-xs text-muted">{{ group.label }}</p>
+        <template v-for="group in hostGroups" :key="group.id"><p class="px-3 pb-1 pt-3 text-xs text-muted">{{ tUi(group.label) }}</p>
         <button v-for="host in group.hosts" :key="host.id" class="host-item" :class="{ active: host.id === store.activeHostId }" :aria-current="host.id === store.activeHostId ? 'true' : undefined" @click="select(host)">
           <span class="w-2 h-2 rounded-full shrink-0" :class="host.status === 'online' ? 'bg-status-ok' : host.status === 'offline' ? 'bg-status-error' : 'bg-surface-500'"></span>
           <span class="min-w-0 flex-1 text-left">
             <strong class="block truncate text-sm font-medium text-surface-200">{{ host.name }}</strong>
-            <small class="block truncate text-muted">{{ host.type === 'local' ? '本机 Docker' : `${host.type.toUpperCase()} · ${host.host}:${host.port}` }}<template v-if="host.latencyMs"> · {{ host.latencyMs }}ms</template></small>
+            <small class="block truncate text-muted">{{ host.type === 'local' ? tUi("本机 Docker") : `${host.type.toUpperCase()} · ${host.host}:${host.port}` }}<template v-if="host.latencyMs"> · {{ host.latencyMs }}ms</template></small>
           </span>
           <CircleCheck v-if="host.id === store.activeHostId" class="w-4 h-4 shrink-0 text-status-ok" />
         </button>
         </template>
         <button class="host-item" @click="goManage">
           <Settings class="w-4 h-4 shrink-0 text-surface-400" />
-          <span class="flex-1 text-left text-sm text-surface-300">节点管理</span>
+          <span class="flex-1 text-left text-sm text-surface-300">{{ tUi("节点管理") }}</span>
         </button>
       </div>
     </section>
@@ -34,6 +34,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import { computed, onMounted, ref, watch } from 'vue';
 import { useEscapeKey } from '../composables/useEscapeKey.js';
 import { useRouter } from 'vue-router';

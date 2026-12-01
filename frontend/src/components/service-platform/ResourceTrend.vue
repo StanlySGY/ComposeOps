@@ -7,15 +7,17 @@
       v-if="points.length > 1"
       viewBox="0 0 360 70"
       role="img"
-      :aria-label="`${label}最近趋势`"
+      :aria-label="tUi(&quot;{0}最近趋势&quot;, [label])"
       preserveAspectRatio="none"
     >
       <path :d="line" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
     </svg>
-    <p v-else>等待有效采样</p>
+    <p v-else>{{ tUi("等待有效采样") }}</p>
   </figure>
 </template>
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed } from 'vue';
 const props = defineProps({
   values: { type: Array, default: () => [] },

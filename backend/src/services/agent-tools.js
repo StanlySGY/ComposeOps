@@ -30,6 +30,7 @@ import { MACRO_TOOLS } from './agent-tool-categories.js';
  * 缺少条目会在注册阶段失败，不能因遗漏元数据而静默落到 low。
  */
 export const RISK_LEVELS = {
+  'storage.analyze': 'low',
   'service.discover': 'low', 'service.inspect': 'low', 'service.logs': 'low', 'service.operations': 'low', 'service.operate': 'critical',
   'host.list': 'low',
   'host.ping': 'low',

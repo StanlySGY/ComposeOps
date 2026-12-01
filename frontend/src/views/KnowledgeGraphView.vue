@@ -2,11 +2,11 @@
   <div :class="embedded ? '' : 'page-shell'">
     <div :class="embedded ? 'mb-4 flex flex-wrap justify-end gap-3' : 'page-header'">
       <div v-if="!embedded">
-        <h1 class="page-title">运维资产关系图谱</h1>
-        <p class="page-subtitle">节点、项目、容器、存储卷与实时告警的关联视图 · 支撑故障根因追溯</p>
+        <h1 class="page-title">{{ tUi("运维资产关系图谱") }}</h1>
+        <p class="page-subtitle">{{ tUi("节点、项目、容器、存储卷与实时告警的关联视图 · 支撑故障根因追溯") }}</p>
       </div>
       <div class="page-actions">
-        <div class="ios-segmented-control" role="group" aria-label="图谱呈现模式">
+        <div class="ios-segmented-control" role="group" :aria-label='tUi("图谱呈现模式")'>
           <button
             class="ios-segment-btn"
             :class="{ active: viewMode === 'graph' }"
@@ -15,7 +15,7 @@
             @click="viewMode = 'graph'"
           >
             <Waypoints class="w-3.5 h-3.5" />
-            <span>架构图谱</span>
+            <span>{{ tUi("架构图谱") }}</span>
           </button>
           <button
             class="ios-segment-btn"
@@ -25,47 +25,46 @@
             @click="viewMode = 'tree'"
           >
             <GitMerge class="w-3.5 h-3.5" />
-            <span>资产血缘树</span>
+            <span>{{ tUi("资产血缘树") }}</span>
           </button>
         </div>
         <button v-if="!embedded" class="btn-secondary" :class="{ 'border-accent! text-status-info!': useCmdb }" @click="toggleSource">
-          <Database class="w-4 h-4" />{{ useCmdb ? 'CMDB 资产数据' : '实时发现数据' }}
+          <Database class="w-4 h-4" />{{ useCmdb ? tUi("CMDB 资产数据") : tUi("实时发现数据") }}
         </button>
         <button class="btn-secondary" :disabled="loading" @click="load">
-          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />刷新图谱
-        </button>
+          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新图谱") }} </button>
       </div>
     </div>
 
-    <p v-if="useCmdb" class="mb-3 text-muted">台账快照 · 最多 500 项资产与 500 条关系；按所属节点区分同名资源。实时状态请进入服务页核对。</p>
-    <p v-if="error" class="alert-error" role="alert"><span class="min-w-0 flex-1">{{ error }}<span v-if="graphNodes.length"> · 以下保留上次读取的数据。</span></span><button class="text-link shrink-0" :disabled="loading" @click="load">重试图谱</button></p>
+    <p v-if="useCmdb" class="mb-3 text-muted">{{ tUi("台账快照 · 最多 500 项资产与 500 条关系；按所属节点区分同名资源。实时状态请进入服务页核对。") }}</p>
+    <p v-if="error" class="alert-error" role="alert"><span class="min-w-0 flex-1">{{ tUi(error) }}<span v-if="graphNodes.length"> {{ tUi("· 以下保留上次读取的数据。") }}</span></span><button class="text-link shrink-0" :disabled="loading" @click="load">{{ tUi("重试图谱") }}</button></p>
 
     <!-- 图谱概览统计 -->
     <div class="metric-grid">
-      <MetricTile title="宿主节点" :value="hosts.length" :sub="activeHostName" :icon="Server" tone="text-blue-300" />
-      <MetricTile title="项目" :value="projects.length" :sub="`${containerCount} 容器`" :icon="Boxes" tone="text-status-ok" />
-      <MetricTile title="持久化卷" :value="volumeCount" :sub="useCmdb ? '按节点独立计数' : '发现的存储绑定'" :icon="HardDrive" tone="text-violet-300" />
-      <MetricTile v-if="!useCmdb" title="关联事件" :value="alertCount" sub="监控告警" :icon="AlertTriangle" tone="text-status-error" />
-      <MetricTile v-if="!useCmdb" title="智能巡检" :value="inspectionCount" sub="巡检档案" :icon="Bot" tone="text-status-warn" />
+      <MetricTile :title='tUi("宿主节点")' :value="hosts.length" :sub="activeHostName" :icon="Server" tone="text-blue-300" />
+      <MetricTile :title='tUi("项目")' :value="projects.length" :sub="tUi(&quot;{0} 容器&quot;, [containerCount])" :icon="Boxes" tone="text-status-ok" />
+      <MetricTile :title='tUi("持久化卷")' :value="volumeCount" :sub="useCmdb ? tUi(&quot;按节点独立计数&quot;) : tUi(&quot;发现的存储绑定&quot;)" :icon="HardDrive" tone="text-violet-300" />
+      <MetricTile v-if="!useCmdb" :title='tUi("关联事件")' :value="alertCount" :sub='tUi("监控告警")' :icon="AlertTriangle" tone="text-status-error" />
+      <MetricTile v-if="!useCmdb" :title='tUi("智能巡检")' :value="inspectionCount" :sub='tUi("巡检档案")' :icon="Bot" tone="text-status-warn" />
     </div>
 
     <!-- 实体关系图谱 -->
     <section v-if="viewMode === 'graph'" class="section-panel flex-1">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="section-title">实体全景拓扑</h2>
-          <p class="mt-1 text-muted">{{ useCmdb ? '节点、项目与持久卷的台账关系' : '节点、项目、持久卷与告警事件的关联网络' }}</p>
+          <h2 class="section-title">{{ tUi("实体全景拓扑") }}</h2>
+          <p class="mt-1 text-muted">{{ useCmdb ? tUi("节点、项目与持久卷的台账关系") : tUi("节点、项目、持久卷与告警事件的关联网络") }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-3 text-xs text-surface-400">
-          <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-sky-400"></span>宿主</span>
-          <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-status-ok"></span>项目</span>
-          <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-violet-400"></span>卷</span>
-          <span v-if="!useCmdb" class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-status-error"></span>告警</span>
+          <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-sky-400"></span>{{ tUi("宿主") }}</span>
+          <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-status-ok"></span>{{ tUi("项目") }}</span>
+          <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-violet-400"></span>{{ tUi("卷") }}</span>
+          <span v-if="!useCmdb" class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-status-error"></span>{{ tUi("告警") }}</span>
         </div>
       </div>
 
-      <Skeleton v-if="loading" variant="table" :rows="4" label="图谱加载中" />
-      <EmptyState v-else-if="!graphNodes.length && !error" icon="Network" title="暂无资产图谱" description="在资产清单同步当前节点后，可查看已记录的资产关系。" />
+      <Skeleton v-if="loading" variant="table" :rows="4" :label='tUi("图谱加载中")' />
+      <EmptyState v-else-if="!graphNodes.length && !error" icon="Network" :title='tUi("暂无资产图谱")' :description='tUi("在资产清单同步当前节点后，可查看已记录的资产关系。")' />
       <ForceGraph
         v-else-if="graphNodes.length"
         :nodes="graphNodes"
@@ -73,19 +72,19 @@
         :show-health-summary="!useCmdb"
         :height="embedded ? 480 : 560"
         default-layout="dag"
-        :lane-titles="{ single: '资产实体', first: useCmdb ? '宿主节点' : '宿主与告警', middle: '项目', last: '存储卷' }"
-        aria-label="运维资产关系图谱"
+        :lane-titles="{ single: tUi(&quot;资产实体&quot;), first: useCmdb ? tUi(&quot;宿主节点&quot;) : tUi(&quot;宿主与告警&quot;), middle: tUi(&quot;项目&quot;), last: tUi(&quot;存储卷&quot;) }"
+        :aria-label='tUi("运维资产关系图谱")'
       />
     </section>
 
     <!-- 按宿主分组的资产血缘树 -->
     <section v-else class="section-panel flex-1 space-y-4">
       <div class="mb-2">
-        <h2 class="section-title">资产层级血缘结构</h2>
-        <p class="mt-1 text-muted">宿主机 ➔ Compose 项目 ➔ 运行容器 ➔ 存储卷与挂载，直观查看链路</p>
+        <h2 class="section-title">{{ tUi("资产层级血缘结构") }}</h2>
+        <p class="mt-1 text-muted">{{ tUi("宿主机 ➔ Compose 项目 ➔ 运行容器 ➔ 存储卷与挂载，直观查看链路") }}</p>
       </div>
 
-      <section v-for="host in hostGroups" :key="host.id" :aria-label="`节点 ${host.name}`" class="rounded-2xl border border-white/10 bg-surface-900/40 p-4 space-y-3">
+      <section v-for="host in hostGroups" :key="host.id" :aria-label="tUi(&quot;节点 {0}&quot;, [host.name])" class="rounded-2xl border border-white/10 bg-surface-900/40 p-4 space-y-3">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2.5">
             <span class="grid h-8 w-8 place-items-center rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/25">
@@ -93,12 +92,11 @@
             </span>
             <div>
               <h3 class="text-sm font-semibold text-surface-100">{{ host.name }}</h3>
-              <p class="text-[11px] text-surface-400 font-mono">{{ host.type || 'unknown' }} · {{ useCmdb ? '台账归属' : host.active ? '当前活跃宿主' : 'Docker 节点' }}</p>
+              <p class="text-[11px] text-surface-400 font-mono">{{ host.type || 'unknown' }} · {{ useCmdb ? tUi("台账归属") : host.active ? tUi("当前活跃宿主") : tUi("Docker 节点") }}</p>
             </div>
           </div>
           <span class="count-badge" :class="host.active ? 'text-status-ok' : 'text-surface-400'">
-            {{ projectsForHost(host).length }} 个项目
-          </span>
+            {{ tUi("{0} 个项目", [projectsForHost(host).length]) }} </span>
         </div>
 
         <!-- 项目卡片网格 -->
@@ -114,16 +112,16 @@
                   <span class="w-2 h-2 rounded-full" :class="p.status === 'running' ? 'bg-status-ok' : p.status === 'partial' ? 'bg-status-warn' : 'bg-surface-500'"></span>
                   <h4 class="text-sm font-semibold text-surface-100 truncate font-mono">{{ p.projectName || p.name }}</h4>
                 </div>
-                <p class="text-[11px] text-surface-400 mt-0.5 truncate">{{ projectStatus(p.status) }} · {{ p.workingDir || '未记录配置路径' }}</p>
+                <p class="text-[11px] text-surface-400 mt-0.5 truncate">{{ projectStatus(p.status) }} · {{ p.workingDir || tUi("未记录配置路径") }}</p>
               </div>
-              <router-link :to="deepLink('/services', { focus: p.id, hostId: p.hostId, from: 'cmdb' })" class="icon-btn text-surface-400 hover:text-surface-100" :title="`进入服务 ${p.projectName}`" :aria-label="`进入服务 ${p.projectName}`">
+              <router-link :to="deepLink('/services', { focus: p.id, hostId: p.hostId, from: 'cmdb' })" class="icon-btn text-surface-400 hover:text-surface-100" :title="tUi(&quot;进入服务 {0}&quot;, [p.projectName])" :aria-label="tUi(&quot;进入服务 {0}&quot;, [p.projectName])">
                 <ChevronRight class="w-4 h-4" />
               </router-link>
             </div>
 
             <!-- 包含容器 -->
             <div class="text-xs space-y-1">
-              <span class="text-surface-400">容器服务 ({{ p.containers?.length || 0 }})：</span>
+              <span class="text-surface-400">{{ tUi("容器服务 ({0})：", [p.containers?.length || 0]) }}</span>
               <div class="flex flex-wrap gap-1">
                 <span
                   v-for="c in (p.containers || []).slice(0, 4)"
@@ -141,44 +139,44 @@
 
             <!-- 数据卷 -->
             <div v-if="projectVolumes(p).length" class="text-xs pt-1 border-t border-white/5">
-              <span class="text-surface-400">存储卷：</span>
+              <span class="text-surface-400">{{ tUi("存储卷：") }}</span>
               <span class="font-mono text-[11px] text-violet-300 ml-1">{{ projectVolumes(p).join(', ') }}</span>
             </div>
           </div>
         </div>
-        <p v-if="!projectsForHost(host).length" class="text-muted">此节点在当前快照中暂无项目。</p>
+        <p v-if="!projectsForHost(host).length" class="text-muted">{{ tUi("此节点在当前快照中暂无项目。") }}</p>
       </section>
     </section>
 
     <!-- 底部实体明细 -->
     <section class="section-panel">
-      <div class="mb-4"><h2 class="section-title">实体资产分布</h2><p class="mt-1 text-muted">当前快照中的节点与项目基础属性</p></div>
+      <div class="mb-4"><h2 class="section-title">{{ tUi("实体资产分布") }}</h2><p class="mt-1 text-muted">{{ tUi("当前快照中的节点与项目基础属性") }}</p></div>
       <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         <div class="rounded-xl border border-surface-800 bg-surface-950/40 p-4">
-          <h3 class="mb-3 flex items-center gap-2 text-sm font-semibold text-sky-300"><Server class="h-4 w-4" />节点 ({{ hosts.length }})</h3>
+          <h3 class="mb-3 flex items-center gap-2 text-sm font-semibold text-sky-300"><Server class="h-4 w-4" />{{ tUi("节点 ({0})", [hosts.length]) }}</h3>
           <div class="space-y-2">
             <div v-for="host in hosts" :key="host.id" class="flex items-center justify-between rounded-lg border border-surface-800 bg-surface-900/60 px-3 py-2">
               <span class="text-sm text-surface-200">{{ host.name }}</span>
-              <span class="count-badge" :class="host.active ? 'text-status-ok' : 'text-surface-400'">{{ host.active ? '活跃' : host.type }}</span>
+              <span class="count-badge" :class="host.active ? 'text-status-ok' : 'text-surface-400'">{{ host.active ? tUi("活跃") : host.type }}</span>
             </div>
           </div>
         </div>
         <div class="rounded-xl border border-surface-800 bg-surface-950/40 p-4">
-          <h3 class="mb-3 flex items-center gap-2 text-sm font-semibold text-status-ok"><Boxes class="h-4 w-4" />项目 ({{ projects.length }})</h3>
+          <h3 class="mb-3 flex items-center gap-2 text-sm font-semibold text-status-ok"><Boxes class="h-4 w-4" />{{ tUi("项目 ({0})", [projects.length]) }}</h3>
           <div class="space-y-2">
             <div v-for="project in projects.slice(0, 6)" :key="project.id" class="flex items-center justify-between rounded-lg border border-surface-800 bg-surface-900/60 px-3 py-2">
               <span class="min-w-0 flex-1 truncate text-sm text-surface-200">{{ project.projectName }}</span>
-              <span class="count-badge" :class="project.status === 'running' ? 'text-status-ok' : 'text-surface-400'">{{ (project.containers?.length || 0) + ' 容器' }}</span>
+              <span class="count-badge" :class="project.status === 'running' ? 'text-status-ok' : 'text-surface-400'">{{ (project.containers?.length || 0) + tUi(" 容器") }}</span>
             </div>
           </div>
         </div>
         <div v-if="!useCmdb" class="rounded-xl border border-surface-800 bg-surface-950/40 p-4">
-          <h3 class="mb-3 flex items-center gap-2 text-sm font-semibold text-status-error"><AlertTriangle class="h-4 w-4" />待处理告警 ({{ alertCount }})</h3>
-          <EmptyState v-if="!alerts.length" compact icon="Bell" title="暂无活动告警" description="可在事件中心查看历史记录。"><router-link to="/events?from=cmdb" class="btn-secondary btn-sm">查看事件</router-link></EmptyState>
+          <h3 class="mb-3 flex items-center gap-2 text-sm font-semibold text-status-error"><AlertTriangle class="h-4 w-4" />{{ tUi("待处理告警 ({0})", [alertCount]) }}</h3>
+          <EmptyState v-if="!alerts.length" compact icon="Bell" :title='tUi("暂无活动告警")' :description='tUi("可在事件中心查看历史记录。")'><router-link to="/events?from=cmdb" class="btn-secondary btn-sm">{{ tUi("查看事件") }}</router-link></EmptyState>
           <div v-else class="space-y-2">
             <div v-for="alert in alerts.slice(0, 4)" :key="alert.id" class="flex items-center gap-2 rounded-lg border border-surface-800 bg-surface-900/60 px-3 py-2">
               <span class="h-2 w-2 shrink-0 rounded-full" :class="alert.priority === 'danger' ? 'bg-status-error' : 'bg-status-warn'"></span>
-              <span class="min-w-0 flex-1 truncate text-xs text-surface-200">{{ alert.title }}</span>
+              <span class="min-w-0 flex-1 truncate text-xs text-surface-200">{{ tUi(alert.title) }}</span>
             </div>
           </div>
         </div>
@@ -188,6 +186,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import MetricTile from '../components/common/MetricTile.vue';
 import { deepLink } from '../lib/deep-links.js';
 const props = defineProps({ embedded: { type: Boolean, default: false } });

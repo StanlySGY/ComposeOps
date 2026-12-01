@@ -1,3 +1,4 @@
+import { currentLocale as uiLocale } from '../../i18n/index.js';
 /**
  * useChartExport.js —— 图表数据导出(CSV / PNG)。
  * 从 InteractiveChart.vue 的 exportToCSV / exportToPNG 拆分。
@@ -24,7 +25,7 @@ export function useChartExport() {
       for (let i = 0; i < maxLength; i++) {
         const row = [];
         const timestamp = visibleDatasets[0]?.visibleData[i]?.timestamp;
-        row.push(timestamp ? new Date(timestamp).toLocaleString('zh-CN') : '');
+        row.push(timestamp ? new Date(timestamp).toLocaleString(uiLocale()) : '');
 
         visibleDatasets.forEach((ds) => {
           const point = ds.visibleData[i];
@@ -37,7 +38,7 @@ export function useChartExport() {
       // Single-metric CSV
       csvContent = '时间,值\n';
       visiblePoints.forEach((point) => {
-        const time = new Date(point.timestamp).toLocaleString('zh-CN');
+        const time = new Date(point.timestamp).toLocaleString(uiLocale());
         csvContent += `${time},${numberValue(point.value).toFixed(2)}\n`;
       });
     }

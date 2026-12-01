@@ -1,5 +1,6 @@
 <template>
   <main class="login-page min-h-dvh relative isolate grid place-items-center overflow-hidden px-4 py-8 sm:px-6">
+    <LanguageSelect class="absolute right-4 top-4 z-20" />
     <div class="login-glow login-glow-one" aria-hidden="true"></div>
     <div class="login-glow login-glow-two" aria-hidden="true"></div>
     <div class="login-layout relative z-10 grid w-full max-w-6xl items-center gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-20">
@@ -8,14 +9,13 @@
           <BrandMark class="login-brand-mark" />
           <div>
             <p class="text-lg font-semibold tracking-tight text-surface-100">ComposeOps</p>
-            <p class="mt-0.5 text-xs text-surface-400">你的容器运维工作台</p>
+            <p class="mt-0.5 text-xs text-surface-400">{{ tUi("你的容器运维工作台") }}</p>
           </div>
         </div>
-        <p class="mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-blue-300">一处掌控，清晰运维</p>
-        <h2 class="max-w-xl text-4xl font-semibold leading-[1.2] tracking-tight text-surface-50 xl:text-5xl">
-          让复杂的容器运维，<span class="login-headline-accent">回归简单。</span>
+        <p class="mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-blue-300">{{ tUi("一处掌控，清晰运维") }}</p>
+        <h2 class="max-w-xl text-4xl font-semibold leading-[1.2] tracking-tight text-surface-50 xl:text-5xl"> {{ tUi("让复杂的容器运维，") }}<span class="login-headline-accent">{{ tUi("回归简单。") }}</span>
         </h2>
-        <p class="mt-5 max-w-lg text-sm leading-7 text-surface-400">集中查看服务状态、管理 Compose 配置、追踪日志与自动化任务。先看清状态，再安全地执行操作。</p>
+        <p class="mt-5 max-w-lg text-sm leading-7 text-surface-400">{{ tUi("集中查看服务状态、管理 Compose 配置、追踪日志与自动化任务。先看清状态，再安全地执行操作。") }}</p>
         <div class="login-visual" aria-hidden="true">
           <picture v-if="!illustrationFailed" class="login-illustration">
             <source media="(min-width: 1024px)" :srcset="`${clusterSmall} 720w, ${clusterLarge} 1200w`" sizes="(min-width: 1280px) 688px, 520px" type="image/webp" />
@@ -26,13 +26,13 @@
         <div class="login-features grid max-w-lg grid-cols-3 gap-4">
           <div v-for="feature in features" :key="feature.title" class="login-feature">
             <component :is="feature.icon" class="mb-2.5 h-4 w-4 text-blue-300" />
-            <p class="text-xs font-medium text-surface-200">{{ feature.title }}</p>
+            <p class="text-xs font-medium text-surface-200">{{ tUi(feature.title) }}</p>
             <p class="mt-1 text-[11px] leading-4 text-surface-400">{{ feature.description }}</p>
           </div>
         </div>
         <div class="mt-7 flex items-center gap-2 text-xs text-surface-400">
           <ShieldCheck class="h-4 w-4 text-status-ok" />
-          <span>团队运维控制台 · 独立账号验证</span>
+          <span>{{ tUi("团队运维控制台 · 独立账号验证") }}</span>
         </div>
       </section>
 
@@ -42,42 +42,42 @@
             <BrandMark class="login-brand-mark login-brand-mark-small" />
             <p class="text-xl font-semibold tracking-tight">ComposeOps</p>
           </div>
-          <p class="mt-2 text-sm text-surface-400">Docker 运维控制台</p>
+          <p class="mt-2 text-sm text-surface-400">{{ tUi("Docker 运维控制台") }}</p>
         </div>
         <div class="mb-6 flex items-start justify-between gap-4">
           <div>
-            <p class="login-form-eyebrow"><span aria-hidden="true"></span>安全访问 · 授权工作区</p>
-            <h1 id="login-title" class="mt-2 text-2xl font-semibold tracking-tight text-surface-50">{{ auth.setupRequired ? '创建管理员' : '欢迎回来' }}</h1>
+            <p class="login-form-eyebrow"><span aria-hidden="true"></span>{{ tUi("安全访问 · 授权工作区") }}</p>
+            <h1 id="login-title" class="mt-2 text-2xl font-semibold tracking-tight text-surface-50">{{ auth.setupRequired ? tUi("创建管理员") : tUi("欢迎回来") }}</h1>
             <p class="mt-2 text-sm leading-6 text-surface-400">
-              {{ auth.setupRequired ? '设置管理员密码，完成控制台初始化。' : '验证身份后，继续管理你的容器服务。' }}
+              {{ auth.setupRequired ? tUi("设置管理员密码，完成控制台初始化。") : tUi("验证身份后，继续管理你的容器服务。") }}
             </p>
           </div>
           <span class="login-lock-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-surface-700/70 bg-surface-950/70 text-surface-300"><ShieldCheck class="h-5 w-5" /></span>
         </div>
         <form class="space-y-5" :aria-busy="loading" @submit.prevent="submit">
-          <label v-if="!auth.setupRequired" class="block text-sm">账号<input v-model="username" class="input mt-1 w-full" autocomplete="username" required maxlength="40" placeholder="admin 或管理员分配的账号" /></label>
+          <label v-if="!auth.setupRequired" class="block text-sm">{{ tUi("账号") }}<input v-model="username" class="input mt-1 w-full" autocomplete="username" required maxlength="40" :placeholder='tUi("admin 或管理员分配的账号")' /></label>
           <div>
-            <label for="admin-password" class="mb-1.5 block text-xs font-medium text-surface-300">密码</label>
-            <div class="password-field"><input id="admin-password" v-model="password" class="input w-full" :type="showPassword ? 'text' : 'password'" :autocomplete="auth.setupRequired ? 'new-password' : 'current-password'" :aria-invalid="!!error" :aria-describedby="error ? 'login-error' : capsLock ? 'caps-lock-hint' : undefined" required minlength="10" autofocus :placeholder="auth.setupRequired ? '至少 10 个字符' : '输入账号密码'" @keydown="updateCapsLock" @keyup="updateCapsLock" @blur="capsLock = false" /><button type="button" class="password-visibility" :aria-label="showPassword ? '隐藏密码' : '显示密码'" :aria-pressed="showPassword" @click="showPassword = !showPassword"><EyeOff v-if="showPassword" :size="17" /><Eye v-else :size="17" /></button></div>
-            <p v-if="capsLock" id="caps-lock-hint" class="mt-2 flex items-center gap-1.5 text-xs text-status-warn" role="status"><ArrowUp :size="13" />大写锁定已开启</p>
+            <label for="admin-password" class="mb-1.5 block text-xs font-medium text-surface-300">{{ tUi("密码") }}</label>
+            <div class="password-field"><input id="admin-password" v-model="password" class="input w-full" :type="showPassword ? 'text' : 'password'" :autocomplete="auth.setupRequired ? 'new-password' : 'current-password'" :aria-invalid="!!error" :aria-describedby="error ? 'login-error' : capsLock ? 'caps-lock-hint' : undefined" required minlength="10" autofocus :placeholder="auth.setupRequired ? tUi(&quot;至少 10 个字符&quot;) : tUi(&quot;输入账号密码&quot;)" @keydown="updateCapsLock" @keyup="updateCapsLock" @blur="capsLock = false" /><button type="button" class="password-visibility" :aria-label="showPassword ? tUi(&quot;隐藏密码&quot;) : tUi(&quot;显示密码&quot;)" :aria-pressed="showPassword" @click="showPassword = !showPassword"><EyeOff v-if="showPassword" :size="17" /><Eye v-else :size="17" /></button></div>
+            <p v-if="capsLock" id="caps-lock-hint" class="mt-2 flex items-center gap-1.5 text-xs text-status-warn" role="status"><ArrowUp :size="13" />{{ tUi("大写锁定已开启") }}</p>
           </div>
           <label v-if="auth.setupRequired" class="block">
-            <span class="mb-1.5 block text-xs font-medium text-surface-300">确认密码</span>
-            <input v-model="confirm" class="input w-full" type="password" autocomplete="new-password" required minlength="10" aria-label="再次输入管理员密码" placeholder="再次输入管理员密码" />
+            <span class="mb-1.5 block text-xs font-medium text-surface-300">{{ tUi("确认密码") }}</span>
+            <input v-model="confirm" class="input w-full" type="password" autocomplete="new-password" required minlength="10" :aria-label='tUi("再次输入管理员密码")' :placeholder='tUi("再次输入管理员密码")' />
           </label>
           <label v-if="auth.setupRequired" class="block">
-            <span class="mb-1.5 block text-xs font-medium text-surface-300">引导令牌 <span class="font-normal text-surface-400">（如服务端已配置）</span></span>
-            <input v-model="setupToken" class="input w-full" type="password" autocomplete="one-time-code" aria-label="未配置时可留空" placeholder="未配置时可留空" />
-            <span class="mt-1.5 block text-[11px] leading-5 text-surface-400">如需令牌，请从服务端配置或启动日志中获取。</span>
+            <span class="mb-1.5 block text-xs font-medium text-surface-300">{{ tUi("引导令牌") }} <span class="font-normal text-surface-400">{{ tUi("（如服务端已配置）") }}</span></span>
+            <input v-model="setupToken" class="input w-full" type="password" autocomplete="one-time-code" :aria-label='tUi("未配置时可留空")' :placeholder='tUi("未配置时可留空")' />
+            <span class="mt-1.5 block text-[11px] leading-5 text-surface-400">{{ tUi("如需令牌，请从服务端配置或启动日志中获取。") }}</span>
           </label>
-          <p id="login-error" v-if="error" class="rounded-lg border border-status-error/25 bg-status-error/15 px-3 py-2.5 text-sm text-status-error" role="alert" aria-live="polite">{{ error }}</p>
+          <p id="login-error" v-if="error" class="rounded-lg border border-status-error/25 bg-status-error/15 px-3 py-2.5 text-sm text-status-error" role="alert" aria-live="polite">{{ tUi(error) }}</p>
           <button class="login-submit btn-primary min-h-11 w-full justify-center rounded-xl" :disabled="loading">
             <span v-if="loading" class="loading-mark login-loading-mark" aria-hidden="true"></span>
             <LogIn v-else class="h-4 w-4" />
-            {{ loading ? '正在验证…' : (auth.setupRequired ? '完成初始化' : '安全登录') }}
+            {{ loading ? tUi("正在验证…") : (auth.setupRequired ? tUi("完成初始化") : tUi("安全登录")) }}
           </button>
         </form>
-        <p class="mt-6 border-t border-surface-800 pt-4 text-center text-[11px] leading-5 text-surface-400">每个成员使用独立账号。请勿在共享设备上保存凭据。</p>
+        <p class="mt-6 border-t border-surface-800 pt-4 text-center text-[11px] leading-5 text-surface-400">{{ tUi("每个成员使用独立账号。请勿在共享设备上保存凭据。") }}</p>
       </section>
     </div>
     <p class="absolute bottom-3 left-0 right-0 px-4 text-center text-[10px] tracking-wide text-surface-400">COMPOSEOPS <span class="mx-1.5">·</span> DOCKER COMPOSE WORKSPACE</p>
@@ -85,6 +85,9 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+import LanguageSelect from '../components/common/LanguageSelect.vue';
+
 import { ref } from 'vue';
 import { ArrowUp, Eye, EyeOff, LogIn, ShieldCheck, Activity, FileCode2, ScrollText } from 'lucide-vue-next';
 import { useAuthStore } from '../stores/auth.js';

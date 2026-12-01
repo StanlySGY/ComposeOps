@@ -3,55 +3,57 @@
     <aside ref="activityDialog" class="activity-drawer z-51" role="dialog" aria-modal="true" aria-labelledby="project-activity-title" tabindex="-1" @keydown="trapActivityTab">
       <header class="flex items-start gap-3 border-b border-surface-800 px-4 py-4">
         <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/15 text-status-info"><History class="h-5 w-5" /></div>
-        <div class="min-w-0 flex-1"><h2 id="project-activity-title" class="truncate font-mono text-base font-semibold text-surface-100">{{ project.projectName }}</h2><p class="mt-0.5 text-muted">活动记录与配置版本</p></div>
-        <button class="icon-btn" title="关闭" aria-label="关闭项目活动" :disabled="restoring" @click="close"><X class="h-4 w-4" /></button>
+        <div class="min-w-0 flex-1"><h2 id="project-activity-title" class="truncate font-mono text-base font-semibold text-surface-100">{{ project.projectName }}</h2><p class="mt-0.5 text-muted">{{ tUi("活动记录与配置版本") }}</p></div>
+        <button class="icon-btn" :title='tUi("关闭")' :aria-label='tUi("关闭项目活动")' :disabled="restoring" @click="close"><X class="h-4 w-4" /></button>
       </header>
-      <div class="tabs px-4 pt-2" role="tablist" aria-label="项目活动内容" @keydown="handleTabKeydown">
-        <button id="project-activity-tab-activity" role="tab" data-tab="activity" aria-controls="project-activity-panel" :aria-selected="tab === 'activity'" :tabindex="tab === 'activity' ? 0 : -1" :class="{ active: tab === 'activity' }" @click="tab = 'activity'"><Activity class="h-4 w-4" />活动 <span class="count-badge">{{ hasData ? operations.length : '—' }}</span></button>
-        <button id="project-activity-tab-versions" role="tab" data-tab="versions" aria-controls="project-activity-panel" :aria-selected="tab === 'versions'" :tabindex="tab === 'versions' ? 0 : -1" :class="{ active: tab === 'versions' }" @click="tab = 'versions'"><FileClock class="h-4 w-4" />配置版本 <span class="count-badge">{{ hasData ? backups.length : '—' }}</span></button>
+      <div class="tabs px-4 pt-2" role="tablist" :aria-label='tUi("项目活动内容")' @keydown="handleTabKeydown">
+        <button id="project-activity-tab-activity" role="tab" data-tab="activity" aria-controls="project-activity-panel" :aria-selected="tab === 'activity'" :tabindex="tab === 'activity' ? 0 : -1" :class="{ active: tab === 'activity' }" @click="tab = 'activity'"><Activity class="h-4 w-4" />{{ tUi("活动") }} <span class="count-badge">{{ hasData ? operations.length : '—' }}</span></button>
+        <button id="project-activity-tab-versions" role="tab" data-tab="versions" aria-controls="project-activity-panel" :aria-selected="tab === 'versions'" :tabindex="tab === 'versions' ? 0 : -1" :class="{ active: tab === 'versions' }" @click="tab = 'versions'"><FileClock class="h-4 w-4" />{{ tUi("配置版本") }} <span class="count-badge">{{ hasData ? backups.length : '—' }}</span></button>
       </div>
       <div id="project-activity-panel" class="min-h-0 flex-1 overflow-y-auto p-4 space-y-3" role="tabpanel" :aria-labelledby="`project-activity-tab-${tab}`" :aria-busy="loading">
         <section v-if="restoreResult" ref="restoreFeedback" class="activity-restore-result" tabindex="-1" role="status" aria-live="polite">
-          <CircleCheck class="h-5 w-5 shrink-0 text-status-ok" /><div class="min-w-0"><h3 class="text-sm font-medium text-surface-100">配置文件已恢复，尚未应用到容器</h3><p class="mt-1 text-xs leading-5 text-surface-300">{{ shortName(restoreResult.filePath) }} · 返回项目后，选择「更多操作 → 应用配置 / 启动」并检查运行状态。</p><div class="mt-3 flex flex-wrap gap-2"><button class="btn-secondary btn-sm" @click="close">返回项目应用配置</button><router-link class="btn-ghost btn-sm" :to="editorLink" @click="close">查看恢复后的配置<ArrowRight class="h-3.5 w-3.5" /></router-link></div></div>
+          <CircleCheck class="h-5 w-5 shrink-0 text-status-ok" /><div class="min-w-0"><h3 class="text-sm font-medium text-surface-100">{{ tUi("配置文件已恢复，尚未应用到容器") }}</h3><p class="mt-1 text-xs leading-5 text-surface-300">{{ tUi("{0} · 返回项目后，选择「更多操作 → 应用配置 / 启动」并检查运行状态。", [shortName(restoreResult.filePath)]) }}</p><div class="mt-3 flex flex-wrap gap-2"><button class="btn-secondary btn-sm" @click="close">{{ tUi("返回项目应用配置") }}</button><router-link class="btn-ghost btn-sm" :to="editorLink" @click="close">{{ tUi("查看恢复后的配置") }}<ArrowRight class="h-3.5 w-3.5" /></router-link></div></div>
         </section>
-        <div v-if="error" class="activity-load-error"><p class="alert-error" role="alert">{{ error }}</p><button class="btn-secondary btn-sm mt-2" :disabled="loading || restoring" @click="load">重试</button></div>
+        <div v-if="error" class="activity-load-error"><p class="alert-error" role="alert">{{ tUi(error) }}</p><button class="btn-secondary btn-sm mt-2" :disabled="loading || restoring" @click="load">{{ tUi("重试") }}</button></div>
         <div v-if="loading && !hasData" class="flex min-h-32 flex-col items-center justify-center gap-3 text-surface-400">
-        <span class="loading-mark" aria-hidden="true"></span><span class="text-sm" role="status" aria-live="polite" aria-atomic="true">正在加载项目活动...</span>
+        <span class="loading-mark" aria-hidden="true"></span><span class="text-sm" role="status" aria-live="polite" aria-atomic="true">{{ tUi("正在加载项目活动...") }}</span>
       </div>
         <div v-if="hasData && tab === 'activity'" class="activity-list">
           <button v-for="item in operations" :key="item.id" class="activity-item" @click="selectedOperation = item">
             <span class="timeline-dot" aria-hidden="true" :class="item.status === 'success' ? 'success' : item.status === 'failed' ? 'failed' : ''"></span>
-            <span class="min-w-0 flex-1"><span class="activity-item-heading"><strong>{{ actionLabel(item.action) }}</strong><time :datetime="parseTimestamp(item.createdAt)?.toISOString()" :title="formatTime(item.createdAt)">{{ formatRelative(item.createdAt) }}</time></span><span class="activity-status" :class="item.status === 'success' ? 'text-status-ok' : item.status === 'failed' ? 'text-status-error' : 'text-surface-300'">{{ statusLabel(item.status) }}</span><small>{{ operationSummary(item) }}</small></span>
+            <span class="min-w-0 flex-1"><span class="activity-item-heading"><strong>{{ tUi(actionLabel(item.action)) }}</strong><time :datetime="parseTimestamp(item.createdAt)?.toISOString()" :title="formatTime(item.createdAt)">{{ formatRelative(item.createdAt) }}</time></span><span class="activity-status" :class="item.status === 'success' ? 'text-status-ok' : item.status === 'failed' ? 'text-status-error' : 'text-surface-300'">{{ tUi(statusLabel(item.status)) }}</span><small>{{ operationSummary(item) }}</small></span>
             <ChevronRight class="h-4 w-4 shrink-0 text-surface-400" />
           </button>
-          <EmptyState v-if="!operations.length" icon="History" compact title="该项目暂无操作记录" description="对项目执行启动、停止等操作后会显示在这里" />
+          <EmptyState v-if="!operations.length" icon="History" compact :title='tUi("该项目暂无操作记录")' :description='tUi("对项目执行启动、停止等操作后会显示在这里")' />
         </div>
         <div v-else-if="hasData && tab === 'versions'" class="space-y-3">
-          <p class="activity-version-guide"><FileClock class="h-4 w-4 shrink-0 text-status-info" /><span>配置版本保留文件快照。恢复后还需应用配置，运行中的容器才会更新。</span></p>
+          <p class="activity-version-guide"><FileClock class="h-4 w-4 shrink-0 text-status-info" /><span>{{ tUi("配置版本保留文件快照。恢复后还需应用配置，运行中的容器才会更新。") }}</span></p>
           <article v-for="backup in backups" :key="backup.id" class="version-card">
-            <div class="flex items-start gap-3"><span class="version-icon"><FileCode2 class="h-4 w-4" /></span><div class="min-w-0 flex-1"><strong class="break-all">{{ shortName(backup.filePath) }}</strong><p class="mt-1 text-xs text-surface-400">{{ reasonLabel(backup.reason) }} · {{ backup.size }} 字符</p><p class="mt-1 text-xs tabular-nums text-surface-300">{{ formatTime(backup.createdAt) }}</p></div></div>
-            <details class="activity-version-path"><summary>文件位置<ChevronRight class="h-3.5 w-3.5" /></summary><p>{{ backup.filePath }}</p></details>
-            <div class="activity-version-actions"><router-link class="btn-ghost" :to="editorLink" @click="close"><Eye class="h-4 w-4" />打开编辑器</router-link><button class="btn-secondary" :disabled="restoring || !project.editable" :title="project.editable ? '恢复到该版本' : '项目未启用 Compose 编辑能力'" @click="restore(backup)"><Undo2 class="h-4 w-4" />恢复</button></div>
+            <div class="flex items-start gap-3"><span class="version-icon"><FileCode2 class="h-4 w-4" /></span><div class="min-w-0 flex-1"><strong class="break-all">{{ shortName(backup.filePath) }}</strong><p class="mt-1 text-xs text-surface-400">{{ tUi("{0} · {1} 字符", [tUi(reasonLabel(backup.reason)), backup.size]) }}</p><p class="mt-1 text-xs tabular-nums text-surface-300">{{ formatTime(backup.createdAt) }}</p></div></div>
+            <details class="activity-version-path"><summary>{{ tUi("文件位置") }}<ChevronRight class="h-3.5 w-3.5" /></summary><p>{{ backup.filePath }}</p></details>
+            <div class="activity-version-actions"><router-link class="btn-ghost" :to="editorLink" @click="close"><Eye class="h-4 w-4" />{{ tUi("打开编辑器") }}</router-link><button class="btn-secondary" :disabled="restoring || !project.editable" :title="project.editable ? tUi(&quot;恢复到该版本&quot;) : tUi(&quot;项目未启用 Compose 编辑能力&quot;)" @click="restore(backup)"><Undo2 class="h-4 w-4" />{{ tUi("恢复") }}</button></div>
           </article>
-          <EmptyState v-if="!backups.length" icon="FileClock" compact title="暂无配置备份" description="保存配置后会自动生成版本历史" />
+          <EmptyState v-if="!backups.length" icon="FileClock" compact :title='tUi("暂无配置备份")' :description='tUi("保存配置后会自动生成版本历史")' />
         </div>
       </div>
-      <footer class="flex items-center justify-between gap-2 border-t border-surface-800 px-4 py-3 text-muted"><span>保留最近 20 个配置版本</span><button class="btn-ghost" :disabled="loading || restoring" @click="load"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />刷新</button></footer>
+      <footer class="flex items-center justify-between gap-2 border-t border-surface-800 px-4 py-3 text-muted"><span>{{ tUi("保留最近 20 个配置版本") }}</span><button class="btn-ghost" :disabled="loading || restoring" @click="load"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }}</button></footer>
     </aside>
   </div>
 
   <BaseModal
     :show="!!selectedOperation"
-    :title="selectedOperation ? `${actionLabel(selectedOperation.action)} · ${formatTime(selectedOperation.createdAt)}` : ''"
+    :title="tUi(selectedOperation ? `${actionLabel(selectedOperation.action)} · ${formatTime(selectedOperation.createdAt)}` : '')"
     body-class="p-0"
     @close="selectedOperation = null"
   >
     <pre class="terminal-output max-h-[65vh] min-h-48">{{ selectedOperation?.detail || '该操作没有附加输出。' }}</pre>
   </BaseModal>
-  <ConfirmDialog :show="!!restoreTarget" title="恢复配置版本" :message="restoreMessage" tone="warning" confirm-text="确认恢复" :busy="restoring" @confirm="confirmRestore" @cancel="restoreTarget = null"><p v-if="restoreError" class="alert-error" role="alert">{{ restoreError }}</p></ConfirmDialog>
+  <ConfirmDialog :show="!!restoreTarget" :title='tUi("恢复配置版本")' :message="tUi(restoreMessage)" tone="warning" :confirm-text='tUi("确认恢复")' :busy="restoring" @confirm="confirmRestore" @cancel="restoreTarget = null"><p v-if="restoreError" class="alert-error" role="alert">{{ restoreError }}</p></ConfirmDialog>
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import { deepLink } from '../lib/deep-links.js';
 import { formatTimestamp, parseTimestamp } from '../lib/date-time.js';
 import { handleTablistKeydown } from '../lib/tablist-keyboard.js';

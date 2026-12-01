@@ -2,124 +2,113 @@
   <div class="space-y-4">
     <div class="page-header">
       <div>
-        <h2 class="section-title">Agent 持久化策略</h2>
-        <p class="page-subtitle">策略组跨重启保留；拒绝规则优先，策略不替代权限校验或关键操作的人工确认。</p>
+        <h2 class="section-title">{{ tUi("Agent 持久化策略") }}</h2>
+        <p class="page-subtitle">{{ tUi("策略组跨重启保留；拒绝规则优先，策略不替代权限校验或关键操作的人工确认。") }}</p>
       </div>
       <button class="btn-secondary" :disabled="loading" @click="load">
-        <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />刷新
-      </button>
+        <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }} </button>
     </div>
 
-    <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="alert-success" role="status" aria-live="polite">{{ notice }}</p>
+    <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}</p>
+    <p v-if="notice" class="alert-success" role="status" aria-live="polite">{{ tUi(notice) }}</p>
 
     <section class="section-panel space-y-3">
       <div>
-        <h3 class="section-title">策略组</h3>
-        <p class="text-muted mt-1">停用策略组会同时停用其中所有规则，但不删除历史审计。</p>
+        <h3 class="section-title">{{ tUi("策略组") }}</h3>
+        <p class="text-muted mt-1">{{ tUi("停用策略组会同时停用其中所有规则，但不删除历史审计。") }}</p>
       </div>
       <form class="grid gap-2 sm:grid-cols-[1fr_2fr_auto] sm:items-end" @submit.prevent="createGroup">
-        <label class="block text-xs text-surface-400">新策略组名称
-          <input v-model="groupForm.name" class="input mt-1" maxlength="80" required aria-label="例如：生产环境保护" placeholder="例如：生产环境保护" />
+        <label class="block text-xs text-surface-400">{{ tUi("新策略组名称") }} <input v-model="groupForm.name" class="input mt-1" maxlength="80" required :aria-label='tUi("例如：生产环境保护")' :placeholder='tUi("例如：生产环境保护")' />
         </label>
-        <label class="block text-xs text-surface-400">说明
-          <input v-model="groupForm.description" class="input mt-1" maxlength="500" aria-label="适用范围或运维约定" placeholder="适用范围或运维约定" />
+        <label class="block text-xs text-surface-400">{{ tUi("说明") }} <input v-model="groupForm.description" class="input mt-1" maxlength="500" :aria-label='tUi("适用范围或运维约定")' :placeholder='tUi("适用范围或运维约定")' />
         </label>
-        <button class="btn-primary" type="submit" :disabled="saving || !groupForm.name.trim()"><Plus class="h-4 w-4" />创建策略组</button>
+        <button class="btn-primary" type="submit" :disabled="saving || !groupForm.name.trim()"><Plus class="h-4 w-4" />{{ tUi("创建策略组") }}</button>
       </form>
       <div v-if="groups.length" class="grid gap-2 md:grid-cols-2">
         <div v-for="group in groups" :key="group.id" class="rounded-xl border p-3" :class="selectedGroupId === group.id ? 'border-accent/60 bg-accent/5' : 'border-surface-800 bg-surface-950/30'">
           <div class="flex items-start gap-3">
-            <input type="radio" name="agent-policy-group" :aria-label="'选择策略组 ' + group.name" :checked="selectedGroupId === group.id" @change="selectedGroupId = group.id" />
+            <input type="radio" name="agent-policy-group" :aria-label="tUi(&quot;选择策略组 &quot;) + group.name" :checked="selectedGroupId === group.id" @change="selectedGroupId = group.id" />
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-medium text-surface-100">{{ group.name }}</span>
-                <span class="status-badge" :class="group.enabled ? 'bg-status-ok/10 text-status-ok' : 'bg-surface-800 text-surface-400'">{{ group.enabled ? '已启用' : '已停用' }}</span>
+                <span class="status-badge" :class="group.enabled ? 'bg-status-ok/10 text-status-ok' : 'bg-surface-800 text-surface-400'">{{ group.enabled ? tUi("已启用") : tUi("已停用") }}</span>
               </div>
-              <p class="mt-1 break-words text-xs text-surface-400">{{ group.description || '未填写说明' }} · {{ group.ruleCount }} 条规则</p>
+              <p class="mt-1 break-words text-xs text-surface-400">{{ tUi("{0} · {1} 条规则", [group.description || tUi("未填写说明"), group.ruleCount]) }}</p>
             </div>
-            <button class="icon-btn" :aria-label="(group.enabled ? '停用' : '启用') + '策略组 ' + group.name" :title="group.enabled ? '停用' : '启用'" @click="toggleGroup(group)">
+            <button class="icon-btn" :aria-label="(group.enabled ? tUi(&quot;停用&quot;) : tUi(&quot;启用&quot;)) + tUi(&quot;策略组 &quot;) + group.name" :title="group.enabled ? tUi(&quot;停用&quot;) : tUi(&quot;启用&quot;)" @click="toggleGroup(group)">
               <ShieldCheck class="h-4 w-4" />
             </button>
-            <button class="icon-btn" :aria-label="'删除策略组 ' + group.name" title="删除策略组" @click="removeGroup(group)"><Trash2 class="h-4 w-4" /></button>
+            <button class="icon-btn" :aria-label="tUi(&quot;删除策略组 &quot;) + group.name" :title='tUi("删除策略组")' @click="removeGroup(group)"><Trash2 class="h-4 w-4" /></button>
           </div>
         </div>
       </div>
-      <EmptyState v-else compact icon="ShieldCheck" title="尚无策略组" description="填写上方名称创建策略组，再添加工具规则；空策略组不改变审批行为。" />
+      <EmptyState v-else compact icon="ShieldCheck" :title='tUi("尚无策略组")' :description='tUi("填写上方名称创建策略组，再添加工具规则；空策略组不改变审批行为。")' />
     </section>
 
     <section class="section-panel space-y-3">
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 class="section-title">规则管理</h3>
-          <p class="text-muted mt-1">工具名与项目 ID 精确匹配；参数 JSON 采用字段子集精确匹配，不支持正则和任意命令表达式。</p>
+          <h3 class="section-title">{{ tUi("规则管理") }}</h3>
+          <p class="text-muted mt-1">{{ tUi("工具名与项目 ID 精确匹配；参数 JSON 采用字段子集精确匹配，不支持正则和任意命令表达式。") }}</p>
         </div>
-        <span class="status-badge bg-status-error/10 text-status-error">Deny 优先</span>
+        <span class="status-badge bg-status-error/10 text-status-error">{{ tUi("Deny 优先") }}</span>
       </div>
-      <p v-if="!groups.length" class="text-sm text-surface-400">请先创建策略组。</p>
+      <p v-if="!groups.length" class="text-sm text-surface-400">{{ tUi("请先创建策略组。") }}</p>
       <template v-else>
         <form class="space-y-3 rounded-xl border border-surface-800 bg-surface-950/30 p-3" @submit.prevent="createRule">
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <label class="block text-xs text-surface-400">所属策略组
-              <select v-model="ruleForm.groupId" class="input mt-1" required aria-label="新规则所属策略组">
-                <option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}{{ group.enabled ? '' : '（已停用）' }}</option>
+            <label class="block text-xs text-surface-400">{{ tUi("所属策略组") }} <select v-model="ruleForm.groupId" class="input mt-1" required :aria-label='tUi("新规则所属策略组")'>
+                <option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}{{ group.enabled ? '' : tUi("（已停用）") }}</option>
               </select>
             </label>
-            <label class="block text-xs text-surface-400">规则名称
-              <input v-model="ruleForm.name" class="input mt-1" maxlength="100" required aria-label="例如：禁止删除生产卷" placeholder="例如：禁止删除生产卷" />
+            <label class="block text-xs text-surface-400">{{ tUi("规则名称") }} <input v-model="ruleForm.name" class="input mt-1" maxlength="100" required :aria-label='tUi("例如：禁止删除生产卷")' :placeholder='tUi("例如：禁止删除生产卷")' />
             </label>
-            <label class="block text-xs text-surface-400">效果
-              <select v-model="ruleForm.effect" class="input mt-1" aria-label="策略规则效果">
-                <option value="deny">拒绝（不能被确认覆盖）</option>
-                <option value="allow">允许（仅低/中风险可免逐次确认）</option>
+            <label class="block text-xs text-surface-400">{{ tUi("效果") }} <select v-model="ruleForm.effect" class="input mt-1" :aria-label='tUi("策略规则效果")'>
+                <option value="deny">{{ tUi("拒绝（不能被确认覆盖）") }}</option>
+                <option value="allow">{{ tUi("允许（仅低/中风险可免逐次确认）") }}</option>
               </select>
             </label>
-            <label class="block text-xs text-surface-400">工具名（完整名称或 *）
-              <input v-model="ruleForm.toolName" class="input mt-1 font-mono" maxlength="128" required aria-label="compose.ps 或 *" placeholder="compose.ps 或 *" />
+            <label class="block text-xs text-surface-400">{{ tUi("工具名（完整名称或 *）") }} <input v-model="ruleForm.toolName" class="input mt-1 font-mono" maxlength="128" required :aria-label='tUi("compose.ps 或 *")' :placeholder='tUi("compose.ps 或 *")' />
             </label>
-            <label class="block text-xs text-surface-400">项目 ID（精确值或 *）
-              <input v-model="ruleForm.projectId" class="input mt-1 font-mono" maxlength="200" required aria-label="project-id 或 *" placeholder="project-id 或 *" />
+            <label class="block text-xs text-surface-400">{{ tUi("项目 ID（精确值或 *）") }} <input v-model="ruleForm.projectId" class="input mt-1 font-mono" maxlength="200" required :aria-label='tUi("project-id 或 *")' :placeholder='tUi("project-id 或 *")' />
             </label>
-            <label class="block text-xs text-surface-400">优先级（越小越先匹配）
-              <input v-model.number="ruleForm.priority" type="number" min="-1000" max="1000" step="1" class="input mt-1" required />
+            <label class="block text-xs text-surface-400">{{ tUi("优先级（越小越先匹配）") }} <input v-model.number="ruleForm.priority" type="number" min="-1000" max="1000" step="1" class="input mt-1" required />
             </label>
           </div>
-          <label class="block text-xs text-surface-400">参数匹配 JSON（字段必须全部满足；留空对象表示不限制参数）
-            <textarea v-model="ruleForm.parametersText" class="input mt-1 font-mono" rows="3" spellcheck="false" aria-label="参数匹配 JSON"></textarea>
+          <label class="block text-xs text-surface-400">{{ tUi("参数匹配 JSON（字段必须全部满足；留空对象表示不限制参数）") }} <textarea v-model="ruleForm.parametersText" class="input mt-1 font-mono" rows="3" spellcheck="false" :aria-label='tUi("参数匹配 JSON")'></textarea>
           </label>
-          <label class="block text-xs text-surface-400">命中原因（写入审计）
-            <input v-model="ruleForm.reason" class="input mt-1" maxlength="500" aria-label="例如：生产环境禁止执行破坏性操作" placeholder="例如：生产环境禁止执行破坏性操作" />
+          <label class="block text-xs text-surface-400">{{ tUi("命中原因（写入审计）") }} <input v-model="ruleForm.reason" class="input mt-1" maxlength="500" :aria-label='tUi("例如：生产环境禁止执行破坏性操作")' :placeholder='tUi("例如：生产环境禁止执行破坏性操作")' />
           </label>
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <label class="inline-flex items-center gap-2 text-sm text-surface-300"><input v-model="ruleForm.enabled" type="checkbox" />创建后立即启用</label>
-            <button class="btn-primary" type="submit" :disabled="saving || !ruleForm.name.trim() || !ruleForm.groupId"><Plus class="h-4 w-4" />添加规则</button>
+            <label class="inline-flex items-center gap-2 text-sm text-surface-300"><input v-model="ruleForm.enabled" type="checkbox" />{{ tUi("创建后立即启用") }}</label>
+            <button class="btn-primary" type="submit" :disabled="saving || !ruleForm.name.trim() || !ruleForm.groupId"><Plus class="h-4 w-4" />{{ tUi("添加规则") }}</button>
           </div>
-          <p class="text-xs text-status-warn">安全边界：敏感字段和值会被拒绝保存；所有拒绝规则先于允许规则；允许规则不能跳过 critical 确认或服务端权限检查。</p>
+          <p class="text-xs text-status-warn">{{ tUi("安全边界：敏感字段和值会被拒绝保存；所有拒绝规则先于允许规则；允许规则不能跳过 critical 确认或服务端权限检查。") }}</p>
         </form>
 
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>规则</th><th>效果 / 范围</th><th>匹配条件</th><th>状态</th><th>操作</th></tr></thead>
+            <thead><tr><th>{{ tUi("规则") }}</th><th>{{ tUi("效果 / 范围") }}</th><th>{{ tUi("匹配条件") }}</th><th>{{ tUi("状态") }}</th><th>{{ tUi("操作") }}</th></tr></thead>
             <tbody>
               <tr v-for="rule in rules" :key="rule.id">
                 <td class="min-w-40">
                   <div class="font-medium text-surface-100">{{ rule.name }}</div>
-                  <div class="mt-1 text-xs text-surface-400">{{ rule.groupName }} · 优先级 {{ rule.priority }}</div>
+                  <div class="mt-1 text-xs text-surface-400">{{ tUi("{0} · 优先级 {1}", [rule.groupName, rule.priority]) }}</div>
                   <div v-if="rule.reason" class="mt-1 text-xs text-surface-400">{{ rule.reason }}</div>
                 </td>
                 <td>
-                  <span class="status-badge" :class="rule.effect === 'deny' ? 'bg-status-error/10 text-status-error' : 'bg-status-ok/10 text-status-ok'">{{ rule.effect === 'deny' ? '拒绝' : '允许' }}</span>
+                  <span class="status-badge" :class="rule.effect === 'deny' ? 'bg-status-error/10 text-status-error' : 'bg-status-ok/10 text-status-ok'">{{ rule.effect === 'deny' ? tUi("拒绝") : tUi("允许") }}</span>
                   <div class="mt-1 max-w-52 break-all font-mono text-xs text-surface-400">{{ rule.toolName }}</div>
-                  <div class="max-w-52 break-all font-mono text-xs text-surface-400">{{ rule.projectId === '*' ? '所有项目' : rule.projectId }}</div>
+                  <div class="max-w-52 break-all font-mono text-xs text-surface-400">{{ rule.projectId === '*' ? tUi("所有项目") : rule.projectId }}</div>
                 </td>
                 <td class="max-w-64 break-all font-mono text-xs text-surface-400">{{ JSON.stringify(rule.parameters) }}</td>
-                <td><span class="status-badge" :class="rule.enabled ? 'bg-status-ok/10 text-status-ok' : 'bg-surface-800 text-surface-400'">{{ rule.enabled ? '启用' : '停用' }}</span></td>
+                <td><span class="status-badge" :class="rule.enabled ? 'bg-status-ok/10 text-status-ok' : 'bg-surface-800 text-surface-400'">{{ rule.enabled ? tUi("启用") : tUi("停用") }}</span></td>
                 <td><div class="flex gap-1">
-                  <button class="icon-btn" :aria-label="(rule.enabled ? '停用' : '启用') + '规则 ' + rule.name" :title="rule.enabled ? '停用' : '启用'" @click="toggleRule(rule)"><ShieldCheck class="h-4 w-4" /></button>
-                  <button class="icon-btn" :aria-label="'删除规则 ' + rule.name" title="删除规则" @click="removeRule(rule)"><Trash2 class="h-4 w-4" /></button>
+                  <button class="icon-btn" :aria-label="(rule.enabled ? tUi(&quot;停用&quot;) : tUi(&quot;启用&quot;)) + tUi(&quot;规则 &quot;) + rule.name" :title="rule.enabled ? tUi(&quot;停用&quot;) : tUi(&quot;启用&quot;)" @click="toggleRule(rule)"><ShieldCheck class="h-4 w-4" /></button>
+                  <button class="icon-btn" :aria-label="tUi(&quot;删除规则 &quot;) + rule.name" :title='tUi("删除规则")' @click="removeRule(rule)"><Trash2 class="h-4 w-4" /></button>
                 </div></td>
               </tr>
-              <tr v-if="!rules.length"><td colspan="5" class="py-6 text-center text-sm text-surface-400">这个策略组还没有规则。</td></tr>
+              <tr v-if="!rules.length"><td colspan="5" class="py-6 text-center text-sm text-surface-400">{{ tUi("这个策略组还没有规则。") }}</td></tr>
             </tbody>
           </table>
         </div>
@@ -129,18 +118,18 @@
     <section class="section-panel space-y-3">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <h3 class="section-title">Agent 审计事件</h3>
-          <p class="text-muted mt-1">追加式记录请求、策略决策、人工审批、执行结果和后置检查。详情不保存原始参数，只保存脱敏数据与参数指纹。</p>
+          <h3 class="section-title">{{ tUi("Agent 审计事件") }}</h3>
+          <p class="text-muted mt-1">{{ tUi("追加式记录请求、策略决策、人工审批、执行结果和后置检查。详情不保存原始参数，只保存脱敏数据与参数指纹。") }}</p>
         </div>
-        <button class="btn-secondary" :disabled="loading" @click="loadAudit"><RefreshCw class="h-4 w-4" />刷新审计</button>
+        <button class="btn-secondary" :disabled="loading" @click="loadAudit"><RefreshCw class="h-4 w-4" />{{ tUi("刷新审计") }}</button>
       </div>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>时间</th><th>事件</th><th>工具 / 执行</th><th>决策与原因</th></tr></thead>
+          <thead><tr><th>{{ tUi("时间") }}</th><th>{{ tUi("事件") }}</th><th>{{ tUi("工具 / 执行") }}</th><th>{{ tUi("决策与原因") }}</th></tr></thead>
           <tbody>
             <tr v-for="event in auditEvents" :key="event.id">
               <td class="whitespace-nowrap text-xs text-surface-400">{{ event.createdAt }}</td>
-              <td><span class="status-badge" :class="eventTone(event)">{{ eventLabel(event.eventType) }}</span><div class="mt-1 text-xs text-surface-400">{{ event.actor }}</div></td>
+              <td><span class="status-badge" :class="eventTone(event)">{{ tUi(eventLabel(event.eventType)) }}</span><div class="mt-1 text-xs text-surface-400">{{ event.actor }}</div></td>
               <td class="min-w-36">
                 <div class="font-mono text-xs text-surface-200">{{ event.toolName || '—' }}</div>
                 <div class="mt-1 max-w-48 break-all font-mono text-[11px] text-surface-400">{{ event.executionId || event.planId || '' }}</div>
@@ -151,7 +140,7 @@
                 <p v-if="event.reason" class="mt-1 whitespace-normal text-xs text-surface-400">{{ event.reason }}</p>
               </td>
             </tr>
-            <tr v-if="!auditEvents.length"><td colspan="4"><EmptyState compact title="暂无审计事件" description="执行 Agent 工具后，可在这里查看策略决策与执行记录。" action-label="刷新审计" @action="loadAudit" /></td></tr>
+            <tr v-if="!auditEvents.length"><td colspan="4"><EmptyState compact :title='tUi("暂无审计事件")' :description='tUi("执行 Agent 工具后，可在这里查看策略决策与执行记录。")' :action-label='tUi("刷新审计")' @action="loadAudit" /></td></tr>
           </tbody>
         </table>
       </div>
@@ -160,6 +149,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { onMounted, ref, watch } from 'vue';
 import EmptyState from '../common/EmptyState.vue';
 import { Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-vue-next';

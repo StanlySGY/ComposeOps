@@ -1,0 +1,150 @@
+{
+  "before": {
+    "initialAssets": [
+      {
+        "name": "index-CyoATOq0.css",
+        "bytes": 280290
+      },
+      {
+        "name": "index-Df-D9IfO.js",
+        "bytes": 333081
+      },
+      {
+        "name": "monaco-editor-B55U_qvj.css",
+        "bytes": 68519
+      },
+      {
+        "name": "monaco-editor-DB9oRHXO.js",
+        "bytes": 2262344
+      },
+      {
+        "name": "rolldown-runtime-DK3Fl9T5.js",
+        "bytes": 158
+      },
+      {
+        "name": "vue-vendor-BZwKfNGl.js",
+        "bytes": 137242
+      }
+    ],
+    "initialBytes": 3081634,
+    "allJsCssBytes": 6518309,
+    "allJsCssCount": 84,
+    "editorPreloaded": true
+  },
+  "after": {
+    "initialAssets": [
+      {
+        "name": "AgentMarkdown-BVy1oRbf.js",
+        "bytes": 87995
+      },
+      {
+        "name": "AgentStructuredUI-BW1FO19F.js",
+        "bytes": 33283
+      },
+      {
+        "name": "AgentStructuredUI-BaPfCYzv.css",
+        "bytes": 8313
+      },
+      {
+        "name": "BaseModal-ChSBqZGg.js",
+        "bytes": 2711
+      },
+      {
+        "name": "ConfirmDialog-DptsG4Yb.js",
+        "bytes": 2064
+      },
+      {
+        "name": "EmptyState-CAwVd_i1.js",
+        "bytes": 4865
+      },
+      {
+        "name": "EmptyState-UWXn1NtN.css",
+        "bytes": 1496
+      },
+      {
+        "name": "Skeleton-C4WJ7nyB.js",
+        "bytes": 1891
+      },
+      {
+        "name": "client-Bxpuml2h.js",
+        "bytes": 173705
+      },
+      {
+        "name": "clipboard-D3-RoSan.js",
+        "bytes": 806
+      },
+      {
+        "name": "command-search-D4a4PObo.js",
+        "bytes": 815
+      },
+      {
+        "name": "deep-links-C3E0HcXj.js",
+        "bytes": 1282
+      },
+      {
+        "name": "hosts-Co5uFEWw.js",
+        "bytes": 1899
+      },
+      {
+        "name": "index-BaMh4sO0.js",
+        "bytes": 129482
+      },
+      {
+        "name": "index-n9ZHKNx5.css",
+        "bytes": 272094
+      },
+      {
+        "name": "infrastructure-RirpBou3.js",
+        "bytes": 3048
+      },
+      {
+        "name": "preload-helper-BLdHbfdN.js",
+        "bytes": 1519
+      },
+      {
+        "name": "project-navigation-DVfAGXFt.js",
+        "bytes": 613
+      },
+      {
+        "name": "runtime-dom.esm-bundler-XXkBwrDK.js",
+        "bytes": 16275
+      },
+      {
+        "name": "services-rlzdLY1g.js",
+        "bytes": 1706
+      },
+      {
+        "name": "theme-BrIrOwlG.js",
+        "bytes": 2016
+      },
+      {
+        "name": "toast-DNZGOuKe.js",
+        "bytes": 2173
+      },
+      {
+        "name": "useAgentConsole-C8mzSazX.js",
+        "bytes": 3965
+      },
+      {
+        "name": "useEscapeKey-Baa-rvFe.js",
+        "bytes": 1161
+      },
+      {
+        "name": "usePullRefresh-FhNb2BDM.js",
+        "bytes": 821
+      },
+      {
+        "name": "useWebSocket-D9cibI9G.js",
+        "bytes": 2950
+      },
+      {
+        "name": "vue-vendor-TLSDUnxk.js",
+        "bytes": 69713
+      }
+    ],
+    "initialBytes": 828661,
+    "allJsCssBytes": 7144897,
+    "allJsCssCount": 113,
+    "editorPreloaded": false
+  }
+}

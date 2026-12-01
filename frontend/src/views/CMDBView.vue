@@ -2,67 +2,67 @@
   <div class="page-shell">
     <div class="page-header">
       <div>
-        <h1 class="page-title">资产中心 (CMDB)</h1>
-        <p class="page-subtitle">统一管理主机、项目、容器等资产及其依赖关系,作为知识图谱与事件中心的单一事实来源</p>
+        <h1 class="page-title">{{ tUi("资产中心 (CMDB)") }}</h1>
+        <p class="page-subtitle">{{ tUi("统一管理主机、项目、容器等资产及其依赖关系,作为知识图谱与事件中心的单一事实来源") }}</p>
       </div>
       <div class="page-actions">
-        <button class="btn-secondary" :disabled="operationBusy" @click="sync"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': syncing }" />{{ syncing ? '同步中…' : '同步资产' }}</button>
-        <button class="btn-secondary" :disabled="loading || operationBusy" @click="load"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />刷新</button>
+        <button class="btn-secondary" :disabled="operationBusy" @click="sync"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': syncing }" />{{ syncing ? tUi("同步中…") : tUi("同步资产") }}</button>
+        <button class="btn-secondary" :disabled="loading || operationBusy" @click="load"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }}</button>
       </div>
     </div>
 
-    <div class="tabs-segment" role="tablist" aria-label="资产中心视图" @keydown="handleTabKeydown">
-      <button id="cmdb-tab-assets" data-tab="assets" :class="{ active: tab === 'assets' }" role="tab" aria-controls="cmdb-panel" :aria-selected="tab === 'assets'" :tabindex="tab === 'assets' ? 0 : -1" @click="setTab('assets')"><Server class="h-4 w-4" />资产清单</button>
-      <button id="cmdb-tab-graph" data-tab="graph" :class="{ active: tab === 'graph' }" role="tab" aria-controls="cmdb-panel" :aria-selected="tab === 'graph'" :tabindex="tab === 'graph' ? 0 : -1" @click="setTab('graph')"><Waypoints class="h-4 w-4" />知识图谱</button>
+    <div class="tabs-segment" role="tablist" :aria-label='tUi("资产中心视图")' @keydown="handleTabKeydown">
+      <button id="cmdb-tab-assets" data-tab="assets" :class="{ active: tab === 'assets' }" role="tab" aria-controls="cmdb-panel" :aria-selected="tab === 'assets'" :tabindex="tab === 'assets' ? 0 : -1" @click="setTab('assets')"><Server class="h-4 w-4" />{{ tUi("资产清单") }}</button>
+      <button id="cmdb-tab-graph" data-tab="graph" :class="{ active: tab === 'graph' }" role="tab" aria-controls="cmdb-panel" :aria-selected="tab === 'graph'" :tabindex="tab === 'graph' ? 0 : -1" @click="setTab('graph')"><Waypoints class="h-4 w-4" />{{ tUi("知识图谱") }}</button>
     </div>
 
     <section id="cmdb-panel" role="tabpanel" :aria-labelledby="`cmdb-tab-${tab}`" tabindex="0">
     <template v-if="tab === 'assets'">
-    <p v-if="error" class="alert-error" role="alert"><span class="min-w-0 flex-1">{{ error }}<span v-if="cmdb.assets.length"> · 以下保留上次读取的资产。</span></span><button class="text-link shrink-0" :disabled="loading || operationBusy" @click="load">重新读取资产</button></p>
-    <p v-if="loading" class="mb-3 text-muted" role="status">正在读取资产与关系…</p>
+    <p v-if="error" class="alert-error" role="alert"><span class="min-w-0 flex-1">{{ tUi(error) }}<span v-if="cmdb.assets.length"> {{ tUi("· 以下保留上次读取的资产。") }}</span></span><button class="text-link shrink-0" :disabled="loading || operationBusy" @click="load">{{ tUi("重新读取资产") }}</button></p>
+    <p v-if="loading" class="mb-3 text-muted" role="status">{{ tUi("正在读取资产与关系…") }}</p>
 
     <!-- 概览统计 -->
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <div class="section-panel flex items-center gap-3">
         <span class="grid h-10 w-10 place-items-center rounded-xl border border-status-ok/30 bg-status-ok/10 text-status-ok"><Server class="w-5 h-5" /></span>
-        <div><p class="text-2xl font-semibold text-surface-100">{{ hosts.length }}</p><p class="text-xs text-surface-400">主机</p></div>
+        <div><p class="text-2xl font-semibold text-surface-100">{{ hosts.length }}</p><p class="text-xs text-surface-400">{{ tUi("主机") }}</p></div>
       </div>
       <div class="section-panel flex items-center gap-3">
         <span class="grid h-10 w-10 place-items-center rounded-xl border border-sky-500/30 bg-sky-500/10 text-sky-300"><Boxes class="w-5 h-5" /></span>
-        <div><p class="text-2xl font-semibold text-surface-100">{{ projects.length }}</p><p class="text-xs text-surface-400">项目</p></div>
+        <div><p class="text-2xl font-semibold text-surface-100">{{ projects.length }}</p><p class="text-xs text-surface-400">{{ tUi("项目") }}</p></div>
       </div>
       <div class="section-panel flex items-center gap-3">
         <span class="grid h-10 w-10 place-items-center rounded-xl border border-violet-500/30 bg-violet-500/10 text-violet-300"><Container class="w-5 h-5" /></span>
-        <div><p class="text-2xl font-semibold text-surface-100">{{ containers.length }}</p><p class="text-xs text-surface-400">容器</p></div>
+        <div><p class="text-2xl font-semibold text-surface-100">{{ containers.length }}</p><p class="text-xs text-surface-400">{{ tUi("容器") }}</p></div>
       </div>
       <div class="section-panel flex items-center gap-3">
         <span class="grid h-10 w-10 place-items-center rounded-xl border border-status-warn/30 bg-status-warn/10 text-status-warn"><Waypoints class="w-5 h-5" /></span>
-        <div><p class="text-2xl font-semibold text-surface-100">{{ relations.length }}</p><p class="text-xs text-surface-400">依赖关系</p></div>
+        <div><p class="text-2xl font-semibold text-surface-100">{{ relations.length }}</p><p class="text-xs text-surface-400">{{ tUi("依赖关系") }}</p></div>
       </div>
     </div>
 
     <!-- 资产列表 -->
     <section class="section-panel">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div><h2 class="section-title">资产清单</h2><p class="mt-1 text-muted">按类型过滤，查看资产状态与归属。当前展示最近同步的最多 500 项资产与 500 条关系。</p></div>
+        <div><h2 class="section-title">{{ tUi("资产清单") }}</h2><p class="mt-1 text-muted">{{ tUi("按类型过滤，查看资产状态与归属。当前展示最近同步的最多 500 项资产与 500 条关系。") }}</p></div>
         <div class="flex flex-wrap gap-2">
-          <button v-for="k in kinds" :key="k.value" class="btn-secondary btn-sm" :class="{ 'border-accent! text-status-info!': kindFilter === k.value }" :aria-pressed="kindFilter === k.value" @click="kindFilter = k.value">{{ k.label }}</button>
+          <button v-for="k in kinds" :key="k.value" class="btn-secondary btn-sm" :class="{ 'border-accent! text-status-info!': kindFilter === k.value }" :aria-pressed="kindFilter === k.value" @click="kindFilter = k.value">{{ tUi(k.label) }}</button>
         </div>
       </div>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>资产</th><th>类型</th><th>状态</th><th>环境</th><th>负责人</th><th>来源</th><th></th></tr></thead>
+          <thead><tr><th>{{ tUi("资产") }}</th><th>{{ tUi("类型") }}</th><th>{{ tUi("状态") }}</th><th>{{ tUi("环境") }}</th><th>{{ tUi("负责人") }}</th><th>{{ tUi("来源") }}</th><th></th></tr></thead>
           <tbody>
             <tr v-for="asset in filteredAssets" :key="asset.id" class="hover:bg-surface-800/25">
               <td class="max-w-xs break-all font-medium text-surface-100">{{ asset.displayName || asset.name }}<span class="ml-2 font-mono text-[10px] text-surface-400">{{ asset.id }}</span></td>
-              <td><span class="count-badge" :class="kindTone(asset.kind)">{{ kindLabel(asset.kind) }}</span></td>
-              <td><span class="status-badge" :class="statusTone(asset.status)">{{ statusLabel(asset.status) }}</span></td>
+              <td><span class="count-badge" :class="kindTone(asset.kind)">{{ tUi(kindLabel(asset.kind)) }}</span></td>
+              <td><span class="status-badge" :class="statusTone(asset.status)">{{ tUi(statusLabel(asset.status)) }}</span></td>
               <td class="text-xs text-surface-400">{{ asset.environment || '—' }}</td>
               <td class="text-xs text-surface-400">{{ asset.owner || '—' }}</td>
-              <td class="text-xs text-surface-400">{{ sourceLabel(asset.source) }}</td>
-              <td><button class="icon-btn" :title="`删除资产 ${asset.displayName || asset.name}`" :aria-label="`删除资产 ${asset.displayName || asset.name}`" :disabled="operationBusy" @click="openRemove(asset)"><Trash2 class="w-4 h-4" /></button></td>
+              <td class="text-xs text-surface-400">{{ tUi(sourceLabel(asset.source)) }}</td>
+              <td><button class="icon-btn" :title="tUi(&quot;删除资产 {0}&quot;, [asset.displayName || asset.name])" :aria-label="tUi(&quot;删除资产 {0}&quot;, [asset.displayName || asset.name])" :disabled="operationBusy" @click="openRemove(asset)"><Trash2 class="w-4 h-4" /></button></td>
             </tr>
-            <tr v-if="!loading && !error && !filteredAssets.length"><td colspan="7" class="py-8 text-center text-sm text-surface-400"><EmptyState v-if="cmdb.assets.length" compact icon="Search" title="此类型下暂无资产" description="可切换到全部类型查看已有资产。" action-label="查看全部资产" @action="kindFilter = ''" /><EmptyState v-else compact title="暂无资产" description="同步当前 Docker 节点，建立资产与关系清单。" action-label="同步资产" @action="sync" /></td></tr>
+            <tr v-if="!loading && !error && !filteredAssets.length"><td colspan="7" class="py-8 text-center text-sm text-surface-400"><EmptyState v-if="cmdb.assets.length" compact icon="Search" :title='tUi("此类型下暂无资产")' :description='tUi("可切换到全部类型查看已有资产。")' :action-label='tUi("查看全部资产")' @action="kindFilter = ''" /><EmptyState v-else compact :title='tUi("暂无资产")' :description='tUi("同步当前 Docker 节点，建立资产与关系清单。")' :action-label='tUi("同步资产")' @action="sync" /></td></tr>
           </tbody>
         </table>
       </div>
@@ -70,11 +70,13 @@
     </template>
     <KnowledgeGraphView v-else embedded />
     </section>
-    <ConfirmDialog :show="!!deleteTarget" title="删除资产" :message="`确认删除资产「${deleteTarget?.displayName || deleteTarget?.name}」？将移除台账记录及其关联关系，Docker 资源仍会保留，下次同步可能重新发现。`" tone="danger" :busy="deleteBusy" :confirm-text="deleteBusy ? '删除中…' : '删除'" @confirm="confirmRemove" @cancel="!deleteBusy && (deleteTarget = null)"><p v-if="deleteError" role="alert" class="break-words text-xs text-status-error">{{ deleteError }}</p></ConfirmDialog>
+    <ConfirmDialog :show="!!deleteTarget" :title='tUi("删除资产")' :message="tUi(&quot;确认删除资产「{0}」？将移除台账记录及其关联关系，Docker 资源仍会保留，下次同步可能重新发现。&quot;, [deleteTarget?.displayName || deleteTarget?.name])" tone="danger" :busy="deleteBusy" :confirm-text="deleteBusy ? tUi(&quot;删除中…&quot;) : tUi(&quot;删除&quot;)" @confirm="confirmRemove" @cancel="!deleteBusy && (deleteTarget = null)"><p v-if="deleteError" role="alert" class="break-words text-xs text-status-error">{{ deleteError }}</p></ConfirmDialog>
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import EmptyState from '../components/common/EmptyState.vue';
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import { usePullRefresh } from '../composables/usePullRefresh.js';

@@ -247,6 +247,7 @@ test('Docker partial replica dispatch preserves unknown outcome even for a later
   });
   const s = {
     hostId: 'local',
+    capabilities: { restart: true },
     metadata: {
       containerIds: ['first', 'second'],
       hostRevision: hostConnectionRevision('local'),
@@ -282,4 +283,12 @@ test('VPN container identification and protection also use image identity', () =
   assert.equal(s.metadata.application, 'OpenVPN');
   assert.equal(s.metadata.protected, true);
   assert.equal(s.capabilities.stop, false);
+});
+
+test('storage center routes enforce authentication, Origin and bounded target schemas',async()=>{
+  for(const url of ['/storage/overview?hostId=local','/storage/analysis?hostId=local','/storage/cleanup/history'])assert.equal((await app.inject({url:'/api/v1/ops'+url})).statusCode,401);
+  const payload={hostId:'local',revision:'r',targets:[{kind:'volume',id:'fixture',identity:'0'.repeat(64)}]};
+  assert.equal((await app.inject({method:'POST',url:'/api/v1/ops/storage/cleanup/preview',headers:{cookie,origin:'https://foreign.example'},payload})).statusCode,403);
+  assert.equal((await app.inject({method:'POST',url:'/api/v1/ops/storage/cleanup/preview',headers:{cookie},payload:{...payload,targets:Array(101).fill(payload.targets[0])}})).statusCode,400);
+  assert.equal((await app.inject({method:'POST',url:'/api/v1/ops/storage/cleanup/execute',headers:{cookie},payload:{requestId:randomUUID(),planId:randomUUID(),fingerprint:'0'.repeat(64),confirm:'yes'}})).statusCode,400);
 });

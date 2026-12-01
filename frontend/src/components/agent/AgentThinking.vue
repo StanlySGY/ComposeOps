@@ -3,21 +3,23 @@
   <details v-if="groups.length" class="agent-thinking-block" :class="{ 'is-live': live }" @toggle="onToggle">
     <summary>
       <Brain class="h-3.5 w-3.5" />
-      <span>思考过程</span>
-      <em v-if="groups.length > 1">{{ groups.length }} 轮</em>
-      <span v-if="live" class="agent-thinking-live"><i></i>思考中</span>
+      <span>{{ tUi("思考过程") }}</span>
+      <em v-if="groups.length > 1">{{ tUi("{0} 轮", [groups.length]) }}</em>
+      <span v-if="live" class="agent-thinking-live"><i></i>{{ tUi("思考中") }}</span>
     </summary>
     <div ref="bodyEl" class="agent-thinking-body">
       <section v-for="group in groups" :key="group.round" class="agent-thinking-round">
-        <header><span>第 {{ group.round }} 轮</span><i v-if="group.round === lastRound && live" class="agent-thinking-dot"></i></header>
+        <header><span>{{ tUi("第 {0} 轮", [group.round]) }}</span><i v-if="group.round === lastRound && live" class="agent-thinking-dot"></i></header>
         <p v-if="group.content">{{ group.content }}</p>
-        <p v-else class="agent-thinking-pending">正在生成推理内容…</p>
+        <p v-else class="agent-thinking-pending">{{ tUi("正在生成推理内容…") }}</p>
       </section>
     </div>
   </details>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, nextTick, ref, watch } from 'vue';
 import { Brain } from 'lucide-vue-next';
 

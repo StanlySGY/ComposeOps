@@ -1,0 +1,898 @@
+[
+  {
+    "run": "publish-desktop-en",
+    "route": "#/dashboard",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/services",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 1
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/service-platform",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/configuration",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/compose",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/resources",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/resources?tab=images",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/resources?tab=volumes",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/resources?tab=backups",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/logs",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/shell",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/monitor",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/settings",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/settings?tab=hosts",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/agent",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/oncall",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/reliability",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/maintenance",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/inspection",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/topology",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/review",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/ops-center",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/tickets",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/maintenance-plan",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/node-groups",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 2
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/cmdb",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/events",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/workflows",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/cron",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/gitops",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/cost",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-desktop-en",
+    "route": "#/marketplace",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/dashboard",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/services",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/service-platform",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/configuration",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/compose",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/resources",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/resources?tab=images",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/resources?tab=volumes",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/resources?tab=backups",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/logs",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/shell",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/monitor",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/settings",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/settings?tab=hosts",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/agent",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/oncall",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/reliability",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/maintenance",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/inspection",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/topology",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/review",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/ops-center",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/tickets",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/maintenance-plan",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/node-groups",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 2
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/cmdb",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/events",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/workflows",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/cron",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/gitops",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/cost",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "publish-mobile-en",
+    "route": "#/marketplace",
+    "lang": "en",
+    "overflow": false,
+    "remainingChineseDataNodes": 0
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/dashboard",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/services",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/service-platform",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/configuration",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/compose",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/resources",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/resources?tab=images",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/resources?tab=volumes",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/resources?tab=backups",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/logs",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/shell",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/monitor",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/settings",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/settings?tab=hosts",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/agent",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/oncall",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/reliability",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/maintenance",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/inspection",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/topology",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/review",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/ops-center",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/tickets",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/maintenance-plan",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/node-groups",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/cmdb",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/events",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/workflows",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/cron",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/gitops",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/cost",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-desktop-zh",
+    "route": "#/marketplace",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/dashboard",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/services",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/service-platform",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/configuration",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/compose",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/resources",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/resources?tab=images",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/resources?tab=volumes",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/resources?tab=backups",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/logs",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/shell",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/monitor",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/settings",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/settings?tab=hosts",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/agent",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/oncall",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/reliability",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/maintenance",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/inspection",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/topology",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/review",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/ops-center",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/tickets",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/maintenance-plan",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/node-groups",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/cmdb",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/events",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/workflows",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/cron",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/gitops",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/cost",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  },
+  {
+    "run": "release-mobile-zh",
+    "route": "#/marketplace",
+    "lang": "zh-CN",
+    "overflow": false,
+    "remainingChineseDataNodes": null
+  }
+]

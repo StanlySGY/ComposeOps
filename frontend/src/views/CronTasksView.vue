@@ -1,21 +1,21 @@
 <template>
   <div class="page-shell cron-workspace">
     <div class="page-header">
-      <div><h1 class="page-title">定时任务</h1><p class="page-subtitle">安排例行维护，确认执行时间，随时回看每次结果。</p></div>
+      <div><h1 class="page-title">{{ tUi("定时任务") }}</h1><p class="page-subtitle">{{ tUi("安排例行维护，确认执行时间，随时回看每次结果。") }}</p></div>
       <div class="page-actions">
-        <button class="btn-secondary" :disabled="loading" @click="load"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />刷新</button>
-        <button class="btn-primary" @click="openCreate()"><Clock3 class="w-4 h-4" />新建定时任务</button>
+        <button class="btn-secondary" :disabled="loading" @click="load"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }}</button>
+        <button class="btn-primary" @click="openCreate()"><Clock3 class="w-4 h-4" />{{ tUi("新建定时任务") }}</button>
       </div>
     </div>
-    <p v-if="error" class="alert-error" role="alert">{{ error }}<span v-if="jobs.length">。任务清单保留了上次确认的数据。</span> <button class="underline" :disabled="jobsLoading" @click="loadJobs">重试加载</button></p>
-    <p v-if="message" ref="feedbackEl" class="alert-success cron-feedback" role="status" tabindex="-1" aria-live="polite" aria-atomic="true"><CircleCheck class="h-4 w-4 shrink-0" /><span>{{ message }}</span><button class="icon-btn ml-auto" aria-label="关闭任务反馈" @click="message = ''"><X class="h-3.5 w-3.5" /></button></p>
+    <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}<span v-if="jobs.length">{{ tUi("。任务清单保留了上次确认的数据。") }}</span> <button class="underline" :disabled="jobsLoading" @click="loadJobs">{{ tUi("重试加载") }}</button></p>
+    <p v-if="message" ref="feedbackEl" class="alert-success cron-feedback" role="status" tabindex="-1" aria-live="polite" aria-atomic="true"><CircleCheck class="h-4 w-4 shrink-0" /><span>{{ tUi(message) }}</span><button class="icon-btn ml-auto" :aria-label='tUi("关闭任务反馈")' @click="message = ''"><X class="h-3.5 w-3.5" /></button></p>
     <p v-if="actionError" class="alert-error" role="alert">{{ actionError }}</p>
-    <div v-if="recordingWarnings.length" class="cron-recording-warnings rounded-xl border border-status-warn/25 bg-status-warn/5 p-3 text-xs text-status-warn" role="status" aria-live="polite" aria-atomic="true"><p class="font-medium">附加提示 · 已完成项无需重复执行</p><ul class="mt-1 space-y-1 break-words"><li v-for="warning in recordingWarnings" :key="warning">{{ warning }}</li></ul></div>
+    <div v-if="recordingWarnings.length" class="cron-recording-warnings rounded-xl border border-status-warn/25 bg-status-warn/5 p-3 text-xs text-status-warn" role="status" aria-live="polite" aria-atomic="true"><p class="font-medium">{{ tUi("附加提示 · 已完成项无需重复执行") }}</p><ul class="mt-1 space-y-1 break-words"><li v-for="warning in recordingWarnings" :key="warning">{{ warning }}</li></ul></div>
 
-    <section v-if="jobs.length" class="cron-overview" aria-label="调度概览">
-      <div class="min-w-0"><p class="cron-eyebrow"><Clock3 class="h-3.5 w-3.5" />下一个计划</p><h2>{{ nextJob?.name || (enabledCount ? '暂无后续执行时间' : '所有计划已停用') }}</h2><p class="text-muted">{{ nextJob ? formatTimestamp(nextJob.nextRunAt) : enabledCount ? '请检查已启用任务的周期设置。' : '启用任务后，会从新的计划时间开始执行。' }}</p></div>
+    <section v-if="jobs.length" class="cron-overview" :aria-label='tUi("调度概览")'>
+      <div class="min-w-0"><p class="cron-eyebrow"><Clock3 class="h-3.5 w-3.5" />{{ tUi("下一个计划") }}</p><h2>{{ nextJob?.name || (enabledCount ? tUi("暂无后续执行时间") : tUi("所有计划已停用")) }}</h2><p class="text-muted">{{ nextJob ? formatTimestamp(nextJob.nextRunAt) : enabledCount ? tUi("请检查已启用任务的周期设置。") : tUi("启用任务后，会从新的计划时间开始执行。") }}</p></div>
       <SceneIllustration class="cron-scene" kind="schedule" :min-width="640" sizes="130px" eager />
-      <dl class="cron-summary"><div><dt>已启用</dt><dd>{{ enabledCount }}<span> / {{ jobs.length }}</span></dd></div><div><dt>最近失败</dt><dd :class="{ 'text-status-error': failedCount }">{{ failedCount }}</dd></div></dl>
+      <dl class="cron-summary"><div><dt>{{ tUi("已启用") }}</dt><dd>{{ enabledCount }}<span> / {{ jobs.length }}</span></dd></div><div><dt>{{ tUi("最近失败") }}</dt><dd :class="{ 'text-status-error': failedCount }">{{ failedCount }}</dd></div></dl>
     </section>
 
     <div v-if="jobsLoading && !jobs.length" class="mt-2 space-y-2" aria-busy="true">
@@ -31,16 +31,16 @@
 
     <div v-if="!jobs.length && !jobsLoading && !error" class="cron-empty">
       <div class="cron-intro"><span class="cron-intro-icon"><Clock3 class="h-7 w-7" /></span><div class="space-y-1.5 min-w-0 flex-1">
-        <h2 class="text-base font-semibold tracking-tight text-surface-100">还没有定时任务</h2>
-        <p class="text-muted">从常用计划开始，确认执行范围与时间后再创建。</p></div>
+        <h2 class="text-base font-semibold tracking-tight text-surface-100">{{ tUi("还没有定时任务") }}</h2>
+        <p class="text-muted">{{ tUi("从常用计划开始，确认执行范围与时间后再创建。") }}</p></div>
         <SceneIllustration class="cron-scene" kind="schedule" :min-width="640" sizes="130px" eager />
       </div>
       <div class="grid w-full gap-3 lg:grid-cols-3">
         <button v-for="preset in presets" :key="preset.name" class="cron-preset-card" @click="openCreate(preset)">
           <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-surface-700 bg-surface-950/60"><component :is="preset.icon" class="h-4 w-4 text-status-info" /></span>
           <span class="min-w-0 flex-1 text-left">
-            <strong class="block text-sm font-medium text-surface-200">{{ preset.name }}</strong>
-            <small class="mt-1 block text-muted">{{ preset.description }}</small>
+            <strong class="block text-sm font-medium text-surface-200">{{ tUi(preset.name) }}</strong>
+            <small class="mt-1 block text-muted">{{ tUi(preset.description) }}</small>
           </span>
           <Plus class="h-4 w-4 shrink-0 text-surface-400" />
         </button>
@@ -52,105 +52,105 @@
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
             <h3 :id="`cron-title-${job.id}`" class="cron-job-title">{{ job.name }}</h3>
-            <span class="count-badge">{{ job.typeLabel }}</span>
+            <span class="count-badge">{{ tUi(job.typeLabel) }}</span>
             <span class="count-badge font-mono text-xs">{{ job.cron }}</span>
-            <span class="cron-enabled" :class="{ 'is-enabled': job.enabled && !job.pendingRun }"><span></span>{{ job.pendingRun ? (job.pendingRun.status === 'outcome_unknown' ? '暂停 · 待核对' : '正在执行') : job.targetError ? '等待确认目标' : job.enabled ? '启用' : '停用' }}</span>
+            <span class="cron-enabled" :class="{ 'is-enabled': job.enabled && !job.pendingRun }"><span></span>{{ job.pendingRun ? (job.pendingRun.status === 'outcome_unknown' ? tUi("暂停 · 待核对") : tUi("正在执行")) : job.targetError ? tUi("等待确认目标") : job.enabled ? tUi("启用") : tUi("停用") }}</span>
           </div>
-          <p class="mt-2 text-xs text-muted">执行范围：{{ jobScopeLabel(job) }}</p>
-          <p v-if="job.targetError" class="text-xs text-status-warn mt-2">{{ job.targetError }}{{ job.pendingRun ? '，请先核对本次执行。' : '，请通过编辑重新确认。' }}</p>
+          <p class="mt-2 text-xs text-muted">{{ tUi("执行范围：{0}", [tUi(jobScopeLabel(job))]) }}</p>
+          <p v-if="job.targetError" class="text-xs text-status-warn mt-2">{{ job.targetError }}{{ job.pendingRun ? tUi("，请先核对本次执行。") : tUi("，请通过编辑重新确认。") }}</p>
           <div v-if="job.pendingRun?.status === 'outcome_unknown'" class="cron-review-notice mt-3 rounded-lg border border-status-warn/25 bg-status-warn/5 p-3 text-xs text-status-warn" role="status">
-            <p class="font-medium">执行结果待核对，已暂停自动调度</p>
-            <p class="mt-1">{{ formatTimestamp(job.pendingRun.startedAt) }} 开始的执行未完整保存结果。请检查实际目标、备份或执行日志后记录核对说明。</p>
-            <p v-if="job.pendingRun.observedStatus" class="mt-1">{{ job.pendingRun.observedStatus === 'success' ? '本进程曾收到完成结果，但结果记录未能保存。' : '本进程曾收到失败结果，可能已有部分操作完成。' }}</p>
-            <button class="btn-secondary mt-2" :disabled="pendingJobs.has(job.id)" @click="openReview(job)">核对执行结果</button>
+            <p class="font-medium">{{ tUi("执行结果待核对，已暂停自动调度") }}</p>
+            <p class="mt-1">{{ tUi("{0} 开始的执行未完整保存结果。请检查实际目标、备份或执行日志后记录核对说明。", [formatTimestamp(job.pendingRun.startedAt)]) }}</p>
+            <p v-if="job.pendingRun.observedStatus" class="mt-1">{{ job.pendingRun.observedStatus === 'success' ? tUi("本进程曾收到完成结果，但结果记录未能保存。") : tUi("本进程曾收到失败结果，可能已有部分操作完成。") }}</p>
+            <button class="btn-secondary mt-2" :disabled="pendingJobs.has(job.id)" @click="openReview(job)">{{ tUi("核对执行结果") }}</button>
           </div>
           <div class="cron-timing">
-            <span><Clock3 class="h-3.5 w-3.5" />下次执行：{{ job.pendingRun ? '等待本次执行确认' : job.enabled ? formatTimestamp(job.nextRunAt) : '已停用' }}</span>
+            <span><Clock3 class="h-3.5 w-3.5" />{{ tUi("下次执行：{0}", [job.pendingRun ? tUi("等待本次执行确认") : job.enabled ? formatTimestamp(job.nextRunAt) : tUi("已停用")]) }}</span>
             <template v-if="job.lastRunAt">
-              <span>最近：<StatusBadge :status="job.lastStatus" /></span>
+              <span>{{ tUi("最近：") }}<StatusBadge :status="job.lastStatus" /></span>
               <span>{{ formatTimestamp(job.lastRunAt) }}</span>
             </template>
           </div>
-          <details v-if="job.lastError" class="cron-last-error"><summary>{{ job.lastStatus === 'outcome_unknown' ? '查看结果未确认原因' : '查看最近失败原因' }}<ChevronDown class="h-3 w-3" /></summary><p>{{ job.lastError }}</p></details>
-          <p v-if="runningId === job.id || job.pendingRun?.status === 'running'" class="cron-running" role="status"><Loader2 class="h-3.5 w-3.5 animate-spin" />正在执行，结果将记录在下方历史中。可刷新查看最新状态。</p>
+          <details v-if="job.lastError" class="cron-last-error"><summary>{{ job.lastStatus === 'outcome_unknown' ? tUi("查看结果未确认原因") : tUi("查看最近失败原因") }}<ChevronDown class="h-3 w-3" /></summary><p>{{ job.lastError }}</p></details>
+          <p v-if="runningId === job.id || job.pendingRun?.status === 'running'" class="cron-running" role="status"><Loader2 class="h-3.5 w-3.5 animate-spin" />{{ tUi("正在执行，结果将记录在下方历史中。可刷新查看最新状态。") }}</p>
         </div>
         <div class="cron-job-actions">
-          <button class="btn-ghost" :disabled="!!job.pendingRun || pendingJobs.has(job.id) || runningId === job.id" :aria-label="`编辑定时任务 ${job.name}`" @click="openEdit(job)"><Pencil class="h-3.5 w-3.5" />编辑</button>
-          <button class="btn-secondary" :disabled="!!job.pendingRun || !!runningId || pendingJobs.has(job.id) || !!job.targetError" @click="runNow(job)"><Loader2 v-if="runningId === job.id" class="w-4 h-4 animate-spin" /><Play v-else class="w-4 h-4" />{{ runningId === job.id ? '执行中' : '立即执行' }}</button>
-          <label class="toggle-label" :title="job.pendingRun ? '本次执行确认后可更改计划' : job.enabled ? '点击停用' : '点击启用'"><input type="checkbox" :checked="job.enabled" :disabled="!!job.pendingRun || pendingJobs.has(job.id) || runningId === job.id || (!!job.targetError && !job.enabled)" :aria-label="job.enabled ? `停用定时任务 ${job.name}` : `启用定时任务 ${job.name}`" @change="toggleEnabled(job, $event)" /></label>
-          <button class="icon-btn" :disabled="!!job.pendingRun || pendingJobs.has(job.id) || runningId === job.id" title="删除任务" :aria-label="`删除定时任务 ${job.name}`" @click="removeJob(job)"><Trash2 class="w-4 h-4 text-status-error" /></button>
+          <button class="btn-ghost" :disabled="!!job.pendingRun || pendingJobs.has(job.id) || runningId === job.id" :aria-label="tUi(&quot;编辑定时任务 {0}&quot;, [job.name])" @click="openEdit(job)"><Pencil class="h-3.5 w-3.5" />{{ tUi("编辑") }}</button>
+          <button class="btn-secondary" :disabled="!!job.pendingRun || !!runningId || pendingJobs.has(job.id) || !!job.targetError" @click="runNow(job)"><Loader2 v-if="runningId === job.id" class="w-4 h-4 animate-spin" /><Play v-else class="w-4 h-4" />{{ runningId === job.id ? tUi("执行中") : tUi("立即执行") }}</button>
+          <label class="toggle-label" :title="job.pendingRun ? tUi(&quot;本次执行确认后可更改计划&quot;) : job.enabled ? tUi(&quot;点击停用&quot;) : tUi(&quot;点击启用&quot;)"><input type="checkbox" :checked="job.enabled" :disabled="!!job.pendingRun || pendingJobs.has(job.id) || runningId === job.id || (!!job.targetError && !job.enabled)" :aria-label="job.enabled ? tUi(&quot;停用定时任务 {0}&quot;, [job.name]) : tUi(&quot;启用定时任务 {0}&quot;, [job.name])" @change="toggleEnabled(job, $event)" /></label>
+          <button class="icon-btn" :disabled="!!job.pendingRun || pendingJobs.has(job.id) || runningId === job.id" :title='tUi("删除任务")' :aria-label="tUi(&quot;删除定时任务 {0}&quot;, [job.name])" @click="removeJob(job)"><Trash2 class="w-4 h-4 text-status-error" /></button>
         </div>
       </article>
 
     </div>
-      <section v-if="jobs.length || history.length || route.query.job || historyError || historyLoading" class="cron-history section-panel" aria-label="执行历史" :aria-busy="historyLoading">
-        <p v-if="route.query.job" class="mb-3 flex flex-wrap items-center gap-3 text-sm text-surface-300">仅显示：{{ jobs.find(job => job.id === route.query.job)?.name || route.query.job }}<button class="btn-ghost" @click="clearHistoryFilter">查看全部历史</button></p>
-        <div class="flex items-center justify-between"><h2 class="section-title">执行历史</h2><span class="text-muted text-xs">最多保留 200 条</span></div>
-        <p v-if="historyError" class="alert-error mt-3" role="alert">{{ historyError }}<span v-if="history.length">。保留上次已读取的历史。</span> <button class="underline" :disabled="historyLoading" @click="loadHistory">重试历史</button></p>
-        <p v-if="historyLoading" class="mt-3 text-muted" role="status">正在更新执行历史…</p>
-        <HistoryControls v-model:page="page" v-model:sort-key="sortKey" v-model:descending="descending" :total="total" :page-size="pageSize" :options="sortOptions" label="定时执行历史" />
+      <section v-if="jobs.length || history.length || route.query.job || historyError || historyLoading" class="cron-history section-panel" :aria-label='tUi("执行历史")' :aria-busy="historyLoading">
+        <p v-if="route.query.job" class="mb-3 flex flex-wrap items-center gap-3 text-sm text-surface-300">{{ tUi("仅显示：{0}", [jobs.find(job => job.id === route.query.job)?.name || route.query.job]) }}<button class="btn-ghost" @click="clearHistoryFilter">{{ tUi("查看全部历史") }}</button></p>
+        <div class="flex items-center justify-between"><h2 class="section-title">{{ tUi("执行历史") }}</h2><span class="text-muted text-xs">{{ tUi("最多保留 200 条") }}</span></div>
+        <p v-if="historyError" class="alert-error mt-3" role="alert">{{ historyError }}<span v-if="history.length">{{ tUi("。保留上次已读取的历史。") }}</span> <button class="underline" :disabled="historyLoading" @click="loadHistory">{{ tUi("重试历史") }}</button></p>
+        <p v-if="historyLoading" class="mt-3 text-muted" role="status">{{ tUi("正在更新执行历史…") }}</p>
+        <HistoryControls v-model:page="page" v-model:sort-key="sortKey" v-model:descending="descending" :total="total" :page-size="pageSize" :options="sortOptions" :label='tUi("定时执行历史")' />
         <div v-if="filteredHistory.length" class="table-wrap"><table class="data-table"><thead><tr>
-          <th v-for="option in sortOptions" :key="option.key" :aria-sort="ariaSort(option.key)"><button class="inline-flex items-center gap-1 py-1" @click="sortBy(option.key)">{{ option.label }}<span v-if="sortKey === option.key" aria-hidden="true">{{ descending ? '↓' : '↑' }}</span></button></th><th>说明</th>
+          <th v-for="option in sortOptions" :key="option.key" :aria-sort="ariaSort(option.key)"><button class="inline-flex items-center gap-1 py-1" @click="sortBy(option.key)">{{ tUi(option.label) }}<span v-if="sortKey === option.key" aria-hidden="true">{{ descending ? '↓' : '↑' }}</span></button></th><th>{{ tUi("说明") }}</th>
         </tr></thead><tbody><tr v-for="item in pagedRows" :key="item.id">
-          <td data-label="执行时间" class="whitespace-nowrap">{{ formatTimestamp(item.at) }}</td><td data-label="任务名称">{{ item.jobName }}<p class="text-xs text-muted">{{ item.hostName || (item.scope === 'all' ? '全部节点' : '历史记录未保存范围') }}{{ item.projectName ? ' · 仅 ' + item.projectName : '' }}</p></td><td data-label="状态"><StatusBadge :status="item.status === 'running' ? 'task' : item.status" /></td><td data-label="耗时">{{ item.durationMs ?? '—' }} ms</td><td data-label="说明" class="cron-history-detail"><details v-if="item.error"><summary class="cursor-pointer text-status-error">{{ item.status === 'outcome_unknown' ? '查看未确认原因' : '查看错误' }}</summary><p class="whitespace-pre-wrap text-xs">{{ item.error }}</p></details><details v-else-if="item.summary"><summary class="cursor-pointer text-surface-300">查看执行结果</summary><p class="whitespace-pre-wrap break-words text-xs">{{ item.summary }}</p></details><span v-else class="text-muted">—</span><details v-if="item.review" class="mt-1"><summary class="cursor-pointer text-surface-300">已人工核对 · 查看说明</summary><p class="whitespace-pre-wrap break-words text-xs">{{ item.review.note }}</p><p class="mt-1 text-xs text-muted">{{ formatTimestamp(item.review.at) }} · {{ item.review.actor }}。核对保留原始未知状态。</p></details><p v-if="item.observedError || item.observedSummary" class="mt-1 whitespace-pre-wrap break-words text-xs text-status-warn">中断前观察：{{ item.observedError || item.observedSummary }}</p><p v-for="warning in item.warnings || []" :key="warning.code" class="mt-1 break-words text-xs text-status-warn">{{ warning.message }}</p></td>
+          <td :data-label='tUi("执行时间")' class="whitespace-nowrap">{{ formatTimestamp(item.at) }}</td><td :data-label='tUi("任务名称")'>{{ item.jobName }}<p class="text-xs text-muted">{{ item.hostName || (item.scope === 'all' ? tUi("全部节点") : tUi("历史记录未保存范围")) }}{{ item.projectName ? tUi(" · 仅 ") + item.projectName : '' }}</p></td><td :data-label='tUi("状态")'><StatusBadge :status="item.status === 'running' ? 'task' : item.status" /></td><td :data-label='tUi("耗时")'>{{ item.durationMs ?? '—' }} ms</td><td :data-label='tUi("说明")' class="cron-history-detail"><details v-if="item.error"><summary class="cursor-pointer text-status-error">{{ item.status === 'outcome_unknown' ? tUi("查看未确认原因") : tUi("查看错误") }}</summary><p class="whitespace-pre-wrap text-xs">{{ tUi(item.error) }}</p></details><details v-else-if="item.summary"><summary class="cursor-pointer text-surface-300">{{ tUi("查看执行结果") }}</summary><p class="whitespace-pre-wrap break-words text-xs">{{ item.summary }}</p></details><span v-else class="text-muted">—</span><details v-if="item.review" class="mt-1"><summary class="cursor-pointer text-surface-300">{{ tUi("已人工核对 · 查看说明") }}</summary><p class="whitespace-pre-wrap break-words text-xs">{{ tUi(item.review.note) }}</p><p class="mt-1 text-xs text-muted">{{ tUi("{0} · {1}。核对保留原始未知状态。", [formatTimestamp(item.review.at), item.review.actor]) }}</p></details><p v-if="item.observedError || item.observedSummary" class="mt-1 whitespace-pre-wrap break-words text-xs text-status-warn">{{ tUi("中断前观察：{0}", [item.observedError || item.observedSummary]) }}</p><p v-for="warning in item.warnings || []" :key="warning.code" class="mt-1 break-words text-xs text-status-warn">{{ tUi(warning.message) }}</p></td>
         </tr></tbody></table></div>
-        <EmptyState v-else-if="!historyLoading && !historyError" compact icon="History" title="暂无执行记录" description="任务按计划或手动执行后，结果会出现在这里。" action-label="刷新记录" @action="loadHistory" />
+        <EmptyState v-else-if="!historyLoading && !historyError" compact icon="History" :title='tUi("暂无执行记录")' :description='tUi("任务按计划或手动执行后，结果会出现在这里。")' :action-label='tUi("刷新记录")' @action="loadHistory" />
       </section>
 
-    <BaseModal :show="!!editor" :close-disabled="saving" :title="editingId ? '编辑定时任务' : '新建定时任务'" size-class="max-w-[calc(100vw-2rem)] sm:max-w-lg flex max-h-[88vh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4 space-y-3" @close="closeEditor">
+    <BaseModal :show="!!editor" :close-disabled="saving" :title="editingId ? tUi(&quot;编辑定时任务&quot;) : tUi(&quot;新建定时任务&quot;)" size-class="max-w-[calc(100vw-2rem)] sm:max-w-lg flex max-h-[88vh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4 space-y-3" @close="closeEditor">
       <template #header-actions>
-        <button v-if="!editingId" class="btn-secondary btn-sm" title="让 Agent 根据当前表单创建任务" @click="openCronAgent" :disabled="saving"><Bot class="h-3.5 w-3.5" />让 Agent 创建</button>
+        <button v-if="!editingId" class="btn-secondary btn-sm" :title='tUi("让 Agent 根据当前表单创建任务")' @click="openCronAgent" :disabled="saving"><Bot class="h-3.5 w-3.5" />{{ tUi("让 Agent 创建") }}</button>
       </template>
       <fieldset v-if="editor" :disabled="saving" class="cron-editor">
         <p v-if="editorError" class="alert-error" role="alert">{{ editorError }}</p>
-        <div class="cron-field"><label for="cron-name">任务名称</label><input id="cron-name" v-model="editor.name" class="input" placeholder="例如：每日数据库备份" maxlength="60" /></div>
-        <div class="cron-field"><label for="cron-type">任务类型</label><select id="cron-type" :disabled="editor.scope === 'project'" v-model="editor.type" class="input"><option v-for="(info, key) in types" :key="key" :value="key">{{ info.label }}</option></select></div>
-        <p v-if="editor.scope !== 'project'" class="cron-type-note">{{ types[editor.type]?.description || '任务类型尚未加载，请返回后刷新重试。' }}</p>
-        <p v-if="editor.scope === 'project'" class="scope-callout">固定项目：{{ editor.hostName }} · {{ editor.projectName || editor.projectId }}。修改名称或周期不会扩大范围；更换项目或服务器需重新创建计划。</p>
+        <div class="cron-field"><label for="cron-name">{{ tUi("任务名称") }}</label><input id="cron-name" v-model="editor.name" class="input" :placeholder='tUi("例如：每日数据库备份")' maxlength="60" /></div>
+        <div class="cron-field"><label for="cron-type">{{ tUi("任务类型") }}</label><select id="cron-type" :disabled="editor.scope === 'project'" v-model="editor.type" class="input"><option v-for="(info, key) in types" :key="key" :value="key">{{ tUi(info.label) }}</option></select></div>
+        <p v-if="editor.scope !== 'project'" class="cron-type-note">{{ tUi(types[editor.type]?.description) || tUi("任务类型尚未加载，请返回后刷新重试。") }}</p>
+        <p v-if="editor.scope === 'project'" class="scope-callout">{{ tUi("固定项目：{0} · {1}。修改名称或周期不会扩大范围；更换项目或服务器需重新创建计划。", [editor.hostName, editor.projectName || editor.projectId]) }}</p>
         <template v-else-if="isNodeJob(editor.type)">
-          <div class="cron-field"><label for="cron-host">固定执行节点</label><select id="cron-host" v-model="editor.hostId" class="input" @change="confirmEditorTarget"><option disabled value="">请选择节点</option><option v-for="target in targets" :key="target.hostId" :value="target.hostId">{{ target.hostName }}</option></select></div>
-          <p class="cron-type-note">保存后固定此节点，不跟随工作节点切换。连接或服务器身份变化后需要重新确认。<span v-if="editor.type.startsWith('prune-')">清理覆盖此节点的未纳管资源，保留全部容器与数据卷。</span></p>
-          <p v-if="editorTargetChanged" class="text-xs text-status-warn" role="status">目标尚未确认或配置已变化。<button type="button" class="underline" :disabled="!selectedEditorTarget" @click="confirmEditorTarget">重新确认所选节点</button></p>
+          <div class="cron-field"><label for="cron-host">{{ tUi("固定执行节点") }}</label><select id="cron-host" v-model="editor.hostId" class="input" @change="confirmEditorTarget"><option disabled value="">{{ tUi("请选择节点") }}</option><option v-for="target in targets" :key="target.hostId" :value="target.hostId">{{ target.hostName }}</option></select></div>
+          <p class="cron-type-note">{{ tUi("保存后固定此节点，不跟随工作节点切换。连接或服务器身份变化后需要重新确认。") }}<span v-if="editor.type.startsWith('prune-')">{{ tUi("清理覆盖此节点的未纳管资源，保留全部容器与数据卷。") }}</span></p>
+          <p v-if="editorTargetChanged" class="text-xs text-status-warn" role="status">{{ tUi("目标尚未确认或配置已变化。") }}<button type="button" class="underline" :disabled="!selectedEditorTarget" @click="confirmEditorTarget">{{ tUi("重新确认所选节点") }}</button></p>
         </template>
-        <p v-else class="scope-callout">执行范围：全部已配置节点的纳管项目。工作节点切换不会缩小范围；各项目仍需通过运行时授权检查。</p>
-        <div class="cron-field"><label for="cron-schedule">执行周期</label><select id="cron-schedule" :value="manualCron ? 'custom' : editor.cron" class="input" @change="onCronTemplateChange"><option v-for="preset in scheduleOptions" :key="preset.value" :value="preset.value">{{ preset.label }}</option><option value="custom">自定义表达式…</option></select></div>
-        <div v-if="manualCron" class="cron-field"><label for="cron-expression">Cron 表达式</label><input id="cron-expression" v-model="editor.cron" class="input font-mono" placeholder="分 时 日 月 周，如 0 3 * * *" aria-describedby="cron-expression-help" /><span id="cron-expression-help" class="text-xs text-muted">支持 *、范围、列表和步长；日期与星期条件需同时满足。</span></div>
-        <section class="cron-preview" aria-label="执行时间预览" :aria-busy="previewLoading">
-          <div class="flex items-center gap-2 text-sm font-medium"><Clock3 class="h-4 w-4 text-emerald-300" />接下来三次执行</div>
-          <p v-if="previewLoading" class="text-xs text-muted" role="status">正在计算执行时间…</p>
-          <p v-else-if="previewError" class="text-xs text-status-error" role="status">{{ previewError }}<button v-if="editor.cron" class="ml-2 underline" @click="refreshPreview">重试</button></p>
+        <p v-else class="scope-callout">{{ tUi("执行范围：全部已配置节点的纳管项目。工作节点切换不会缩小范围；各项目仍需通过运行时授权检查。") }}</p>
+        <div class="cron-field"><label for="cron-schedule">{{ tUi("执行周期") }}</label><select id="cron-schedule" :value="manualCron ? 'custom' : editor.cron" class="input" @change="onCronTemplateChange"><option v-for="preset in scheduleOptions" :key="preset.value" :value="preset.value">{{ tUi(preset.label) }}</option><option value="custom">{{ tUi("自定义表达式…") }}</option></select></div>
+        <div v-if="manualCron" class="cron-field"><label for="cron-expression">{{ tUi("Cron 表达式") }}</label><input id="cron-expression" v-model="editor.cron" class="input font-mono" :placeholder='tUi("分 时 日 月 周，如 0 3 * * *")' aria-describedby="cron-expression-help" /><span id="cron-expression-help" class="text-xs text-muted">{{ tUi("支持 *、范围、列表和步长；日期与星期条件需同时满足。") }}</span></div>
+        <section class="cron-preview" :aria-label='tUi("执行时间预览")' :aria-busy="previewLoading">
+          <div class="flex items-center gap-2 text-sm font-medium"><Clock3 class="h-4 w-4 text-emerald-300" />{{ tUi("接下来三次执行") }}</div>
+          <p v-if="previewLoading" class="text-xs text-muted" role="status">{{ tUi("正在计算执行时间…") }}</p>
+          <p v-else-if="previewError" class="text-xs text-status-error" role="status">{{ previewError }}<button v-if="editor.cron" class="ml-2 underline" @click="refreshPreview">{{ tUi("重试") }}</button></p>
           <template v-else-if="schedulePreview">
-            <p class="text-xs text-muted">按服务器时区 {{ schedulePreview.timezone }} 执行，以下也按该时区显示。</p>
+            <p class="text-xs text-muted">{{ tUi("按服务器时区 {0} 执行，以下也按该时区显示。", [schedulePreview.timezone]) }}</p>
             <ol><li v-for="(time, index) in schedulePreview.nextRuns" :key="time"><span>{{ index + 1 }}</span><time :datetime="time">{{ formatScheduleTime(time) }}</time></li></ol>
           </template>
         </section>
-        <label class="flex items-center gap-2 text-sm"><input v-model="editor.enabled" type="checkbox" />{{ editingId ? '启用计划' : '创建后启用计划' }}</label>
-        <p v-if="!editor.enabled" class="text-xs text-muted">先保存为停用状态，启用后才会按周期执行。</p>
+        <label class="flex items-center gap-2 text-sm"><input v-model="editor.enabled" type="checkbox" />{{ editingId ? tUi("启用计划") : tUi("创建后启用计划") }}</label>
+        <p v-if="!editor.enabled" class="text-xs text-muted">{{ tUi("先保存为停用状态，启用后才会按周期执行。") }}</p>
       </fieldset>
       <template #footer>
-        <button class="btn-secondary" :disabled="saving" @click="closeEditor()">取消</button>
-        <button class="btn-primary" :disabled="saving || previewLoading || !schedulePreview || !types[editor?.type] || (isNodeJob(editor?.type) && editorTargetChanged)" @click="saveEditor"><Loader2 v-if="saving" class="w-4 h-4 animate-spin" /><Save v-else class="w-4 h-4" />{{ editingId ? '保存修改' : '创建任务' }}</button>
+        <button class="btn-secondary" :disabled="saving" @click="closeEditor()">{{ tUi("取消") }}</button>
+        <button class="btn-primary" :disabled="saving || previewLoading || !schedulePreview || !types[editor?.type] || (isNodeJob(editor?.type) && editorTargetChanged)" @click="saveEditor"><Loader2 v-if="saving" class="w-4 h-4 animate-spin" /><Save v-else class="w-4 h-4" />{{ editingId ? tUi("保存修改") : tUi("创建任务") }}</button>
       </template>
     </BaseModal>
-    <BaseModal :show="!!reviewTarget" :close-disabled="reviewing" title="核对执行结果" size-class="max-w-[calc(100vw-2rem)] sm:max-w-lg flex max-h-[88vh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4 space-y-3" @close="closeReview">
+    <BaseModal :show="!!reviewTarget" :close-disabled="reviewing" :title='tUi("核对执行结果")' size-class="max-w-[calc(100vw-2rem)] sm:max-w-lg flex max-h-[88vh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4 space-y-3" @close="closeReview">
       <template v-if="reviewTarget">
-        <p class="text-sm text-surface-200">{{ reviewTarget.name }} · {{ jobScopeLabel(reviewTarget) }}</p>
-        <p class="text-xs text-muted break-words">开始于 {{ formatTimestamp(reviewTarget.pendingRun.startedAt) }}<br />运行记录：{{ reviewTarget.pendingRun.id }}</p>
-        <p class="scope-callout">请先检查实际目标和执行日志。保存核对说明仅解除本次阻塞，计划保持停用；不会再次执行，也不会把原始记录标为成功。</p>
+        <p class="text-sm text-surface-200">{{ reviewTarget.name }} · {{ tUi(jobScopeLabel(reviewTarget)) }}</p>
+        <p class="text-xs text-muted break-words">{{ tUi("开始于 {0}", [formatTimestamp(reviewTarget.pendingRun.startedAt)]) }}<br />{{ tUi("运行记录：{0}", [reviewTarget.pendingRun.id]) }}</p>
+        <p class="scope-callout">{{ tUi("请先检查实际目标和执行日志。保存核对说明仅解除本次阻塞，计划保持停用；不会再次执行，也不会把原始记录标为成功。") }}</p>
         <p v-if="reviewError" class="alert-error" role="alert">{{ reviewError }}</p>
         <fieldset :disabled="reviewing" class="space-y-3">
-          <div class="cron-field"><label for="cron-review-note">核对说明</label><textarea id="cron-review-note" v-model="reviewNote" class="input min-h-28" maxlength="2000" placeholder="记录检查了哪些目标、确认的实际结果和后续处理（至少 5 字）" /></div>
-          <label class="flex items-start gap-2 text-sm"><input v-model="reviewConfirmed" type="checkbox" class="mt-1" />我已检查实际结果，理解保存后计划仍保持停用。</label>
+          <div class="cron-field"><label for="cron-review-note">{{ tUi("核对说明") }}</label><textarea id="cron-review-note" v-model="reviewNote" class="input min-h-28" maxlength="2000" :placeholder='tUi("记录检查了哪些目标、确认的实际结果和后续处理（至少 5 字）")' /></div>
+          <label class="flex items-start gap-2 text-sm"><input v-model="reviewConfirmed" type="checkbox" class="mt-1" />{{ tUi("我已检查实际结果，理解保存后计划仍保持停用。") }}</label>
         </fieldset>
       </template>
-      <template #footer><button class="btn-secondary" :disabled="reviewing" @click="closeReview">取消</button><button class="btn-primary" :disabled="reviewing || !reviewConfirmed || reviewNote.trim().length < 5" @click="confirmReview"><Loader2 v-if="reviewing" class="h-4 w-4 animate-spin" />保存核对说明</button></template>
+      <template #footer><button class="btn-secondary" :disabled="reviewing" @click="closeReview">{{ tUi("取消") }}</button><button class="btn-primary" :disabled="reviewing || !reviewConfirmed || reviewNote.trim().length < 5" @click="confirmReview"><Loader2 v-if="reviewing" class="h-4 w-4 animate-spin" />{{ tUi("保存核对说明") }}</button></template>
     </BaseModal>
     <ConfirmDialog
       :show="!!removeTarget"
-      title="删除定时任务"
-      :message="`确认删除定时任务「${removeTarget?.name || ''}」?删除后不会再按计划执行。`"
+      :title='tUi("删除定时任务")'
+      :message="tUi(&quot;确认删除定时任务「{0}」?删除后不会再按计划执行。&quot;, [removeTarget?.name || ''])"
       tone="danger"
-      confirm-text="删除任务"
+      :confirm-text='tUi("删除任务")'
       :busy="removing"
       @confirm="confirmRemove"
       @cancel="removeTarget = null"
@@ -159,6 +159,10 @@
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../i18n/index.js';
+
+import { msg as tUi } from '../i18n/index.js';
+
 import EmptyState from '../components/common/EmptyState.vue';
 import SceneIllustration from '../components/common/SceneIllustration.vue';
 import StatusBadge from '../components/common/StatusBadge.vue';
@@ -289,7 +293,7 @@ watch(() => editor.value?.cron, (cron) => {
   previewTimer = setTimeout(refreshPreview, 250);
 });
 function formatScheduleTime(time) {
-  return new Date(time).toLocaleString('zh-CN', { timeZone: schedulePreview.value.timezone, month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+  return new Date(time).toLocaleString(uiLocale(), { timeZone: schedulePreview.value.timezone, month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 }
 const filteredHistory = computed(() => history.value.filter(item => !route.query.job || item.jobId === route.query.job));
 function clearHistoryFilter() { const query = { ...route.query }; delete query.job; void router.replace({ query }); }

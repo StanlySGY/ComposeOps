@@ -1,9 +1,9 @@
 <template>
   <div ref="drawerRef" class="drawer operation-drawer max-w-[calc(100vw-2rem)] sm:max-w-[720px] z-51" role="dialog" aria-labelledby="operation-output-title" tabindex="-1">
-    <div class="modal-header"><h2 id="operation-output-title" class="min-w-0 truncate">{{ label }} · {{ name }} 操作输出</h2><button class="icon-btn" title="关闭输出面板" aria-label="关闭输出面板" @click="$emit('close')"><X class="w-4 h-4" /></button></div>
+    <div class="modal-header"><h2 id="operation-output-title" class="min-w-0 truncate">{{ tUi("{0} · {1} 操作输出", [label, name]) }}</h2><button class="icon-btn" :title='tUi("关闭输出面板")' :aria-label='tUi("关闭输出面板")' @click="$emit('close')"><X class="w-4 h-4" /></button></div>
     <div v-if="batchTasks.length" class="border-b border-surface-800 p-3">
-      <div class="mb-2 flex items-center justify-between text-muted"><span>任务进度</span><span role="status" aria-live="polite" aria-atomic="true">{{ completedCount }} / {{ batchTasks.length }} 项结果已确认</span></div>
-      <div class="progress mb-3" role="progressbar" aria-label="批量任务总体进度" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.max(0, Math.min(100, batchProgress))" :aria-valuetext="`${completedCount} / ${batchTasks.length} 项结果已确认`"><span aria-hidden="true" :style="{ width: `${batchProgress}%` }"></span></div>
+      <div class="mb-2 flex items-center justify-between text-muted"><span>{{ tUi("任务进度") }}</span><span role="status" aria-live="polite" aria-atomic="true">{{ tUi("{0} / {1} 项结果已确认", [completedCount, batchTasks.length]) }}</span></div>
+      <div class="progress mb-3" role="progressbar" :aria-label='tUi("批量任务总体进度")' aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.max(0, Math.min(100, batchProgress))" :aria-valuetext="tUi(&quot;{0} / {1} 项结果已确认&quot;, [completedCount, batchTasks.length])"><span aria-hidden="true" :style="{ width: `${batchProgress}%` }"></span></div>
       <p v-if="failureReason" class="alert-warning mb-3 text-xs" role="alert">{{ failureReason }}</p>
       <div class="grid gap-2 sm:grid-cols-2">
         <div v-for="task in batchTasks" :key="task.id" class="batch-task">
@@ -13,40 +13,42 @@
           <CircleHelp v-else-if="task.status === 'interrupted'" class="h-4 w-4 text-status-warn" />
           <span v-else class="h-2 w-2 rounded-full bg-surface-600"></span>
           <span class="min-w-0 flex-1 truncate text-xs">{{ task.name }}</span>
-          <span class="text-[10px] text-surface-400">{{ statusLabel(task.status) }}</span>
+          <span class="text-[10px] text-surface-400">{{ tUi(statusLabel(task.status)) }}</span>
         </div>
       </div>
     </div>
     <div v-if="receiptMessage" class="operation-result" role="status" aria-live="polite" data-state="unknown">
-      <CircleHelp class="h-5 w-5 shrink-0" /><div><strong>任务接收与状态待核对</strong><p>{{ receiptMessage }}</p><div class="flex flex-wrap gap-2 mt-2"><button class="btn-secondary btn-sm" :disabled="querying" @click="$emit('query')">{{ querying ? '查询中…' : '重新查询任务' }}</button><button v-if="canCloseReceipt" class="btn-ghost btn-sm" :disabled="querying" @click="$emit('close-receipt')">关闭未接收请求</button></div></div>
+      <CircleHelp class="h-5 w-5 shrink-0" /><div><strong>{{ tUi("任务接收与状态待核对") }}</strong><p>{{ tUi(receiptMessage) }}</p><div class="flex flex-wrap gap-2 mt-2"><button class="btn-secondary btn-sm" :disabled="querying" @click="$emit('query')">{{ querying ? tUi("查询中…") : tUi("重新查询任务") }}</button><button v-if="canCloseReceipt" class="btn-ghost btn-sm" :disabled="querying" @click="$emit('close-receipt')">{{ tUi("关闭未接收请求") }}</button></div></div>
     </div>
     <div v-else-if="!batchTasks.length" class="operation-result" role="status" aria-live="polite" :data-state="running ? 'running' : failed ? 'failed' : exitCode === 0 ? 'success' : 'unknown'">
       <LoaderCircle v-if="running" class="h-5 w-5 animate-spin" /><CircleX v-else-if="failed" class="h-5 w-5" /><CircleCheck v-else-if="exitCode === 0" class="h-5 w-5" /><CircleHelp v-else class="h-5 w-5" />
-      <div><strong>{{ running ? '正在执行' : failed ? '执行失败' : exitCode === 0 ? '命令执行成功' : '尚未确认执行结果' }}</strong><p>{{ running ? '输出会实时更新，关闭面板不会发送停止命令。' : failed ? (failureReason || '查看下方输出定位原因，也可以交给 AI 分析。') : exitCode === 0 ? '命令退出码为 0；请继续确认容器状态与业务是否正常。' : '没有收到退出码。请检查项目状态，避免重复提交操作。' }}</p></div>
+      <div><strong>{{ running ? tUi("正在执行") : failed ? tUi("执行失败") : exitCode === 0 ? tUi("命令执行成功") : tUi("尚未确认执行结果") }}</strong><p>{{ running ? tUi("输出会实时更新，关闭面板不会发送停止命令。") : failed ? (failureReason || tUi("查看下方输出定位原因，也可以交给 AI 分析。")) : exitCode === 0 ? tUi("命令退出码为 0；请继续确认容器状态与业务是否正常。") : tUi("没有收到退出码。请检查项目状态，避免重复提交操作。") }}</p></div>
     </div>
-    <section v-if="!running && projectId" class="operation-verification" :data-verification="contextValid ? verification?.state : 'unknown'" aria-label="执行后状态核对" aria-live="polite">
-      <div class="verification-heading"><span><ScanLine :size="14" />执行后状态</span><button v-if="contextValid && action !== 'pull'" class="btn-ghost btn-sm" :disabled="checking" @click="verify"><RefreshCw :size="13" :class="{ 'animate-spin': checking }" />{{ checking ? '核对中' : '重新核对' }}</button></div>
-      <template v-if="!contextValid"><strong>当前节点已切换</strong><p>请切回操作所属节点后核对结果，避免将其他节点的状态当成本次结果。</p></template>
-      <template v-else-if="action === 'pull'"><strong>{{ exitCode === 0 && !failed ? '镜像已拉取，尚未应用到容器' : '请先确认镜像拉取结果' }}</strong><p>拉取只下载镜像。检查配置后，再通过项目操作应用配置。</p><button v-if="exitCode === 0 && !failed" class="btn-secondary btn-sm mt-3" @click="$emit('review')"><FileCode2 :size="14" />检查配置</button></template>
-      <p v-else-if="checking" class="verification-loading"><LoaderCircle :size="15" class="animate-spin" />正在读取最新容器状态…</p>
-      <template v-else-if="verification"><strong>{{ verification.title }}</strong><p>{{ verification.detail }}</p><ul v-if="verification.containers.length" class="verification-containers"><li v-for="container in verification.containers" :key="container.id"><span>{{ container.name || container.id.slice(0, 12) }}</span><StatusBadge :status="container.state" :health="container.health" /></li></ul><small v-if="verification.checkedAt">核对于 {{ verification.checkedAt }} · 当前扫描结果</small></template>
+    <section v-if="!running && projectId" class="operation-verification" :data-verification="contextValid ? verification?.state : 'unknown'" :aria-label='tUi("执行后状态核对")' aria-live="polite">
+      <div class="verification-heading"><span><ScanLine :size="14" />{{ tUi("执行后状态") }}</span><button v-if="contextValid && action !== 'pull'" class="btn-ghost btn-sm" :disabled="checking" @click="verify"><RefreshCw :size="13" :class="{ 'animate-spin': checking }" />{{ checking ? tUi("核对中") : tUi("重新核对") }}</button></div>
+      <template v-if="!contextValid"><strong>{{ tUi("当前节点已切换") }}</strong><p>{{ tUi("请切回操作所属节点后核对结果，避免将其他节点的状态当成本次结果。") }}</p></template>
+      <template v-else-if="action === 'pull'"><strong>{{ exitCode === 0 && !failed ? tUi("镜像已拉取，尚未应用到容器") : tUi("请先确认镜像拉取结果") }}</strong><p>{{ tUi("拉取只下载镜像。检查配置后，再通过项目操作应用配置。") }}</p><button v-if="exitCode === 0 && !failed" class="btn-secondary btn-sm mt-3" @click="$emit('review')"><FileCode2 :size="14" />{{ tUi("检查配置") }}</button></template>
+      <p v-else-if="checking" class="verification-loading"><LoaderCircle :size="15" class="animate-spin" />{{ tUi("正在读取最新容器状态…") }}</p>
+      <template v-else-if="verification"><strong>{{ tUi(verification.title) }}</strong><p>{{ verification.detail }}</p><ul v-if="verification.containers.length" class="verification-containers"><li v-for="container in verification.containers" :key="container.id"><span>{{ container.name || container.id.slice(0, 12) }}</span><StatusBadge :status="container.state" :health="container.health" /></li></ul><small v-if="verification.checkedAt">{{ tUi("核对于 {0} · 当前扫描结果", [verification.checkedAt]) }}</small></template>
     </section>
-    <div class="output-toolbar"><span><TerminalSquare :size="13" />命令输出<small v-if="!running && projectId && exitCode != null" aria-label="命令退出状态">· 退出码 {{ exitCode }}</small></span><div class="flex items-center gap-1"><button class="btn-ghost btn-sm" :aria-pressed="followOutput" @click="resumeFollow"><ArrowDownToLine :size="13" />{{ followOutput ? '跟随输出' : '回到最新' }}</button><button class="btn-ghost btn-sm" :disabled="!text" @click="downloadOutput"><Download :size="13" />下载输出</button></div></div>
-    <pre ref="outputRef" class="terminal-output flex-1" role="region" aria-label="操作执行输出" aria-live="off" tabindex="0" @scroll.passive="onOutputScroll">{{ text || '等待操作输出…' }}</pre>
+    <div class="output-toolbar"><span><TerminalSquare :size="13" />{{ tUi("命令输出") }}<small v-if="!running && projectId && exitCode != null" :aria-label='tUi("命令退出状态")'>{{ tUi("· 退出码 {0}", [exitCode]) }}</small></span><div class="flex items-center gap-1"><button class="btn-ghost btn-sm" :aria-pressed="followOutput" @click="resumeFollow"><ArrowDownToLine :size="13" />{{ followOutput ? tUi("跟随输出") : tUi("回到最新") }}</button><button class="btn-ghost btn-sm" :disabled="!text" @click="downloadOutput"><Download :size="13" />{{ tUi("下载输出") }}</button></div></div>
+    <pre ref="outputRef" class="terminal-output flex-1" role="region" :aria-label='tUi("操作执行输出")' aria-live="off" tabindex="0" @scroll.passive="onOutputScroll">{{ text || '等待操作输出…' }}</pre>
     <div v-if="!running && projectId" class="ai-diagnose-bar">
       <template v-if="failed">
-        <button class="btn-primary" :disabled="!contextValid" @click="$emit('diagnose')"><Sparkles class="w-4 h-4" />一键 AI 诊断</button>
-        <span class="text-xs text-muted">检测到执行失败，可交给 AI 分析根因与修复建议</span>
+        <button class="btn-primary" :disabled="!contextValid" @click="$emit('diagnose')"><Sparkles class="w-4 h-4" />{{ tUi("一键 AI 诊断") }}</button>
+        <span class="text-xs text-muted">{{ tUi("检测到执行失败，可交给 AI 分析根因与修复建议") }}</span>
       </template>
       <template v-else>
-        <span class="text-xs text-muted">{{ verification?.state === 'confirmed' ? '状态已核对，可返回项目继续操作' : '下一步：核实当前项目状态' }}</span>
+        <span class="text-xs text-muted">{{ verification?.state === 'confirmed' ? tUi("状态已核对，可返回项目继续操作") : tUi("下一步：核实当前项目状态") }}</span>
       </template>
-      <div class="operation-followups"><button v-if="contextValid && action !== 'stop'" class="btn-secondary btn-sm" @click="$emit('logs')"><ScrollText :size="14" />查看日志</button><button class="btn-secondary btn-sm" :disabled="!contextValid" @click="$emit('inspect')">查看项目状态</button></div>
+      <div class="operation-followups"><button v-if="contextValid && action !== 'stop'" class="btn-secondary btn-sm" @click="$emit('logs')"><ScrollText :size="14" />{{ tUi("查看日志") }}</button><button class="btn-secondary btn-sm" :disabled="!contextValid" @click="$emit('inspect')">{{ tUi("查看项目状态") }}</button></div>
     </div>
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { ArrowDownToLine, CircleCheck, CircleHelp, CircleX, Download, FileCode2, LoaderCircle, RefreshCw, ScanLine, ScrollText, Sparkles, TerminalSquare, X } from 'lucide-vue-next';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useEscapeKey } from '../../composables/useEscapeKey.js';

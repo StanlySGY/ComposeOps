@@ -1,0 +1,50 @@
+[
+  {
+    "label": "Open quick jump",
+    "x": 12,
+    "right": 52,
+    "width": 40,
+    "inViewport": true,
+    "clickable": true
+  },
+  {
+    "label": "Quick Project Switch",
+    "x": 56,
+    "right": 96,
+    "width": 40,
+    "inViewport": true,
+    "clickable": true
+  },
+  {
+    "label": "Switch Docker Host",
+    "x": 100,
+    "right": 204,
+    "width": 104,
+    "inViewport": true,
+    "clickable": true
+  },
+  {
+    "label": "UI language",
+    "x": 214,
+    "right": 288,
+    "width": 74,
+    "inViewport": true,
+    "clickable": true
+  },
+  {
+    "label": "Open Event Center",
+    "x": 298,
+    "right": 338,
+    "width": 40,
+    "inViewport": true,
+    "clickable": true
+  },
+  {
+    "label": "Sign out",
+    "x": 342,
+    "right": 382,
+    "width": 40,
+    "inViewport": true,
+    "clickable": true
+  }
+]

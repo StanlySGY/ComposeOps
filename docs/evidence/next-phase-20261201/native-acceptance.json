@@ -1,0 +1,54 @@
+{
+  "evidence": [
+    {
+      "name": "systemd system/user discovery, scope process and cgroup dedup",
+      "passed": true,
+      "units": 272
+    },
+    {
+      "name": "native journal logs with secret redaction",
+      "passed": true
+    },
+    {
+      "name": "systemd restart and postcondition",
+      "passed": true
+    },
+    {
+      "name": "systemd reload and autostart enable/disable with native verification",
+      "passed": true
+    },
+    {
+      "name": "host HTTP health check",
+      "passed": true
+    },
+    {
+      "name": "definition persistence without takeover; duplicate start refused",
+      "passed": true
+    },
+    {
+      "name": "pidfd stops only the observed isolated process",
+      "passed": true
+    },
+    {
+      "name": "actual Compose grouping and standalone flattening",
+      "passed": true
+    },
+    {
+      "name": "Docker pause/resume with postcondition",
+      "passed": true
+    },
+    {
+      "name": "standalone lifecycle and Docker logs",
+      "passed": true
+    },
+    {
+      "name": "registered definition survives connector reload",
+      "passed": true
+    },
+    {
+      "name": "real disposable volume preview, strong confirmation, removal verification and deduplication",
+      "passed": true
+    }
+  ],
+  "cleaned": true
+}

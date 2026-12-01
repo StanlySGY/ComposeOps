@@ -3,25 +3,26 @@
     <ProjectContextNav :project="selectedProject" :container-id="containerId" />
     <div class="page-header">
       <div class="flex min-w-0 items-center gap-3">
-        <div class="min-w-0"><h1 class="page-title">实时日志</h1><p class="page-subtitle log-subtitle">{{ projectName ? `${projectName}${activeContainerName ? ` / ${activeContainerName}` : ' / 聚合日志'}` : '多容器聚合、着色分流与即时过滤' }}</p></div>
+        <div class="min-w-0"><h1 class="page-title">{{ tUi("实时日志") }}</h1><p class="page-subtitle log-subtitle">{{ projectName ? `${projectName}${activeContainerName ? ` / ${activeContainerName}` : tUi(" / 聚合日志")}` : tUi("多容器聚合、着色分流与即时过滤") }}</p></div>
       </div>
-      <button v-if="projectId" class="btn-secondary logs-options-toggle" :aria-expanded="optionsOpen" aria-controls="log-toolbar" @click="optionsOpen = !optionsOpen"><SlidersHorizontal :size="15" />{{ optionsOpen ? '收起选项' : '日志选项' }}</button>
+      <button v-if="projectId" class="btn-secondary logs-options-toggle" :aria-expanded="optionsOpen" aria-controls="log-toolbar" @click="optionsOpen = !optionsOpen"><SlidersHorizontal :size="15" />{{ optionsOpen ? tUi("收起选项") : tUi("日志选项") }}</button>
       <div id="log-toolbar" class="page-actions logs-toolbar-actions">
-        <div class="logs-toolbar-group" role="group" aria-label="日志来源与过滤">
-        <select v-model="projectId" class="input log-option" aria-label="选择日志项目" @change="onProjectChange"><option value="">选择项目</option><option v-for="p in projects" :key="p.id" :value="p.id">{{ p.projectName }}</option></select>
-        <button class="btn-secondary log-option" :class="{ 'btn-primary': aggregateMode }" :aria-pressed="aggregateMode" :disabled="!projectId" :title="aggregateMode ? '当前为聚合模式,点击切换为单容器' : '聚合所有选中容器'" @click="toggleAggregate"><Layers class="w-4 h-4" />{{ aggregateMode ? '聚合中' : '聚合' }}</button>
-        <select v-model="levelFilter" class="input w-28 log-option" title="级别过滤" aria-label="按日志级别过滤"><option value="">全部</option><option value="error">ERROR{{ levelCounts.error ? ` (${levelCounts.error})` : '' }}</option><option value="warn">WARN{{ levelCounts.warn ? ` (${levelCounts.warn})` : '' }}</option></select>
-        <label class="search-field w-52" title="字段查询:level:error / container:api / stream:stderr / after:09:30 / “短语” / /正则/ / !取反;空格=与,| = 或"><Search class="h-4 w-4" /><input ref="searchEl" v-model="search" aria-label="搜索和过滤实时日志" placeholder="搜索日志，支持 level:error 等条件" /></label>
-        <button class="icon-btn log-option" :class="{ 'icon-btn-on': syntaxOpen }" title="查询语法" aria-label="查询语法" @click="syntaxOpen = true"><Braces class="w-4 h-4" /></button>
+        <div class="logs-toolbar-group" role="group" :aria-label='tUi("日志来源与过滤")'>
+        <select v-model="projectId" class="input log-option" :aria-label='tUi("选择日志项目")' @change="onProjectChange"><option value="">{{ tUi("选择项目") }}</option><option v-for="p in projects" :key="p.id" :value="p.id">{{ p.projectName }}</option></select>
+        <button class="btn-secondary log-option" :class="{ 'btn-primary': aggregateMode }" :aria-pressed="aggregateMode" :disabled="!projectId" :title="aggregateMode ? tUi(&quot;当前为聚合模式,点击切换为单容器&quot;) : tUi(&quot;聚合所有选中容器&quot;)" @click="toggleAggregate"><Layers class="w-4 h-4" />{{ aggregateMode ? tUi("聚合中") : tUi("聚合") }}</button>
+        <select v-model="levelFilter" class="input w-28 log-option" :title='tUi("级别过滤")' :aria-label='tUi("按日志级别过滤")'><option value="">{{ tUi("全部") }}</option><option value="error">ERROR{{ tUi(levelCounts.error ? ` (${levelCounts.error})` : '') }}</option><option value="warn">WARN{{ levelCounts.warn ? ` (${levelCounts.warn})` : '' }}</option></select>
+        <label class="search-field w-52" :title='tUi("字段查询:level:error / container:api / stream:stderr / after:09:30 / “短语” / /正则/ / !取反;空格=与,| = 或")'><Search class="h-4 w-4" /><input ref="searchEl" v-model="search" :aria-label='tUi("搜索和过滤实时日志")' :placeholder='tUi("搜索日志，支持 level:error 等条件")' /></label>
+        <button class="icon-btn log-option" :class="{ 'icon-btn-on': syntaxOpen }" :title='tUi("查询语法")' :aria-label='tUi("查询语法")' @click="syntaxOpen = true"><Braces class="w-4 h-4" /></button>
         </div>
-        <div class="logs-toolbar-group logs-stream-actions" role="group" aria-label="日志流操作">
-        <button class="icon-btn log-option" :class="{ 'icon-btn-on': splitMode }" :disabled="!aggregateMode" :title="splitMode ? '合并为单列(快捷键 s)' : '按容器分栏显示(快捷键 s)'" :aria-label="splitMode ? '合并为单列(快捷键 s)' : '按容器分栏显示(快捷键 s)'" @click="toggleSplit"><Columns2 class="w-4 h-4" /></button>
-        <button v-if="!connected && !connecting && !reconnecting" class="btn-primary" :disabled="!canConnect" @click="connect"><Play class="w-4 h-4" />连接</button>
-        <button v-else class="btn-secondary log-disconnect" @click="disconnect"><Square class="w-4 h-4" />断开</button>
-        <button class="btn-secondary log-pause" :aria-pressed="paused" :title="paused ? '继续接收' : '暂停显示'" :aria-label="paused ? '继续接收' : '暂停显示'" @click="togglePause"><Play v-if="paused" class="w-4 h-4" /><Pause v-else class="w-4 h-4" /><span>{{ paused ? '继续' : '暂停' }}</span></button>
-        <button class="icon-btn log-option" title="下载日志" aria-label="下载日志" :disabled="!filtered.length" @click="download"><Download class="w-4 h-4" /></button>
-        <button class="icon-btn log-option" title="清屏" aria-label="清屏" @click="clearLines"><Trash2 class="w-4 h-4" /></button>
-        <button v-if="hasErrors" class="btn-primary" @click="diagnosis = true"><Sparkles class="w-4 h-4" />AI 诊断</button>
+        <router-link to="/resources?view=directories" class="btn-secondary log-option">{{ tUi('日志空间分析') }}</router-link>
+        <div class="logs-toolbar-group logs-stream-actions" role="group" :aria-label='tUi("日志流操作")'>
+        <button class="icon-btn log-option" :class="{ 'icon-btn-on': splitMode }" :disabled="!aggregateMode" :title="splitMode ? tUi(&quot;合并为单列(快捷键 s)&quot;) : tUi(&quot;按容器分栏显示(快捷键 s)&quot;)" :aria-label="splitMode ? tUi(&quot;合并为单列(快捷键 s)&quot;) : tUi(&quot;按容器分栏显示(快捷键 s)&quot;)" @click="toggleSplit"><Columns2 class="w-4 h-4" /></button>
+        <button v-if="!connected && !connecting && !reconnecting" class="btn-primary" :disabled="!canConnect" @click="connect"><Play class="w-4 h-4" />{{ tUi("连接") }}</button>
+        <button v-else class="btn-secondary log-disconnect" @click="disconnect"><Square class="w-4 h-4" />{{ tUi("断开") }}</button>
+        <button class="btn-secondary log-pause" :aria-pressed="paused" :title="paused ? tUi(&quot;继续接收&quot;) : tUi(&quot;暂停显示&quot;)" :aria-label="paused ? tUi(&quot;继续接收&quot;) : tUi(&quot;暂停显示&quot;)" @click="togglePause"><Play v-if="paused" class="w-4 h-4" /><Pause v-else class="w-4 h-4" /><span>{{ paused ? tUi("继续") : tUi("暂停") }}</span></button>
+        <button class="icon-btn log-option" :title='tUi("下载日志")' :aria-label='tUi("下载日志")' :disabled="!filtered.length" @click="download"><Download class="w-4 h-4" /></button>
+        <button class="icon-btn log-option" :title='tUi("清屏")' :aria-label='tUi("清屏")' @click="clearLines"><Trash2 class="w-4 h-4" /></button>
+        <button v-if="hasErrors" class="btn-primary" @click="diagnosis = true"><Sparkles class="w-4 h-4" />{{ tUi("AI 诊断") }}</button>
         </div>
       </div>
     </div>
@@ -29,11 +30,11 @@
     <!-- 容器选择条(借鉴 Dozzle:模糊匹配容器名 + 名称旁直接挂实时 CPU/内存) -->
     <div v-if="containers.length" class="container-picker log-option">
       <div class="flex flex-wrap items-center gap-2">
-        <label class="search-field w-44"><Filter class="h-4 w-4" /><input v-model="containerQuery" aria-label="过滤容器列表" :placeholder="aggregateMode ? '过滤容器(可多选)' : '过滤容器(支持缩写)'" /></label>
-        <span class="text-[11px] text-muted">{{ aggregateMode ? (selectedContainers.length ? `已选 ${selectedContainers.length} 个容器` : '未选择时聚合全部容器') : '点击容器切换日志源' }}</span>
+        <label class="search-field w-44"><Filter class="h-4 w-4" /><input v-model="containerQuery" :aria-label='tUi("过滤容器列表")' :placeholder="aggregateMode ? tUi(&quot;过滤容器(可多选)&quot;) : tUi(&quot;过滤容器(支持缩写)&quot;)" /></label>
+        <span class="text-[11px] text-muted">{{ aggregateMode ? (selectedContainers.length ? tUi("已选 {0} 个容器", [selectedContainers.length]) : tUi("未选择时聚合全部容器")) : tUi("点击容器切换日志源") }}</span>
         <template v-if="aggregateMode">
-          <button class="btn-secondary btn-sm" @click="selectVisibleContainers">全选可见</button>
-          <button class="btn-secondary btn-sm" :disabled="!selectedContainers.length" @click="selectedContainers = []">清空</button>
+          <button class="btn-secondary btn-sm" @click="selectVisibleContainers">{{ tUi("全选可见") }}</button>
+          <button class="btn-secondary btn-sm" :disabled="!selectedContainers.length" @click="selectedContainers = []">{{ tUi("清空") }}</button>
         </template>
       </div>
       <div class="flex flex-wrap gap-1.5">
@@ -42,7 +43,7 @@
           :key="c.id"
           class="container-chip"
           :class="{ active: aggregateMode ? selectedContainers.includes(c.id) : c.id === containerId }"
-          :title="`${c.name} · ${c.state || '未知状态'}${c.image ? ' · ' + c.image : ''}`"
+          :title="`${c.name} · ${c.state || tUi(&quot;未知状态&quot;)}${c.image ? ' · ' + c.image : ''}`"
           :aria-pressed="aggregateMode ? selectedContainers.includes(c.id) : c.id === containerId"
           @click="pickContainer(c)"
         >
@@ -50,32 +51,32 @@
           <span class="min-w-0 max-w-40 truncate">{{ c.name }}</span>
           <span v-if="liveStats[c.id]" class="metric-chip">{{ liveStats[c.id] }}</span>
         </button>
-        <span v-if="!visibleContainers.length" class="py-1 text-[11px] text-muted">没有匹配的容器</span>
+        <span v-if="!visibleContainers.length" class="py-1 text-[11px] text-muted">{{ tUi("没有匹配的容器") }}</span>
       </div>
     </div>
 
-    <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
-    <p v-if="offline || reconnecting" class="log-reconnect-notice" role="status">{{ offline ? '网络已离线，恢复联网后自动重连。' : '连接中断，正在自动重试。' }}已显示的日志会保留。<button v-if="!offline" class="filter-reset" @click="retryConnection">立即重试</button></p>
-    <p v-else-if="recoveryNotice" class="log-reconnect-notice" role="status">{{ recoveryNotice }}<button class="filter-reset" aria-label="关闭日志恢复提示" @click="recoveryNotice = ''">关闭</button></p>
+    <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}</p>
+    <p v-if="offline || reconnecting" class="log-reconnect-notice" role="status">{{ tUi("{0}已显示的日志会保留。", [offline ? tUi("网络已离线，恢复联网后自动重连。") : tUi("连接中断，正在自动重试。")]) }}<button v-if="!offline" class="filter-reset" @click="retryConnection">{{ tUi("立即重试") }}</button></p>
+    <p v-else-if="recoveryNotice" class="log-reconnect-notice" role="status">{{ tUi(recoveryNotice) }}<button class="filter-reset" :aria-label='tUi("关闭日志恢复提示")' @click="recoveryNotice = ''">{{ tUi("关闭") }}</button></p>
     <!-- 查询写错时保留上一次结果,只提示不静默清空日志。 -->
-    <p v-if="queryError" class="alert-warning" role="alert">查询语法有误:{{ queryError }}</p>
+    <p v-if="queryError" class="alert-warning" role="alert">{{ tUi("查询语法有误:{0}", [queryError]) }}</p>
     <!-- 全部项目都未纳管时给出直达入口,避免下拉空白让人摸不着头脑。 -->
     <div v-if="needsProjectManagement" class="alert-warning flex flex-wrap items-center gap-2" role="status">
-      <span class="flex-1">当前没有已纳管的项目，纳管后即可在这里查看实时日志。</span>
-      <router-link class="btn-secondary" to="/settings?tab=mounts"><FolderCog :size="16" />项目纳管</router-link>
+      <span class="flex-1">{{ tUi("当前没有已纳管的项目，纳管后即可在这里查看实时日志。") }}</span>
+      <router-link class="btn-secondary" to="/settings?tab=mounts"><FolderCog :size="16" />{{ tUi("项目纳管") }}</router-link>
     </div>
-    <div v-if="levelFilter" class="filter-summary" role="group" aria-label="当前日志级别筛选"><span>仅显示 {{ levelFilter.toUpperCase() }}</span><button class="filter-reset" @click="levelFilter = ''">清除级别筛选</button></div>
-    <p v-if="pausedDropped" class="text-xs text-status-warn" role="status">暂停期间仅保留最近 5000 条日志,已丢弃 {{ pausedDropped }} 条。</p>
+    <div v-if="levelFilter" class="filter-summary" role="group" :aria-label='tUi("当前日志级别筛选")'><span>{{ tUi("仅显示 {0}", [levelFilter.toUpperCase()]) }}</span><button class="filter-reset" @click="levelFilter = ''">{{ tUi("清除级别筛选") }}</button></div>
+    <p v-if="pausedDropped" class="text-xs text-status-warn" role="status">{{ tUi("暂停期间仅保留最近 5000 条日志,已丢弃 {0} 条。", [pausedDropped]) }}</p>
     <div class="log-status-strip flex flex-wrap items-center gap-3 text-muted">
-      <span role="status" aria-live="polite" aria-atomic="true" :class="connected ? 'text-status-ok' : reconnecting ? 'text-status-warn' : ''"><span aria-hidden="true" class="status-dot" :class="connected ? 'bg-status-ok' : reconnecting ? 'bg-status-warn animate-pulse' : 'bg-surface-600'"></span>{{ connected ? '已连接' : offline ? '网络离线' : reconnecting ? '重连中…' : connecting ? '连接中…' : streamEnded ? '日志已结束' : '未连接' }}</span>
-      <span>{{ filtered.length }} 条</span>
-      <span v-if="lines.length >= MAX_LINES" title="更早的日志会随新日志到达移出本地缓冲区">仅保留最近 {{ MAX_LINES }} 条</span>
-      <span v-if="splitMode" class="text-surface-400">{{ panes.length }} 栏</span>
-      <span v-if="levelCounts.error" class="text-status-error">ERROR {{ levelCounts.error }}</span>
+      <span role="status" aria-live="polite" aria-atomic="true" :class="connected ? 'text-status-ok' : reconnecting ? 'text-status-warn' : ''"><span aria-hidden="true" class="status-dot" :class="connected ? 'bg-status-ok' : reconnecting ? 'bg-status-warn animate-pulse' : 'bg-surface-600'"></span>{{ connected ? tUi("已连接") : offline ? tUi("网络离线") : reconnecting ? tUi("重连中…") : connecting ? tUi("连接中…") : streamEnded ? tUi("日志已结束") : tUi("未连接") }}</span>
+      <span>{{ tUi("{0} 条", [filtered.length]) }}</span>
+      <span v-if="lines.length >= MAX_LINES" :title='tUi("更早的日志会随新日志到达移出本地缓冲区")'>{{ tUi("仅保留最近 {0} 条", [MAX_LINES]) }}</span>
+      <span v-if="splitMode" class="text-surface-400">{{ tUi("{0} 栏", [panes.length]) }}</span>
+      <span v-if="levelCounts.error" class="text-status-error">ERROR {{ tUi(levelCounts.error) }}</span>
       <span v-if="levelCounts.warn" class="text-status-warn">WARN {{ levelCounts.warn }}</span>
-      <span v-if="paused" class="text-status-warn">已暂停 · {{ pending.length }} 条待显示</span>
-      <span v-if="sawError && !paused" class="text-status-error log-retained">当前保留 {{ retainedCount }} 行异常日志</span>
-      <label class="toggle-label ml-auto"><input v-model="autoScroll" type="checkbox" />自动滚动</label>
+      <span v-if="paused" class="text-status-warn">{{ tUi("已暂停 · {0} 条待显示", [pending.length]) }}</span>
+      <span v-if="sawError && !paused" class="text-status-error log-retained">{{ tUi("当前保留 {0} 行异常日志", [retainedCount]) }}</span>
+      <label class="toggle-label ml-auto"><input v-model="autoScroll" type="checkbox" />{{ tUi("自动滚动") }}</label>
     </div>
 
     <!-- 分栏模式:聚合流的每条日志都带 containerName,按容器拆成并排栏,每栏各自虚拟滚动。 -->
@@ -96,13 +97,13 @@
         :retained-from="lines[0]?.id"
         @toggle-json="toggleJson"
       />
-      <p v-if="!panes.length" class="text-muted px-2 py-1">没有匹配当前查询的容器日志。</p>
+      <p v-if="!panes.length" class="text-muted px-2 py-1">{{ tUi("没有匹配当前查询的容器日志。") }}</p>
     </div>
     <LogPane
       v-else
       :lines="filtered"
       :fallback-name="activeContainerName"
-      :empty-text="emptyMessage"
+      :empty-text="tUi(emptyMessage)"
       :auto-scroll="autoScroll"
       :connected="connected"
       :paused="paused"
@@ -119,6 +120,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import { returnTarget as resolveReturnTarget } from '../lib/deep-links.js';
 import ProjectContextNav from '../components/services/ProjectContextNav.vue';
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, triggerRef, watch } from 'vue';

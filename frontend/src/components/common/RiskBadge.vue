@@ -4,11 +4,13 @@
     :class="[data.cls, sizeCls]"
   >
     <span class="inline-flex h-1.5 w-1.5 shrink-0 rounded-full" :class="data.dot"></span>
-    {{ data.label }}
+    {{ tUi(data.label) }}
   </span>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed } from 'vue';
 
 const props = defineProps({

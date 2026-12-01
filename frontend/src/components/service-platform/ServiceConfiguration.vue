@@ -1,66 +1,66 @@
 <template>
-  <section class="service-configuration" aria-label="服务配置">
+  <section class="service-configuration" :aria-label='tUi("服务配置")'>
     <div class="configuration-intro">
       <div>
-        <h3>{{ access.source }}</h3>
-        <span>{{ access.label }}</span>
+        <h3>{{ tUi(access.source) }}</h3>
+        <span>{{ tUi(access.label) }}</span>
       </div>
-      <p>{{ access.hint }}</p>
+      <p>{{ tUi(access.hint) }}</p>
       <router-link
         v-if="service.projectId"
         class="btn-secondary btn-sm"
-        :to="{ path: '/compose', query: { projectId: service.projectId, hostId: service.hostId } }"
-        >打开 Compose 配置</router-link
+        :to="{ path: '/compose', query: { projectId: service.projectId, hostId: service.hostId, service: service.metadata.service || service.name } }"
+        >{{ tUi("打开 Compose 配置") }}</router-link
       >
       <button
         v-if="service.runtime === 'process' && service.capabilities.register"
         class="btn-primary btn-sm"
         @click="$emit('register', service)"
-      >
-        登记启动定义
-      </button>
+      > {{ tUi("登记启动定义") }} </button>
     </div>
     <dl v-if="fields.length" class="configuration-facts">
       <template v-for="field in fields" :key="field.label"
-        ><dt>{{ field.label }}</dt>
-        <dd>{{ field.value }}</dd></template
+        ><dt>{{ tUi(field.label) }}</dt>
+        <dd>{{ field.localized ? tUi(field.value) : field.value }}</dd></template
       >
     </dl>
     <section v-if="service.metadata.definition" class="configuration-section">
-      <h4>启动定义</h4>
+      <h4>{{ tUi("启动定义") }}</h4>
       <dl class="configuration-facts">
         <template v-for="field in definitionFields" :key="field.label"
-          ><dt>{{ field.label }}</dt>
-          <dd>{{ field.value }}</dd></template
+          ><dt>{{ tUi(field.label) }}</dt>
+          <dd>{{ field.localized ? tUi(field.value) : field.value }}</dd></template
         >
       </dl>
     </section>
     <section v-for="container in service.metadata.details || []" :key="container.id" class="configuration-section">
-      <h4>{{ container.name?.replace(/^\//, '') || '容器' }}</h4>
+      <h4>{{ container.name?.replace(/^\//, '') || tUi("容器") }}</h4>
       <dl class="configuration-facts">
-        <dt>镜像</dt>
+        <dt>{{ tUi("镜像") }}</dt>
         <dd>{{ container.image }}</dd>
-        <dt>网络</dt>
-        <dd>{{ container.networks?.join('、') || '未提供' }}</dd>
-        <dt>环境变量名称</dt>
-        <dd>{{ container.environmentKeys?.join('、') || '未设置' }}</dd>
+        <dt>{{ tUi("网络") }}</dt>
+        <dd>{{ container.networks?.join('、') || tUi("未提供") }}</dd>
+        <dt>{{ tUi("环境变量名称") }}</dt>
+        <dd>{{ container.environmentKeys?.join('、') || tUi("未设置") }}</dd>
       </dl>
-      <ul v-if="container.mounts?.length" class="configuration-mounts" aria-label="容器挂载">
+      <ul v-if="container.mounts?.length" class="configuration-mounts" :aria-label='tUi("容器挂载")'>
         <li v-for="(mount, index) in container.mounts" :key="index">
           <span
-            >{{ mount.type === 'volume' ? '数据卷' : mount.type === 'bind' ? '目录挂载' : mount.type }} ·
-            {{ mount.readOnly ? '只读' : '可读写' }}</span
+            >{{ mount.type === 'volume' ? tUi("数据卷") : mount.type === 'bind' ? tUi("目录挂载") : mount.type }} ·
+            {{ mount.readOnly ? tUi("只读") : tUi("可读写") }}</span
           ><code>{{ mount.source }}</code
           ><span
-            >挂载至 <code>{{ mount.target }}</code></span
+            >{{ tUi("挂载至") }} <code>{{ mount.target }}</code></span
           >
         </li>
       </ul>
     </section>
-    <p class="configuration-privacy">环境变量值和敏感命令参数已隐藏。未采集到的信息不会当作空配置。</p>
+    <p class="configuration-privacy">{{ tUi("环境变量值和敏感命令参数已隐藏。未采集到的信息不会当作空配置。") }}</p>
   </section>
 </template>
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed } from 'vue';
 import { configurationAccess, scopeLabels } from '../../lib/service-configuration.js';
 const props = defineProps({ service: { type: Object, required: true } });
@@ -98,6 +98,7 @@ const fields = computed(() =>
     )
     .map(([key, label]) => ({
       label,
+      localized: ['scope','restartPolicy'].includes(key),
       value:
         key === 'scope'
           ? scopeLabels[props.service.metadata[key]] || props.service.metadata[key]
@@ -114,7 +115,7 @@ const definitionFields = computed(() => {
         { label: '可执行文件', value: d.executable },
         { label: '参数数量', value: d.argumentCount },
         { label: '工作目录', value: d.cwd },
-        { label: '失败时重启', value: d.restart ? '开启' : '关闭' },
+        { label: '失败时重启', localized: true, value: d.restart ? '开启' : '关闭' },
         { label: '环境变量名称', value: d.environmentKeys?.join('、') || '未设置' },
       ]
     : [];

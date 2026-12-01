@@ -2,79 +2,79 @@
   <div class="page-shell page-shell-workspace">
     <ProjectContextNav :project="project" :container-id="String(route.query.containerId || '')" :disabled="hostStale" />
     <div class="page-header">
-      <div><h1 class="page-title">Compose 配置</h1><p class="page-subtitle">保存前执行 YAML 与 docker compose config 校验</p></div>
+      <div><h1 class="page-title">{{ tUi("Compose 配置") }}</h1><p class="page-subtitle">{{ tUi("保存前执行 YAML 与 docker compose config 校验") }}</p></div>
       <div class="page-actions compose-toolbar-actions">
-        <div class="compose-toolbar-group" role="group" aria-label="项目与配置文件">
-        <select :value="projectId" class="input min-w-52" aria-label="选择 Compose 项目" :disabled="saving || restoring || previewLoading || hostStale" @change="selectProject($event.target.value); $event.target.value = projectId"><option value="">选择项目</option><option v-for="p in projects" :key="p.id" :value="p.id">{{ p.projectName }}</option></select>
-        <button v-if="projectId" class="btn-secondary" title="清除当前选择,回到引导页" aria-label="清除当前 Compose 项目" :disabled="saving || restoring || previewLoading || hostStale" @click="selectProject('')"><X class="w-4 h-4" /></button>
-        <select v-if="project?.composeFiles.length > 1" :value="fileIndex" class="input" aria-label="选择 Compose 配置文件" :disabled="saving || restoring || previewLoading || hostStale" @change="selectFile($event)"><option v-for="(file, i) in project.composeFiles" :key="file" :value="i">{{ shortName(file) }}</option></select>
+        <div class="compose-toolbar-group" role="group" :aria-label='tUi("项目与配置文件")'>
+        <select :value="projectId" class="input min-w-52" :aria-label='tUi("选择 Compose 项目")' :disabled="saving || restoring || previewLoading || hostStale" @change="selectProject($event.target.value); $event.target.value = projectId"><option value="">{{ tUi("选择项目") }}</option><option v-for="p in projects" :key="p.id" :value="p.id">{{ p.projectName }}</option></select>
+        <button v-if="projectId" class="btn-secondary" :title='tUi("清除当前选择,回到引导页")' :aria-label='tUi("清除当前 Compose 项目")' :disabled="saving || restoring || previewLoading || hostStale" @click="selectProject('')"><X class="w-4 h-4" /></button>
+        <select v-if="project?.composeFiles.length > 1" :value="fileIndex" class="input" :aria-label='tUi("选择 Compose 配置文件")' :disabled="saving || restoring || previewLoading || hostStale" @change="selectFile($event)"><option v-for="(file, i) in project.composeFiles" :key="file" :value="i">{{ shortName(file) }}</option></select>
         </div>
-        <div class="compose-toolbar-group compose-toolbar-tools" role="group" aria-label="编辑与辅助工具">
-        <button class="btn-secondary" :disabled="!content" @click="toggleEditorMode"><Layout class="w-4 h-4" />{{ editorMode === 'code' ? '可视化' : '代码' }}</button>
-        <button class="btn-secondary" :disabled="!content || saving || previewLoading || loadingConfig || hostStale" @click="validateSemantics()"><ShieldCheck class="w-4 h-4" />语义校验</button>
-        <select v-model="templateId" class="input w-40" title="常用服务模板" aria-label="插入常用服务模板" @change="insertTemplate">
-          <option value="">插入模板...</option>
-          <option v-for="template in templates" :key="template.id" :value="template.id">{{ template.label }} · {{ template.description }}</option>
+        <div class="compose-toolbar-group compose-toolbar-tools" role="group" :aria-label='tUi("编辑与辅助工具")'>
+        <button class="btn-secondary" :disabled="!content" @click="toggleEditorMode"><Layout class="w-4 h-4" />{{ editorMode === 'code' ? tUi("可视化") : tUi("代码") }}</button>
+        <button class="btn-secondary" :disabled="!content || saving || previewLoading || loadingConfig || hostStale" @click="validateSemantics()"><ShieldCheck class="w-4 h-4" />{{ tUi("语义校验") }}</button>
+        <select v-model="templateId" class="input w-40" :title='tUi("常用服务模板")' :aria-label='tUi("插入常用服务模板")' @change="insertTemplate">
+          <option value="">{{ tUi("插入模板...") }}</option>
+          <option v-for="template in templates" :key="template.id" :value="template.id">{{ tUi(template.label) }} · {{ template.description }}</option>
           <option value="" disabled>──────────</option>
-          <option value="__goto_marketplace__">前往模板市场</option>
+          <option value="__goto_marketplace__">{{ tUi("前往模板市场") }}</option>
         </select>
-        <button class="btn-secondary" :disabled="!content" @click="formatYaml"><AlignLeft class="w-4 h-4" />格式化</button>
-        <button class="btn-secondary" title="把 docker run 命令转换为 Compose 片段" @click="showConverter = true"><ArrowRightLeft class="w-4 h-4" />转换</button>
-        <button class="btn-secondary" :disabled="!projectId || hostStale || restoring || saving || loadingConfig" @click="loadBackups"><History class="w-4 h-4" />备份</button>
+        <button class="btn-secondary" :disabled="!content" @click="formatYaml"><AlignLeft class="w-4 h-4" />{{ tUi("格式化") }}</button>
+        <button class="btn-secondary" :title='tUi("把 docker run 命令转换为 Compose 片段")' @click="showConverter = true"><ArrowRightLeft class="w-4 h-4" />{{ tUi("转换") }}</button>
+        <button class="btn-secondary" :disabled="!projectId || hostStale || restoring || saving || loadingConfig" @click="loadBackups"><History class="w-4 h-4" />{{ tUi("备份") }}</button>
         </div>
-        <div class="compose-toolbar-group compose-toolbar-primary" role="group" aria-label="保存配置">
-        <button class="btn-primary" :disabled="saving || restoring || previewLoading || loadingConfig || hostStale || !filePath || !dirty" @click="save"><Save class="w-4 h-4" />{{ saving ? '保存中…' : previewLoading ? '校验中…' : '保存' }}</button>
+        <div class="compose-toolbar-group compose-toolbar-primary" role="group" :aria-label='tUi("保存配置")'>
+        <button class="btn-primary" :disabled="saving || restoring || previewLoading || loadingConfig || hostStale || !filePath || !dirty" @click="save"><Save class="w-4 h-4" />{{ saving ? tUi("保存中…") : previewLoading ? tUi("校验中…") : tUi("保存") }}</button>
         </div>
       </div>
     </div>
-    <div v-if="filePath" class="text-muted font-mono truncate">{{ filePath }}<span v-if="dirty" class="text-status-warn ml-2">● 未保存</span></div>
-    <div v-if="hostStale" class="alert-warning flex flex-wrap items-center gap-3" role="alert"><span class="flex-1">节点已切换，当前草稿属于原节点。请先复制保留需要的内容，再重新载入。</span><button class="btn-secondary" @click="showHostChangedDialog = true">重新载入当前节点</button></div>
-    <p v-if="error" class="alert-error" role="alert">{{ error }}</p><p v-if="message" class="alert-success" role="status" aria-live="polite" aria-atomic="true">{{ message }}</p>
+    <div v-if="filePath" class="text-muted font-mono truncate">{{ filePath }}<span v-if="dirty" class="text-status-warn ml-2">{{ tUi("● 未保存") }}</span></div>
+    <div v-if="hostStale" class="alert-warning flex flex-wrap items-center gap-3" role="alert"><span class="flex-1">{{ tUi("节点已切换，当前草稿属于原节点。请先复制保留需要的内容，再重新载入。") }}</span><button class="btn-secondary" @click="showHostChangedDialog = true">{{ tUi("重新载入当前节点") }}</button></div>
+    <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}</p><p v-if="message" class="alert-success" role="status" aria-live="polite" aria-atomic="true">{{ tUi(message) }}</p>
     <div v-if="savedPendingApply && !dirty && !hostStale" class="compose-saved-next" role="status">
       <CircleCheck :size="18" class="text-status-ok shrink-0" />
-      <div class="min-w-0 flex-1"><strong>配置文件已保存</strong><p>保存文件不会自动更新容器。返回项目后选择「应用配置」，再查看状态或日志确认结果。</p></div>
-      <RouterLink class="btn-secondary" :to="projectReturnLocation(route.query.returnTo, projectId)">返回项目<ArrowRight :size="15" /></RouterLink>
+      <div class="min-w-0 flex-1"><strong>{{ tUi("配置文件已保存") }}</strong><p>{{ tUi("保存文件不会自动更新容器。返回项目后选择「应用配置」，再查看状态或日志确认结果。") }}</p></div>
+      <RouterLink class="btn-secondary" :to="projectReturnLocation(route.query.returnTo, projectId)">{{ tUi("返回项目") }}<ArrowRight :size="15" /></RouterLink>
     </div>
     <div v-if="semanticIssues.length" class="card p-3 space-y-1.5 border border-status-warn/40">
-      <div class="flex items-center gap-2 text-xs font-semibold text-status-warn"><ShieldAlert class="w-4 h-4" />语义校验 {{ semanticIssues.filter((i) => i.level === 'error').length }} 个错误 · {{ semanticIssues.filter((i) => i.level === 'warn').length }} 个警告</div>
+      <div class="flex items-center gap-2 text-xs font-semibold text-status-warn"><ShieldAlert class="w-4 h-4" />{{ tUi("语义校验 {0} 个错误 · {1} 个警告", [tUi(semanticIssues.filter((i) => i.level === 'error').length), semanticIssues.filter((i) => i.level === 'warn').length]) }}</div>
       <p v-for="(issue, index) in semanticIssues" :key="index" class="flex items-start gap-2 text-xs" :class="issue.level === 'error' ? 'text-status-error' : issue.level === 'warn' ? 'text-status-warn' : 'text-surface-400'">
-        <span class="shrink-0 font-semibold">{{ issue.level === 'error' ? '✕' : issue.level === 'warn' ? '!' : 'i' }}</span>
-        <span>{{ issue.message }}<template v-if="issue.service"> · {{ issue.service }}</template></span>
+        <span class="shrink-0 font-semibold">{{ tUi(issue.level === 'error' ? '✕' : issue.level === 'warn' ? '!' : 'i') }}</span>
+        <span>{{ tUi(issue.message) }}<template v-if="issue.service"> · {{ issue.service }}</template></span>
       </p>
     </div>
-    <EmptyState v-if="!projectId" icon="FileCode2" title="请先选择一个已挂载的项目" description="选择项目后即可查看与编辑 Compose 配置" class="flex-1" />
+    <EmptyState v-if="!projectId" icon="FileCode2" :title='tUi("请先选择一个已挂载的项目")' :description='tUi("选择项目后即可查看与编辑 Compose 配置")' class="flex-1" />
     <div v-else-if="editorMode === 'code'" class="card relative flex-1 min-h-[420px] overflow-hidden ring-1 ring-black/10">
-      <Skeleton v-if="!editorReady || loadingConfig" class="skeleton-workspace" :rows="10" label="配置加载中" />
+      <Skeleton v-if="!editorReady || loadingConfig" class="skeleton-workspace" :rows="10" :label='tUi("配置加载中")' />
       <div ref="editorEl" class="absolute inset-0" :class="{ invisible: !editorReady || loadingConfig }"></div>
     </div>
     <div v-else class="card flex-1 min-h-[420px] overflow-auto">
       <div class="p-4 space-y-3">
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-sm font-semibold">服务列表</h3>
-          <button class="btn-primary" @click="addService"><Plus class="w-4 h-4" />新增服务</button>
+          <h3 class="text-sm font-semibold">{{ tUi("服务列表") }}</h3>
+          <button class="btn-primary" @click="addService"><Plus class="w-4 h-4" />{{ tUi("新增服务") }}</button>
         </div>
-        <EmptyState v-if="!visualServices.length" icon="Layers" compact title="暂无服务" description="点击上方「新增服务」按钮创建" />
-        <div v-for="service in visualServices" :key="service.name" class="card p-4 space-y-3 border border-surface-700 hover:border-surface-600 transition-colors">
+        <EmptyState v-if="!visualServices.length" icon="Layers" compact :title='tUi("暂无服务")' :description='tUi("点击上方「新增服务」按钮创建")' />
+        <div v-for="service in visualServices" :key="service.name" class="card p-4 space-y-3 border border-surface-700 hover:border-surface-600 transition-colors" :data-compose-service="service.name" :class="{ 'ring-2 ring-emerald-500/50': route.query.service === service.name }">
           <div class="flex items-start justify-between">
             <div class="flex-1">
               <div class="flex items-center gap-2 mb-1">
                 <h4 class="font-semibold text-surface-100">{{ service.name }}</h4>
-                <span class="text-xs px-2 py-0.5 rounded-full bg-surface-800 text-surface-300">{{ service.image || '未指定镜像' }}</span>
+                <span class="text-xs px-2 py-0.5 rounded-full bg-surface-800 text-surface-300">{{ service.image || tUi("未指定镜像") }}</span>
               </div>
               <div class="flex flex-wrap gap-2 text-xs text-surface-400">
-                <span v-if="service.ports?.length" class="flex items-center gap-1"><Network class="w-3 h-3" />{{ service.ports.length }} 个端口</span>
-                <span v-if="service.volumes?.length" class="flex items-center gap-1"><HardDrive class="w-3 h-3" />{{ service.volumes.length }} 个卷</span>
-                <span v-if="service.environment?.length" class="flex items-center gap-1"><Variable class="w-3 h-3" />{{ service.environment.length }} 个环境变量</span>
+                <span v-if="service.ports?.length" class="flex items-center gap-1"><Network class="w-3 h-3" />{{ tUi("{0} 个端口", [service.ports.length]) }}</span>
+                <span v-if="service.volumes?.length" class="flex items-center gap-1"><HardDrive class="w-3 h-3" />{{ tUi("{0} 个卷", [service.volumes.length]) }}</span>
+                <span v-if="service.environment?.length" class="flex items-center gap-1"><Variable class="w-3 h-3" />{{ tUi("{0} 个环境变量", [service.environment.length]) }}</span>
                 <span v-if="service.restart" class="flex items-center gap-1"><RotateCw class="w-3 h-3" />{{ service.restart }}</span>
               </div>
             </div>
             <div class="flex items-center gap-2">
-              <button class="icon-btn" :aria-label="`编辑服务 ${service.name}`" :title="`编辑服务 ${service.name}`" @click="editService(service)"><Pencil class="w-4 h-4" /></button>
-              <button class="icon-btn text-status-error hover:text-status-error" :aria-label="`删除服务 ${service.name}`" :title="`删除服务 ${service.name}`" @click="deleteService(service.name)"><Trash2 class="w-4 h-4" /></button>
+              <button class="icon-btn" :aria-label="tUi(&quot;编辑服务 {0}&quot;, [service.name])" :title="tUi(&quot;编辑服务 {0}&quot;, [service.name])" @click="editService(service)"><Pencil class="w-4 h-4" /></button>
+              <button class="icon-btn text-status-error hover:text-status-error" :aria-label="tUi(&quot;删除服务 {0}&quot;, [service.name])" :title="tUi(&quot;删除服务 {0}&quot;, [service.name])" @click="deleteService(service.name)"><Trash2 class="w-4 h-4" /></button>
             </div>
           </div>
           <div v-if="service.ports?.length" class="pt-2 border-t border-surface-800">
-            <div class="text-xs font-medium text-surface-300 mb-1.5">端口映射</div>
+            <div class="text-xs font-medium text-surface-300 mb-1.5">{{ tUi("端口映射") }}</div>
             <div class="flex flex-wrap gap-2">
               <span v-for="(port, idx) in service.ports" :key="idx" class="text-xs px-2 py-1 rounded-sm bg-surface-900 text-status-ok font-mono">{{ port }}</span>
             </div>
@@ -83,98 +83,98 @@
       </div>
     </div>
 
-    <BaseModal :show="showServiceEditor" :title="isNewService ? '新增服务' : '编辑服务'" size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl max-h-[85vh] overflow-auto" body-class="p-0" @close="showServiceEditor = false">
+    <BaseModal :show="showServiceEditor" :title="isNewService ? tUi(&quot;新增服务&quot;) : tUi(&quot;编辑服务&quot;)" size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl max-h-[85vh] overflow-auto" body-class="p-0" @close="showServiceEditor = false">
       <ServiceEditor :model-value="currentService" :is-new="isNewService" @save="saveServiceFromEditor" @close="showServiceEditor = false" />
     </BaseModal>
 
-    <BaseModal :show="showConverter" title="Docker Run 转换器" size-class="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden" body-class="min-h-0 flex-1 overflow-y-auto p-4" @close="showConverter = false">
+    <BaseModal :show="showConverter" :title='tUi("Docker Run 转换器")' size-class="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden" body-class="min-h-0 flex-1 overflow-y-auto p-4" @close="showConverter = false">
       <DockerRunConverter />
     </BaseModal>
 
-    <BaseModal :show="showBackups" :close-disabled="restoring" title="配置备份（最近 20 份）" size-class="max-w-[calc(100vw-2rem)] sm:max-w-3xl" body-class="p-4 space-y-3 overflow-auto max-h-[65vh]" @close="closeBackups()">
-      <div class="compose-version-intro"><History class="h-5 w-5 shrink-0 text-emerald-300" /><div><p class="text-sm font-medium text-surface-200">{{ project?.projectName }} · 配置版本</p><p class="mt-1 text-xs leading-5 text-surface-400">先比较目标文件，再恢复。恢复只改文件，应用配置后容器才会更新。</p></div></div>
-      <p v-if="backupError" class="alert-error" role="alert">{{ backupError }} <button :disabled="backupsLoading" class="underline" @click="loadBackups">重新读取版本</button></p>
-      <Skeleton v-if="backupsLoading && !backups.length" :rows="3" label="正在读取配置版本" />
-      <EmptyState v-else-if="!backups.length && !backupError" icon="History" compact title="暂无配置备份" description="保存一次配置后会自动产生备份" />
+    <BaseModal :show="showBackups" :close-disabled="restoring" :title='tUi("配置备份（最近 20 份）")' size-class="max-w-[calc(100vw-2rem)] sm:max-w-3xl" body-class="p-4 space-y-3 overflow-auto max-h-[65vh]" @close="closeBackups()">
+      <div class="compose-version-intro"><History class="h-5 w-5 shrink-0 text-emerald-300" /><div><p class="text-sm font-medium text-surface-200">{{ tUi("{0} · 配置版本", [project?.projectName]) }}</p><p class="mt-1 text-xs leading-5 text-surface-400">{{ tUi("先比较目标文件，再恢复。恢复只改文件，应用配置后容器才会更新。") }}</p></div></div>
+      <p v-if="backupError" class="alert-error" role="alert">{{ backupError }} <button :disabled="backupsLoading" class="underline" @click="loadBackups">{{ tUi("重新读取版本") }}</button></p>
+      <Skeleton v-if="backupsLoading && !backups.length" :rows="3" :label='tUi("正在读取配置版本")' />
+      <EmptyState v-else-if="!backups.length && !backupError" icon="History" compact :title='tUi("暂无配置备份")' :description='tUi("保存一次配置后会自动产生备份")' />
       <div v-for="backup in backups" :key="backup.id" class="compose-version-card" :data-backup-id="backup.id" :aria-busy="comparisonLoadingId === backup.id">
-        <div class="min-w-0 flex-1"><p class="compose-version-file"><FileCode2 class="h-4 w-4 shrink-0" /><span>{{ shortName(backup.filePath || '') || '文件未知' }}</span><span v-if="backup.filePath === filePath" class="count-badge text-emerald-300 shrink-0">当前文件</span></p><p class="mt-2 text-sm tabular-nums text-surface-300">{{ formatTime(backup.createdAt) }}</p><p class="mt-1 text-xs text-surface-400">{{ backupReason(backup.reason) }} · {{ backup.size }} 字符</p><p v-if="backupFileIndex(backup) < 0" class="mt-1 text-xs text-status-warn">原文件已不在当前项目中，无法恢复。</p></div>
-        <div class="compose-version-actions"><button class="btn-ghost" :disabled="comparisonLoadingId === backup.id || restoring || backupFileIndex(backup) < 0" @click="previewBackup(backup)"><Loader2 v-if="comparisonLoadingId === backup.id" class="w-4 h-4 animate-spin" /><Eye v-else class="w-4 h-4" />比较</button><button class="btn-secondary" :disabled="restoring || backupFileIndex(backup) < 0" @click="restore(backup)"><Undo2 class="w-4 h-4" />恢复</button></div>
+        <div class="min-w-0 flex-1"><p class="compose-version-file"><FileCode2 class="h-4 w-4 shrink-0" /><span>{{ shortName(backup.filePath || '') || tUi("文件未知") }}</span><span v-if="backup.filePath === filePath" class="count-badge text-emerald-300 shrink-0">{{ tUi("当前文件") }}</span></p><p class="mt-2 text-sm tabular-nums text-surface-300">{{ formatTime(backup.createdAt) }}</p><p class="mt-1 text-xs text-surface-400">{{ tUi("{0} · {1} 字符", [backupReason(backup.reason), backup.size]) }}</p><p v-if="backupFileIndex(backup) < 0" class="mt-1 text-xs text-status-warn">{{ tUi("原文件已不在当前项目中，无法恢复。") }}</p></div>
+        <div class="compose-version-actions"><button class="btn-ghost" :disabled="comparisonLoadingId === backup.id || restoring || backupFileIndex(backup) < 0" @click="previewBackup(backup)"><Loader2 v-if="comparisonLoadingId === backup.id" class="w-4 h-4 animate-spin" /><Eye v-else class="w-4 h-4" />{{ tUi("比较") }}</button><button class="btn-secondary" :disabled="restoring || backupFileIndex(backup) < 0" @click="restore(backup)"><Undo2 class="w-4 h-4" />{{ tUi("恢复") }}</button></div>
       </div>
     </BaseModal>
 
-    <BaseModal :show="showPreview && !!changePreview" title="保存前变更预览" size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl" body-class="p-3 space-y-3 max-h-[70vh] overflow-auto" @close="closePreview">
+    <BaseModal :show="showPreview && !!changePreview" :title='tUi("保存前变更预览")' size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl" body-class="p-3 space-y-3 max-h-[70vh] overflow-auto" @close="closePreview">
       <template v-if="changePreview">
-        <p class="text-sm leading-6 text-surface-300">仅保存配置，不会重启服务。以下对比当前文件的已保存版本；多文件合并、环境变量展开后的实际影响，请在部署前预演。</p>
+        <p class="text-sm leading-6 text-surface-300">{{ tUi("仅保存配置，不会重启服务。以下对比当前文件的已保存版本；多文件合并、环境变量展开后的实际影响，请在部署前预演。") }}</p>
         <div v-if="changePreview.added.length" class="rounded-lg border border-status-ok/40 bg-status-ok/20 p-2.5">
-          <div class="text-xs font-semibold text-status-ok">新增服务 {{ changePreview.added.length }}</div>
+          <div class="text-xs font-semibold text-status-ok">{{ tUi("新增服务 {0}", [changePreview.added.length]) }}</div>
           <div class="mt-1 flex flex-wrap gap-1.5"><span v-for="item in changePreview.added" :key="item.service" class="count-badge text-status-ok">{{ item.service }}</span></div>
         </div>
         <div v-if="changePreview.changed.length" class="rounded-lg border border-status-warn/40 bg-status-warn/20 p-2.5">
-          <div class="text-xs font-semibold text-status-warn">配置变更的服务 {{ changePreview.changed.length }}</div>
+          <div class="text-xs font-semibold text-status-warn">{{ tUi("配置变更的服务 {0}", [changePreview.changed.length]) }}</div>
           <div class="mt-1 space-y-1">
             <p v-for="item in changePreview.changed" :key="item.service" class="text-xs text-surface-300">{{ item.service }} <span class="text-surface-400">· {{ item.reasons.join(', ') }} · {{ item.container }}</span></p>
           </div>
         </div>
         <div v-if="changePreview.restarted.length" class="rounded-lg border border-sky-900/40 bg-sky-950/20 p-2.5">
-          <div class="text-xs font-semibold text-sky-300">应用配置时可能受影响的运行容器 {{ changePreview.restarted.length }}</div>
+          <div class="text-xs font-semibold text-sky-300">{{ tUi("应用配置时可能受影响的运行容器 {0}", [changePreview.restarted.length]) }}</div>
           <div class="mt-1 flex flex-wrap gap-1.5"><span v-for="item in changePreview.restarted" :key="item.service" class="count-badge text-sky-300">{{ item.service }}</span></div>
         </div>
         <div v-if="changePreview.removed.length" class="rounded-lg border border-status-error/40 bg-status-error/15 p-2.5">
-          <div class="text-xs font-semibold text-status-error">从当前文件移除的服务 {{ changePreview.removed.length }}</div>
+          <div class="text-xs font-semibold text-status-error">{{ tUi("从当前文件移除的服务 {0}", [changePreview.removed.length]) }}</div>
           <div class="mt-1 space-y-1"><p v-for="item in changePreview.removed" :key="item.service" class="text-xs text-surface-300">{{ item.service }} <span class="text-surface-400">· {{ item.container }} ({{ item.state }})</span></p></div>
         </div>
         <div v-if="changePreview.portConflicts?.length" class="rounded-lg border border-status-error/50 bg-status-error/15 p-2.5">
-          <div class="text-xs font-semibold text-status-error">宿主端口冲突 {{ changePreview.portConflicts.length }}</div>
-          <p v-for="(item, index) in changePreview.portConflicts" :key="`${item.service}-${item.port}-${index}`" class="mt-1 text-xs text-surface-300">{{ item.service }} · {{ item.ip }}:{{ item.port }}/{{ item.protocol }} 已被 {{ item.holder }} 占用</p>
+          <div class="text-xs font-semibold text-status-error">{{ tUi("宿主端口冲突 {0}", [changePreview.portConflicts.length]) }}</div>
+          <p v-for="(item, index) in changePreview.portConflicts" :key="`${item.service}-${item.port}-${index}`" class="mt-1 text-xs text-surface-300">{{ tUi("{0} · {1}:{2}/{3} 已被 {4} 占用", [item.service, item.ip, item.port, item.protocol, item.holder]) }}</p>
         </div>
-        <p v-else-if="changePreview.portConflictsKnown === false" class="text-xs text-status-warn">未能读取宿主容器端口占用情况，本次未完成端口冲突检测。</p>
-        <p v-if="changePreview.changeAnalysisKnown === false" class="text-xs text-status-warn">未能读取当前 Compose 文件，本次无法比较服务配置差异。</p>
-        <p v-if="!changePreview.added.length && !changePreview.changed.length && !changePreview.restarted.length && !changePreview.removed.length && !changePreview.portConflicts.length" class="text-xs text-surface-400">未检测到已确认的容器变更。</p>
+        <p v-else-if="changePreview.portConflictsKnown === false" class="text-xs text-status-warn">{{ tUi("未能读取宿主容器端口占用情况，本次未完成端口冲突检测。") }}</p>
+        <p v-if="changePreview.changeAnalysisKnown === false" class="text-xs text-status-warn">{{ tUi("未能读取当前 Compose 文件，本次无法比较服务配置差异。") }}</p>
+        <p v-if="!changePreview.added.length && !changePreview.changed.length && !changePreview.restarted.length && !changePreview.removed.length && !changePreview.portConflicts.length" class="text-xs text-surface-400">{{ tUi("未检测到已确认的容器变更。") }}</p>
       </template>
       <template #footer>
-        <button class="btn-ghost" :disabled="saving" @click="closePreview">取消</button>
+        <button class="btn-ghost" :disabled="saving" @click="closePreview">{{ tUi("取消") }}</button>
         <button class="btn-primary" :disabled="saving" @click="confirmSave">
-          <Save class="w-4 h-4" />{{ saving ? '保存中…' : '确认保存' }}
+          <Save class="w-4 h-4" />{{ saving ? tUi("保存中…") : tUi("确认保存") }}
         </button>
       </template>
     </BaseModal>
 
-    <BaseModal :show="!!comparison" title="当前配置与备份比较" size-class="max-w-[calc(100vw-2rem)] sm:max-w-6xl" body-class="p-0" @close="comparison = null">
-      <p class="border-b border-surface-800 px-4 py-3 text-xs text-surface-400">{{ comparison?.filePath }} · 比较内容固定于打开时刻</p>
+    <BaseModal :show="!!comparison" :title='tUi("当前配置与备份比较")' size-class="max-w-[calc(100vw-2rem)] sm:max-w-6xl" body-class="p-0" @close="comparison = null">
+      <p class="border-b border-surface-800 px-4 py-3 text-xs text-surface-400">{{ tUi("{0} · 比较内容固定于打开时刻", [comparison?.filePath]) }}</p>
       <div class="grid md:grid-cols-2 gap-px bg-surface-800 max-h-[70vh] overflow-auto">
-        <section class="min-w-0"><h3 class="compose-diff-label">备份版本 · {{ formatTime(comparison?.createdAt) }}</h3><pre class="diff-pane"><template v-for="(row, index) in diffOld" :key="'o' + index"><span class="diff-line" :class="row.type === 'remove' ? 'diff-remove' : 'diff-same'">{{ row.text }}</span>
+        <section class="min-w-0"><h3 class="compose-diff-label">{{ tUi("备份版本 · {0}", [formatTime(comparison?.createdAt)]) }}</h3><pre class="diff-pane"><template v-for="(row, index) in diffOld" :key="'o' + index"><span class="diff-line" :class="row.type === 'remove' ? 'diff-remove' : 'diff-same'">{{ row.text }}</span>
 </template></pre></section>
-        <section class="min-w-0"><h3 class="compose-diff-label">{{ comparison?.baselineLabel }}</h3><pre class="diff-pane"><template v-for="(row, index) in diffNew" :key="'n' + index"><span class="diff-line" :class="row.type === 'add' ? 'diff-add' : 'diff-same'">{{ row.text }}</span>
+        <section class="min-w-0"><h3 class="compose-diff-label">{{ tUi(comparison?.baselineLabel) }}</h3><pre class="diff-pane"><template v-for="(row, index) in diffNew" :key="'n' + index"><span class="diff-line" :class="row.type === 'add' ? 'diff-add' : 'diff-same'">{{ row.text }}</span>
 </template></pre></section>
       </div>
     </BaseModal>
 
     <ConfirmDialog
       :show="showHostChangedDialog"
-      title="节点已切换"
-      message="节点已切换,当前未保存的修改将丢失,确认继续?"
+      :title='tUi("节点已切换")'
+      :message='tUi("节点已切换,当前未保存的修改将丢失,确认继续?")'
       tone="warning"
-      confirm-text="继续"
+      :confirm-text='tUi("继续")'
       @confirm="confirmHostChanged"
       @cancel="showHostChangedDialog = false"
     />
 
     <ConfirmDialog
       :show="showLeaveDialog"
-      title="配置尚未保存"
-      message="当前配置有未保存的修改。切换项目或文件会丢弃这些修改，确认继续?"
+      :title='tUi("配置尚未保存")'
+      :message='tUi("当前配置有未保存的修改。切换项目或文件会丢弃这些修改，确认继续?")'
       tone="warning"
-      confirm-text="继续"
+      :confirm-text='tUi("继续")'
       @confirm="confirmLeave"
       @cancel="cancelLeave"
     />
 
     <ConfirmDialog
       :show="showRestoreDialog"
-      title="恢复配置备份"
-      :message="restoreMessage"
+      :title='tUi("恢复配置备份")'
+      :message="tUi(restoreMessage)"
       tone="warning"
-      confirm-text="恢复"
+      :confirm-text='tUi("恢复")'
       :busy="restoring"
       @confirm="confirmRestore"
       @cancel="showRestoreDialog = false; pendingBackup = null"
@@ -183,6 +183,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import { useHostsStore } from '../stores/hosts.js';
 import { projectReturnLocation } from '../lib/project-navigation.js';
 import ProjectContextNav from '../components/services/ProjectContextNav.vue';
@@ -375,13 +377,13 @@ async function syncProjectFromRoute() {
     await router.replace({ query });
     return;
   }
-  if (projectId.value === requestedId) return;
+  if (projectId.value === requestedId) { await focusRequestedService(); return; }
   projectId.value = requestedId;
   rememberSelection();
   resetLoadedConfig();
   await load();
 }
-watch(() => [route.name, route.query.projectId], () => { void syncProjectFromRoute(); });
+watch(() => [route.name, route.query.projectId, route.query.service], () => { void syncProjectFromRoute(); });
 async function loadTemplates() {
   try {
     const [favoriteResult, builtinResult] = await Promise.all([
@@ -753,6 +755,7 @@ async function load({ background = false } = {}) {
       error.value = ''; message.value = ''; semanticIssues.value = []; closePreview();
     }
     filePath.value = data.path; original.value = content.value = data.content; editor?.setValue(data.content);
+    if (!background) await focusRequestedService();
   } catch (e) {
     if (version === configVersion) error.value = e.message;
   } finally {
@@ -972,6 +975,16 @@ async function confirmRestore() {
 }
 function shortName(file) { return file.split('/').pop(); }
 function formatTime(value) { return formatTimestamp(value); }
+
+async function focusRequestedService() {
+  const name = String(route.query.service || '');
+  if (!name || !content.value || dirty.value) return;
+  parseYamlToServices();
+  if (!visualServices.value.some(service => service.name === name)) return;
+  editorMode.value = 'visual';
+  await nextTick();
+  [...document.querySelectorAll('[data-compose-service]')].find(node => node.dataset.composeService === name)?.scrollIntoView({ block: 'nearest' });
+}
 
 function toggleEditorMode() {
   // 内容与视图模式分别异步更新；切到可视化后若 YAML 尚未加载，content watcher 会补齐解析。

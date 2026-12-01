@@ -2,7 +2,7 @@
   <div class="converter-wrapper">
     <div class="converter-body">
       <div class="input-section">
-        <label for="docker-run-command" class="input-label">Docker Run 命令</label>
+        <label for="docker-run-command" class="input-label">{{ tUi("Docker Run 命令") }}</label>
         <textarea
           id="docker-run-command"
           v-model="dockerRunCommand"
@@ -11,50 +11,50 @@
           rows="8"
           @input="autoConvert"
         ></textarea>
-        <div class="input-hint">支持多行粘贴,自动识别换行符和反斜杠续行</div>
+        <div class="input-hint">{{ tUi("支持多行粘贴,自动识别换行符和反斜杠续行") }}</div>
       </div>
 
       <div class="converter-actions">
         <button @click="convert" class="btn-convert" :disabled="!dockerRunCommand.trim()">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M7 16V4M7 4L3 8M7 4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/>
-          </svg>
-          转换
-        </button>
-        <button @click="clear" class="btn-clear">清空</button>
+          </svg> {{ tUi("转换") }} </button>
+        <button @click="clear" class="btn-clear">{{ tUi("清空") }}</button>
       </div>
 
       <div v-if="error" class="error-message" role="alert">
         <svg class="error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>
         </svg>
-        {{ error }}
+        {{ tUi(error) }}
       </div>
 
       <div v-if="composeYaml" class="output-section">
         <div class="output-header">
           <span class="output-label">docker-compose.yml</span>
           <div class="output-actions">
-            <button @click="copyToClipboard" class="btn-icon" title="复制" aria-label="复制 Compose 配置">
+            <button @click="copyToClipboard" class="btn-icon" :title='tUi("复制")' :aria-label='tUi("复制 Compose 配置")'>
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
               </svg>
             </button>
-            <button @click="downloadYaml" class="btn-icon" title="下载" aria-label="下载 Compose 配置">
+            <button @click="downloadYaml" class="btn-icon" :title='tUi("下载")' :aria-label='tUi("下载 Compose 配置")'>
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
               </svg>
             </button>
           </div>
         </div>
-        <pre class="output-code" role="region" aria-label="转换后的 Docker Compose 配置"><code>{{ composeYaml }}</code></pre>
-        <div v-if="copied" class="copy-toast" role="status" aria-live="polite">已复制到剪贴板</div>
+        <pre class="output-code" role="region" :aria-label='tUi("转换后的 Docker Compose 配置")'><code>{{ composeYaml }}</code></pre>
+        <div v-if="copied" class="copy-toast" role="status" aria-live="polite">{{ tUi("已复制到剪贴板") }}</div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import { ref, onMounted, onUnmounted } from 'vue';
 
 const dockerRunCommand = ref('');

@@ -1,13 +1,15 @@
 <template>
   <div class="group-picker">
     <select class="input" :value="creating ? '__new' : modelValue || ''" :disabled="disabled || saving" :aria-label="label" @change="select($event.target.value)">
-      <option value="">未分组</option><option v-for="group in store.groups" :key="group.id" :value="group.id">{{ group.name }}</option><option value="__new">＋ 新建分组</option>
+      <option value="">{{ tUi("未分组") }}</option><option v-for="group in store.groups" :key="group.id" :value="group.id">{{ group.name }}</option><option value="__new">{{ tUi("＋ 新建分组") }}</option>
     </select>
-    <div v-if="creating" class="group-picker-create"><input v-model="name" class="input" maxlength="40" :placeholder="suggestion || '例如：我的业务'" aria-label="新分组名称" :disabled="saving" @keydown.enter.prevent="create" /><button type="button" class="btn-secondary btn-sm" :disabled="saving || !name.trim()" @click="create">创建</button><button type="button" class="btn-ghost btn-sm" :disabled="saving" @click="creating = false">取消</button></div>
-    <p v-if="error" class="text-status-error text-xs" role="alert">{{ error }}</p>
+    <div v-if="creating" class="group-picker-create"><input v-model="name" class="input" maxlength="40" :placeholder="suggestion || tUi(&quot;例如：我的业务&quot;)" :aria-label='tUi("新分组名称")' :disabled="saving" @keydown.enter.prevent="create" /><button type="button" class="btn-secondary btn-sm" :disabled="saving || !name.trim()" @click="create">{{ tUi("创建") }}</button><button type="button" class="btn-ghost btn-sm" :disabled="saving" @click="creating = false">{{ tUi("取消") }}</button></div>
+    <p v-if="error" class="text-status-error text-xs" role="alert">{{ tUi(error) }}</p>
   </div>
 </template>
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { ref } from 'vue';
 import { useProjectGroupsStore } from '../../stores/project-groups.js';
 const props = defineProps({ modelValue: { type: String, default: '' }, disabled: Boolean, suggestion: { type: String, default: '' }, label: { type: String, default: '项目分组' } });

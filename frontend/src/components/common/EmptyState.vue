@@ -11,17 +11,19 @@
       <component :is="iconComp" class="h-6 w-6" :class="iconClass" aria-hidden="true" />
     </div>
     <div class="space-y-1">
-      <p class="text-sm font-medium text-surface-300">{{ title }}</p>
-      <p v-if="description" class="mx-auto max-w-sm text-xs leading-5 text-surface-400">{{ description }}</p>
+      <p class="text-sm font-medium text-surface-300">{{ tUi(title) }}</p>
+      <p v-if="description" class="mx-auto max-w-sm text-xs leading-5 text-surface-400">{{ tUi(description) }}</p>
     </div>
     <slot />
     <button v-if="actionLabel" class="btn-primary" type="button" :disabled="actionDisabled" @click="$emit('action')">
-      <component :is="actionIconComp" class="h-4 w-4" aria-hidden="true" />{{ actionLabel }}
+      <component :is="actionIconComp" class="h-4 w-4" aria-hidden="true" />{{ tUi(actionLabel) }}
     </button>
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed } from 'vue';
 import { Activity, Bell, BellRing, Layers, Network, ShieldCheck, Bot, Boxes, CircleCheckBig, FileClock, FileCode2, FolderCog, History, Inbox, ListChecks, RefreshCw, Search, Server } from 'lucide-vue-next';
 import SceneIllustration from './SceneIllustration.vue';

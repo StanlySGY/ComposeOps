@@ -3,37 +3,37 @@
     <div class="page-header">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
-          <h1 class="page-title">任务中心</h1>
-          <span class="rounded-full border border-status-ok/25 bg-status-ok/10 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-status-ok">运行与审批</span>
+          <h1 class="page-title">{{ tUi("任务中心") }}</h1>
+          <span class="rounded-full border border-status-ok/25 bg-status-ok/10 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-status-ok">{{ tUi("运行与审批") }}</span>
         </div>
-        <p class="page-subtitle">统一查看任务、事件、人工审批与执行结果；每条记录都能追溯到原始来源。</p>
+        <p class="page-subtitle">{{ tUi("统一查看任务、事件、人工审批与执行结果；每条记录都能追溯到原始来源。") }}</p>
       </div>
       <div class="page-actions flex-wrap">
-        <button class="btn-secondary" :disabled="loading" @click="load"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />刷新</button>
-        <button class="btn-secondary" @click="router.push('/maintenance-plan')"><CalendarClock class="h-4 w-4" />计划编排</button>
-        <button class="btn-primary" @click="router.push('/agent')"><Bot class="h-4 w-4" />打开 Agent</button>
+        <button class="btn-secondary" :disabled="loading" @click="load"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }}</button>
+        <button class="btn-secondary" @click="router.push('/maintenance-plan')"><CalendarClock class="h-4 w-4" />{{ tUi("计划编排") }}</button>
+        <button class="btn-primary" @click="router.push('/agent')"><Bot class="h-4 w-4" />{{ tUi("打开 Agent") }}</button>
       </div>
     </div>
 
-    <section class="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="运行态势">
-      <MetricTile interactive title="等待你决策" :value="approvalCount" sub="工作流审批与 Agent 确认" :icon="ShieldAlert" tone="text-status-warn" :active="tab === 'approvals'" @click="setTab('approvals')" />
-      <MetricTile interactive title="正在运行" :value="activeCount" sub="排队与执行中的任务" :icon="Activity" :active="tab === 'tasks' && taskTab === 'active'" @click="setTab('tasks', 'active')" />
-      <MetricTile interactive title="需要核对" :value="reviewCount" sub="失败或结果不确定" :icon="TriangleAlert" tone="text-status-error" :active="tab === 'review'" @click="setTab('review')" />
-      <MetricTile interactive title="待处理事件" :value="openEventCount" :sub="`${events.length} 条已汇聚事件`" :icon="BellRing" :active="tab === 'events'" @click="setTab('events')" />
+    <section class="grid grid-cols-2 gap-3 xl:grid-cols-4" :aria-label='tUi("运行态势")'>
+      <MetricTile interactive :title='tUi("等待你决策")' :value="approvalCount" :sub='tUi("工作流审批与 Agent 确认")' :icon="ShieldAlert" tone="text-status-warn" :active="tab === 'approvals'" @click="setTab('approvals')" />
+      <MetricTile interactive :title='tUi("正在运行")' :value="activeCount" :sub='tUi("排队与执行中的任务")' :icon="Activity" :active="tab === 'tasks' && taskTab === 'active'" @click="setTab('tasks', 'active')" />
+      <MetricTile interactive :title='tUi("需要核对")' :value="reviewCount" :sub='tUi("失败或结果不确定")' :icon="TriangleAlert" tone="text-status-error" :active="tab === 'review'" @click="setTab('review')" />
+      <MetricTile interactive :title='tUi("待处理事件")' :value="openEventCount" :sub="tUi(&quot;{0} 条已汇聚事件&quot;, [events.length])" :icon="BellRing" :active="tab === 'events'" @click="setTab('events')" />
     </section>
 
     <div v-if="sourceErrors.length" class="space-y-2" role="status" aria-live="polite">
       <div v-for="issue in sourceErrors" :key="issue.source" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-status-warn/20 bg-status-warn/5 px-3 py-2 text-xs text-status-warn">
-        <span>{{ issue.source }}读取失败：{{ issue.message }}。其他数据源仍正常显示。</span>
-        <button class="font-semibold underline underline-offset-2" @click="load">重试</button>
+        <span>{{ tUi("{0}读取失败：{1}。其他数据源仍正常显示。", [issue.source, tUi(issue.message)]) }}</span>
+        <button class="font-semibold underline underline-offset-2" @click="load">{{ tUi("重试") }}</button>
       </div>
     </div>
 
-    <div class="tabs-segment" role="tablist" aria-label="统一运维视图" @keydown="handleTabKeydown">
+    <div class="tabs-segment" role="tablist" :aria-label='tUi("统一运维视图")' @keydown="handleTabKeydown">
       <button v-for="item in tabs" :key="item.id" :id="'ops-tab-' + item.id" :data-tab="item.id" role="tab"
         :aria-controls="'ops-panel-' + item.id" :aria-selected="tab === item.id"
         :tabindex="tab === item.id ? 0 : -1" :class="{ active: tab === item.id }" @click="setTab(item.id)">
-        <component :is="item.icon" class="h-4 w-4" />{{ item.label }}<span>{{ item.count }}</span>
+        <component :is="item.icon" class="h-4 w-4" />{{ tUi(item.label) }}<span>{{ item.count }}</span>
       </button>
     </div>
 
@@ -42,27 +42,27 @@
         <div class="ops-list-toolbar">
           <label class="search-field min-w-0 flex-1">
             <Search class="h-4 w-4" />
-            <input v-model="query" aria-label="搜索任务" placeholder="搜索任务、项目或 ID..." />
+            <input v-model="query" :aria-label='tUi("搜索任务")' :placeholder='tUi("搜索任务、项目或 ID...")' />
           </label>
-          <select v-if="tab === 'tasks'" v-model="statusFilter" class="input w-full sm:w-auto sm:min-w-32" aria-label="按状态筛选任务">
-            <option value="all">全部状态</option>
-            <option value="pending">待执行</option>
-            <option value="running">执行中</option>
-            <option value="waiting_approval">待审批</option>
-            <option value="outcome_unknown">结果待核对</option>
-            <option value="failed">失败</option>
-            <option value="success">已完成</option>
-            <option value="cancelled">已取消</option>
+          <select v-if="tab === 'tasks'" v-model="statusFilter" class="input w-full sm:w-auto sm:min-w-32" :aria-label='tUi("按状态筛选任务")'>
+            <option value="all">{{ tUi("全部状态") }}</option>
+            <option value="pending">{{ tUi("待执行") }}</option>
+            <option value="running">{{ tUi("执行中") }}</option>
+            <option value="waiting_approval">{{ tUi("待审批") }}</option>
+            <option value="outcome_unknown">{{ tUi("结果待核对") }}</option>
+            <option value="failed">{{ tUi("失败") }}</option>
+            <option value="success">{{ tUi("已完成") }}</option>
+            <option value="cancelled">{{ tUi("已取消") }}</option>
           </select>
-          <select v-if="tab === 'tasks'" v-model="sourceFilter" class="input w-full sm:w-auto sm:min-w-36" aria-label="按来源筛选任务">
-            <option value="all">全部来源</option>
-            <option value="agent-plan">Agent 计划</option>
-            <option value="agent-task">Agent 后台任务</option>
-            <option value="workflow">工作流</option>
-            <option value="batch-job">批量任务</option>
+          <select v-if="tab === 'tasks'" v-model="sourceFilter" class="input w-full sm:w-auto sm:min-w-36" :aria-label='tUi("按来源筛选任务")'>
+            <option value="all">{{ tUi("全部来源") }}</option>
+            <option value="agent-plan">{{ tUi("Agent 计划") }}</option>
+            <option value="agent-task">{{ tUi("Agent 后台任务") }}</option>
+            <option value="workflow">{{ tUi("工作流") }}</option>
+            <option value="batch-job">{{ tUi("批量任务") }}</option>
           </select>
-          <button v-if="query || statusFilter !== 'all' || sourceFilter !== 'all'" class="btn-secondary btn-sm" @click="resetFilters">清除筛选</button>
-          <span class="ops-result-count">{{ currentList.length }} 条</span>
+          <button v-if="query || statusFilter !== 'all' || sourceFilter !== 'all'" class="btn-secondary btn-sm" @click="resetFilters">{{ tUi("清除筛选") }}</button>
+          <span class="ops-result-count">{{ tUi("{0} 条", [currentList.length]) }}</span>
         </div>
 
         <div v-if="currentList.length" class="ops-record-list">
@@ -74,24 +74,24 @@
             </span>
             <span class="ops-record-main">
               <span class="ops-record-top">
-                <strong>{{ item.sourceLabel }}</strong>
-                <span :class="'ops-status is-' + taskStatusTone(item.status)">{{ taskStatusLabel(item.status) }}</span>
+                <strong>{{ tUi(item.sourceLabel) }}</strong>
+                <span :class="'ops-status is-' + taskStatusTone(item.status)">{{ tUi(taskStatusLabel(item.status)) }}</span>
               </span>
-              <span class="ops-record-title">{{ item.title }}</span>
+              <span class="ops-record-title">{{ tUi(item.title) }}</span>
               <span class="ops-record-meta">
                 <span v-if="item.projectName">{{ item.projectName }}</span>
                 <span v-else>{{ item.subtitle || item.sourceId }}</span>
                 <span>{{ formatTime(item.updatedAt || item.createdAt) }}</span>
               </span>
-              <span v-if="item.status === 'outcome_unknown'" class="ops-record-warning"><AlertCircle class="h-3 w-3" />需要先核对真实环境，禁止自动重试</span>
-              <span v-else-if="item.status === 'waiting_approval'" class="ops-record-approval"><ShieldCheck class="h-3 w-3" />等待人工决策</span>
+              <span v-if="item.status === 'outcome_unknown'" class="ops-record-warning"><AlertCircle class="h-3 w-3" />{{ tUi("需要先核对真实环境，禁止自动重试") }}</span>
+              <span v-else-if="item.status === 'waiting_approval'" class="ops-record-approval"><ShieldCheck class="h-3 w-3" />{{ tUi("等待人工决策") }}</span>
             </span>
             <ChevronRight class="ops-record-chevron h-4 w-4" />
           </button>
         </div>
         <div v-else class="ops-empty">
           <EmptyState :icon="tab === 'approvals' ? 'ShieldCheck' : tab === 'review' ? 'Search' : 'ListChecks'" :title="emptyTitle" :description="emptyDescription" />
-          <button v-if="tab !== 'tasks' || query || statusFilter !== 'all' || sourceFilter !== 'all'" class="btn-secondary mt-3" @click="resetFilters">清除筛选</button>
+          <button v-if="tab !== 'tasks' || query || statusFilter !== 'all' || sourceFilter !== 'all'" class="btn-secondary mt-3" @click="resetFilters">{{ tUi("清除筛选") }}</button>
         </div>
       </div>
 
@@ -99,32 +99,32 @@
         <template v-if="selectedTask">
           <div class="ops-detail-head">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="ops-source-pill">{{ selectedTask.sourceLabel }}</span>
-              <span :class="'ops-status is-' + taskStatusTone(selectedTask.status)">{{ taskStatusLabel(selectedTask.status) }}</span>
+              <span class="ops-source-pill">{{ tUi(selectedTask.sourceLabel) }}</span>
+              <span :class="'ops-status is-' + taskStatusTone(selectedTask.status)">{{ tUi(taskStatusLabel(selectedTask.status)) }}</span>
             </div>
-            <h2>{{ selectedTask.title }}</h2>
+            <h2>{{ tUi(selectedTask.title) }}</h2>
             <p>{{ selectedTask.subtitle || selectedTask.sourceId }}</p>
             <div class="ops-detail-meta"><span>ID · {{ selectedTask.sourceId }}</span><span v-if="selectedTask.projectName">{{ selectedTask.projectName }}</span><span>{{ formatTime(selectedTask.createdAt) }}</span></div>
           </div>
 
           <div v-if="selectedTask.status === 'outcome_unknown'" class="ops-review-warning" role="alert">
             <TriangleAlert class="h-4 w-4 shrink-0" />
-            <div><strong>执行结果待核对</strong><p>系统无法确认之前的副作用是否完成。先核查真实服务、容器和数据状态，不要直接重放或自动重试。</p></div>
+            <div><strong>{{ tUi("执行结果待核对") }}</strong><p>{{ tUi("系统无法确认之前的副作用是否完成。先核查真实服务、容器和数据状态，不要直接重放或自动重试。") }}</p></div>
           </div>
 
           <div v-if="selectedTask.source === 'workflow' && workflowDetail?.context?.pendingApprovalIntent" class="ops-approval-intent">
-            <div class="flex items-center gap-2 text-status-warn"><ShieldAlert class="h-4 w-4" /><strong>工作流审批意图</strong></div>
-            <p>{{ selectedTask.approvalSummary || '后端已冻结审批意图，展开查看具体上下文。' }}</p>
+            <div class="flex items-center gap-2 text-status-warn"><ShieldAlert class="h-4 w-4" /><strong>{{ tUi("工作流审批意图") }}</strong></div>
+            <p>{{ selectedTask.approvalSummary || tUi("后端已冻结审批意图，展开查看具体上下文。") }}</p>
             <pre>{{ prettyJson(workflowDetail.context.pendingApprovalIntent) }}</pre>
           </div>
 
           <div v-if="selectedTask.source === 'agent-task' && taskDetail?.output" class="ops-output-section">
-            <div class="ops-section-heading"><h3>后台任务输出</h3><span>{{ formatBytes(taskDetail.outputBytes) }}</span></div>
+            <div class="ops-section-heading"><h3>{{ tUi("后台任务输出") }}</h3><span>{{ formatBytes(taskDetail.outputBytes) }}</span></div>
             <pre>{{ taskDetail.output }}</pre>
           </div>
 
           <div v-if="selectedTask.source === 'batch-job' && jobDetail?.items?.length" class="ops-output-section">
-            <div class="ops-section-heading"><h3>项目执行明细</h3><span>{{ jobDetail.completed || 0 }} / {{ jobDetail.total || 0 }}</span></div>
+            <div class="ops-section-heading"><h3>{{ tUi("项目执行明细") }}</h3><span>{{ jobDetail.completed || 0 }} / {{ jobDetail.total || 0 }}</span></div>
             <div v-for="item in jobDetail.items" :key="item.id" class="ops-job-item">
               <div><strong>{{ item.projectName || item.projectId }}</strong><span>{{ item.status }}</span></div>
               <pre v-if="item.output || item.error">{{ item.error || item.output }}</pre>
@@ -132,39 +132,39 @@
           </div>
 
           <div v-if="selectedTask.source === 'agent-plan'" class="ops-detail-actions">
-            <button class="btn-secondary" @click="openAgentHistory"><History class="h-4 w-4" />Agent 执行历史</button>
-            <button v-if="selectedTask.sessionId" class="btn-secondary" @click="openAgentSession"><MessageSquare class="h-4 w-4" />打开原会话</button>
+            <button class="btn-secondary" @click="openAgentHistory"><History class="h-4 w-4" />{{ tUi("Agent 执行历史") }}</button>
+            <button v-if="selectedTask.sessionId" class="btn-secondary" @click="openAgentSession"><MessageSquare class="h-4 w-4" />{{ tUi("打开原会话") }}</button>
           </div>
           <div v-else-if="selectedTask.source === 'workflow'" class="ops-detail-actions">
-            <button v-if="selectedTask.status === 'waiting_approval' && workflowDetail?.context?.pendingApprovalIntent" class="btn-primary" :disabled="detailLoading" @click="requestAction('workflow-approve', selectedTask)"><ShieldCheck class="h-4 w-4" />审批通过</button>
-            <button v-if="selectedTask.status === 'waiting_approval'" class="btn-secondary" :disabled="detailLoading" @click="requestAction('workflow-reject', selectedTask)">拒绝审批</button>
-            <button v-if="['pending','running','waiting_approval'].includes(selectedTask.status)" class="btn-secondary" :disabled="detailLoading" @click="requestAction('workflow-cancel', selectedTask)"><X class="h-4 w-4" />取消实例</button>
-            <button class="btn-secondary" @click="router.push('/workflows')"><Workflow class="h-4 w-4" />工作流中心</button>
+            <button v-if="selectedTask.status === 'waiting_approval' && workflowDetail?.context?.pendingApprovalIntent" class="btn-primary" :disabled="detailLoading" @click="requestAction('workflow-approve', selectedTask)"><ShieldCheck class="h-4 w-4" />{{ tUi("审批通过") }}</button>
+            <button v-if="selectedTask.status === 'waiting_approval'" class="btn-secondary" :disabled="detailLoading" @click="requestAction('workflow-reject', selectedTask)">{{ tUi("拒绝审批") }}</button>
+            <button v-if="['pending','running','waiting_approval'].includes(selectedTask.status)" class="btn-secondary" :disabled="detailLoading" @click="requestAction('workflow-cancel', selectedTask)"><X class="h-4 w-4" />{{ tUi("取消实例") }}</button>
+            <button class="btn-secondary" @click="router.push('/workflows')"><Workflow class="h-4 w-4" />{{ tUi("工作流中心") }}</button>
           </div>
           <div v-else-if="selectedTask.source === 'agent-task'" class="ops-detail-actions">
-            <button v-if="['queued','running'].includes(selectedTask.status)" class="btn-secondary" @click="requestAction('agent-task-stop', selectedTask)"><Square class="h-4 w-4" />请求停止</button>
-            <button class="btn-secondary" @click="openAgentSession" :disabled="!selectedTask.sessionId"><MessageSquare class="h-4 w-4" />打开原会话</button>
+            <button v-if="['queued','running'].includes(selectedTask.status)" class="btn-secondary" @click="requestAction('agent-task-stop', selectedTask)"><Square class="h-4 w-4" />{{ tUi("请求停止") }}</button>
+            <button class="btn-secondary" @click="openAgentSession" :disabled="!selectedTask.sessionId"><MessageSquare class="h-4 w-4" />{{ tUi("打开原会话") }}</button>
           </div>
           <div v-else-if="selectedTask.source === 'batch-job'" class="ops-detail-actions">
-            <button class="btn-secondary" @click="router.push({ path: '/events', query: { tab: 'operations', job: selectedTask.sourceId } })"><ExternalLink class="h-4 w-4" />操作明细页</button>
+            <button class="btn-secondary" @click="router.push({ path: '/events', query: { tab: 'operations', job: selectedTask.sourceId } })"><ExternalLink class="h-4 w-4" />{{ tUi("操作明细页") }}</button>
           </div>
 
           <div class="ops-thread">
-            <div class="ops-section-heading"><div><h3>执行时间线</h3><p>仅展示有明确关联依据的事件与执行记录</p></div><span>{{ selectedTimeline.length }}</span></div>
-            <div v-if="detailLoading" class="ops-inline-loading"><RefreshCw class="h-4 w-4 animate-spin" />正在读取原始执行详情…</div>
+            <div class="ops-section-heading"><div><h3>{{ tUi("执行时间线") }}</h3><p>{{ tUi("仅展示有明确关联依据的事件与执行记录") }}</p></div><span>{{ selectedTimeline.length }}</span></div>
+            <div v-if="detailLoading" class="ops-inline-loading"><RefreshCw class="h-4 w-4 animate-spin" />{{ tUi("正在读取原始执行详情…") }}</div>
             <div v-else-if="selectedTimeline.length" class="ops-timeline">
               <div v-for="entry in selectedTimeline" :key="entry.id" class="ops-timeline-item">
                 <span class="ops-timeline-dot" :class="'tone-' + entry.tone"></span>
-                <div><strong>{{ entry.label }}</strong><p>{{ entry.detail || '—' }}</p><time>{{ formatTime(entry.at) }}</time></div>
+                <div><strong>{{ tUi(entry.label) }}</strong><p>{{ entry.detail || '—' }}</p><time>{{ formatTime(entry.at) }}</time></div>
               </div>
             </div>
-            <EmptyState v-else compact icon="History" title="暂无可确认的关联时间线" description="仅展示来源明确的关联记录；可切换其他任务查看。" />
+            <EmptyState v-else compact icon="History" :title='tUi("暂无可确认的关联时间线")' :description='tUi("仅展示来源明确的关联记录；可切换其他任务查看。")' />
           </div>
         </template>
         <div v-else class="ops-detail-placeholder">
           <div class="ops-detail-placeholder-icon"><Activity class="h-6 w-6" /></div>
-          <h2>选择一条任务记录</h2>
-          <p>在这里查看来源、执行输出、审批意图，以及由明确 ID 或项目关系串联的时间线。</p>
+          <h2>{{ tUi("选择一条任务记录") }}</h2>
+          <p>{{ tUi("在这里查看来源、执行输出、审批意图，以及由明确 ID 或项目关系串联的时间线。") }}</p>
         </div>
       </aside>
     </section>
@@ -172,9 +172,9 @@
     <section v-else-if="tab === 'events'" id="ops-panel-events" role="tabpanel" aria-labelledby="ops-tab-events" tabindex="0" class="ops-events-layout">
       <div class="ops-list-pane">
         <div class="ops-list-toolbar">
-          <label class="search-field min-w-0 flex-1"><Search class="h-4 w-4" /><input v-model="query" aria-label="搜索事件" placeholder="搜索事件、来源或资产..." /></label>
-          <select v-model="eventStatusFilter" class="input w-full sm:w-auto" aria-label="按状态筛选事件">
-            <option value="all">全部状态</option><option value="open">待处理</option><option value="acknowledged">已接手</option><option value="resolved">已解决</option><option value="closed">已关闭</option>
+          <label class="search-field min-w-0 flex-1"><Search class="h-4 w-4" /><input v-model="query" :aria-label='tUi("搜索事件")' :placeholder='tUi("搜索事件、来源或资产...")' /></label>
+          <select v-model="eventStatusFilter" class="input w-full sm:w-auto" :aria-label='tUi("按状态筛选事件")'>
+            <option value="all">{{ tUi("全部状态") }}</option><option value="open">{{ tUi("待处理") }}</option><option value="acknowledged">{{ tUi("已接手") }}</option><option value="resolved">{{ tUi("已解决") }}</option><option value="closed">{{ tUi("已关闭") }}</option>
           </select>
         </div>
         <div class="ops-record-list">
@@ -182,60 +182,60 @@
             <span class="ops-record-icon source-event"><BellRing class="h-4 w-4" /></span>
             <span class="ops-record-main">
               <span class="ops-record-top"><strong>{{ event.eventType }} · {{ event.source }}</strong><span :class="'ops-status is-' + (event.severity === 'danger' ? 'danger' : event.status === 'open' ? 'warning' : 'neutral')">{{ event.status }}</span></span>
-              <span class="ops-record-title">{{ event.title }}</span>
+              <span class="ops-record-title">{{ tUi(event.title) }}</span>
               <span class="ops-record-meta"><span>{{ event.assetName || event.source }}</span><span>{{ formatTime(event.createdAt) }}</span></span>
             </span>
             <ChevronRight class="ops-record-chevron h-4 w-4" />
           </button>
-          <div v-if="!filteredEvents.length" class="ops-empty"><EmptyState icon="BellRing" title="没有匹配事件" description="更改搜索关键词或状态筛选。" /></div>
+          <div v-if="!filteredEvents.length" class="ops-empty"><EmptyState icon="BellRing" :title='tUi("没有匹配事件")' :description='tUi("更改搜索关键词或状态筛选。")' /></div>
         </div>
       </div>
       <aside class="ops-detail-pane" v-if="selectedEvent">
         <div class="ops-detail-head">
-          <span class="ops-source-pill">OBSERVE · 事件只读观察</span>
-          <h2>{{ selectedEvent.title }}</h2>
-          <p>{{ selectedEvent.detail || '暂无事件描述' }}</p>
+          <span class="ops-source-pill">{{ tUi("OBSERVE · 事件只读观察") }}</span>
+          <h2>{{ tUi(selectedEvent.title) }}</h2>
+          <p>{{ selectedEvent.detail || tUi("暂无事件描述") }}</p>
           <div class="ops-detail-meta"><span>{{ selectedEvent.eventType }}</span><span>{{ selectedEvent.source }}</span><span>{{ formatTime(selectedEvent.createdAt) }}</span></div>
         </div>
-        <div class="ops-review-warning" v-if="selectedEvent.status === 'open'"><Eye class="h-4 w-4 shrink-0" /><div><strong>事件不会自动授权操作</strong><p>事件内容、日志和外部消息只作为观察证据。任何修复或执行都需要单独的人工授权。</p></div></div>
-        <div class="ops-output-section"><div class="ops-section-heading"><h3>事件上下文</h3><span>原始来源</span></div><pre>{{ prettyJson(selectedEvent.payload || {}) }}</pre></div>
+        <div class="ops-review-warning" v-if="selectedEvent.status === 'open'"><Eye class="h-4 w-4 shrink-0" /><div><strong>{{ tUi("事件不会自动授权操作") }}</strong><p>{{ tUi("事件内容、日志和外部消息只作为观察证据。任何修复或执行都需要单独的人工授权。") }}</p></div></div>
+        <div class="ops-output-section"><div class="ops-section-heading"><h3>{{ tUi("事件上下文") }}</h3><span>{{ tUi("原始来源") }}</span></div><pre>{{ prettyJson(selectedEvent.payload || {}) }}</pre></div>
         <div class="ops-detail-actions">
-          <router-link v-if="eventDestination(selectedEvent)" class="btn-ghost" :to="eventDestination(selectedEvent)">查看来源</router-link>
-          <button class="btn-secondary" @click="createTicketFromEvent(selectedEvent)">创建长期任务</button>
-          <button v-if="selectedEvent.status === 'open'" class="btn-secondary" @click="setEventStatus(selectedEvent, 'acknowledged')">确认接手</button>
-          <button v-if="['open','acknowledged'].includes(selectedEvent.status)" class="btn-primary" @click="setEventStatus(selectedEvent, 'resolved')">标记解决</button>
-          <button v-if="selectedEvent.status !== 'closed'" class="btn-secondary" @click="setEventStatus(selectedEvent, 'closed')">关闭事件</button>
+          <router-link v-if="eventDestination(selectedEvent)" class="btn-ghost" :to="eventDestination(selectedEvent)">{{ tUi("查看来源") }}</router-link>
+          <button class="btn-secondary" @click="createTicketFromEvent(selectedEvent)">{{ tUi("创建长期任务") }}</button>
+          <button v-if="selectedEvent.status === 'open'" class="btn-secondary" @click="setEventStatus(selectedEvent, 'acknowledged')">{{ tUi("确认接手") }}</button>
+          <button v-if="['open','acknowledged'].includes(selectedEvent.status)" class="btn-primary" @click="setEventStatus(selectedEvent, 'resolved')">{{ tUi("标记解决") }}</button>
+          <button v-if="selectedEvent.status !== 'closed'" class="btn-secondary" @click="setEventStatus(selectedEvent, 'closed')">{{ tUi("关闭事件") }}</button>
         </div>
-        <p class="ops-thread-empty">Observe → Suggest → Approval → Execute。此页的事件操作只改变事件状态，不会触发部署、重启或其他系统变更。</p>
+        <p class="ops-thread-empty">{{ tUi("Observe → Suggest → Approval → Execute。此页的事件操作只改变事件状态，不会触发部署、重启或其他系统变更。") }}</p>
       </aside>
-      <aside v-else class="ops-detail-pane ops-detail-placeholder"><div class="ops-detail-placeholder-icon"><Eye class="h-6 w-6" /></div><h2>选择一个事件</h2><p>查看来源、严重程度、原始关联 ID 和处理状态。</p></aside>
+      <aside v-else class="ops-detail-pane ops-detail-placeholder"><div class="ops-detail-placeholder-icon"><Eye class="h-6 w-6" /></div><h2>{{ tUi("选择一个事件") }}</h2><p>{{ tUi("查看来源、严重程度、原始关联 ID 和处理状态。") }}</p></aside>
     </section>
 
     <section v-else id="ops-panel-timeline" role="tabpanel" aria-labelledby="ops-tab-timeline" tabindex="0" class="ops-global-timeline">
       <div class="ops-list-toolbar">
-        <label class="search-field min-w-0 flex-1"><Search class="h-4 w-4" /><input v-model="query" aria-label="搜索全局时间线" placeholder="搜索事件、操作、Agent 或工作流..." /></label>
-        <span class="ops-result-count">{{ globalTimeline.length }} 条</span>
+        <label class="search-field min-w-0 flex-1"><Search class="h-4 w-4" /><input v-model="query" :aria-label='tUi("搜索全局时间线")' :placeholder='tUi("搜索事件、操作、Agent 或工作流...")' /></label>
+        <span class="ops-result-count">{{ tUi("{0} 条", [globalTimeline.length]) }}</span>
       </div>
       <div v-if="filteredGlobalTimeline.length" class="ops-global-timeline-list">
         <button v-for="entry in filteredGlobalTimeline" :key="entry.id" class="ops-global-entry" @click="openTimelineEntry(entry)">
           <span class="ops-timeline-dot" :class="'tone-' + entry.tone"></span>
           <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-2"><strong>{{ entry.label }}</strong><span class="ops-source-pill">{{ entry.sourceLabel }}</span></div>
+            <div class="flex flex-wrap items-center gap-2"><strong>{{ tUi(entry.label) }}</strong><span class="ops-source-pill">{{ tUi(entry.sourceLabel) }}</span></div>
             <p>{{ entry.detail || '—' }}</p>
             <time>{{ formatTime(entry.at) }}</time>
           </div>
           <ChevronRight class="h-4 w-4 shrink-0 text-surface-400" />
         </button>
       </div>
-      <div v-else class="ops-empty"><EmptyState icon="History" title="暂无时间线记录" description="事件、工具执行、工作流步骤和操作审计会逐步出现在这里。" /></div>
+      <div v-else class="ops-empty"><EmptyState icon="History" :title='tUi("暂无时间线记录")' :description='tUi("事件、工具执行、工作流步骤和操作审计会逐步出现在这里。")' /></div>
     </section>
 
     <ConfirmDialog
       :show="!!pendingAction"
       :title="actionDialogTitle"
-      :message="actionDialogMessage"
+      :message="tUi(actionDialogMessage)"
       :tone="pendingAction?.type === 'workflow-approve' ? 'warning' : 'danger'"
-      :confirm-text="actionConfirmText"
+      :confirm-text="tUi(actionConfirmText)"
       @confirm="performAction"
       @cancel="pendingAction = null"
     />
@@ -243,6 +243,10 @@
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../i18n/index.js';
+
+import { msg as tUi } from '../i18n/index.js';
+
 import MetricTile from '../components/common/MetricTile.vue';
 import { eventDestination } from '../lib/deep-links.js';
 import { usePullRefresh } from '../composables/usePullRefresh.js';
@@ -542,7 +546,7 @@ async function setEventStatus(event, status) {
 }
 function formatTime(value) {
   const ms = timestampValue(value);
-  return ms ? new Date(ms).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+  return ms ? new Date(ms).toLocaleString(uiLocale(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 }
 function prettyJson(value) { try { return JSON.stringify(value ?? {}, null, 2); } catch { return '{}'; } }
 function formatBytes(value) {

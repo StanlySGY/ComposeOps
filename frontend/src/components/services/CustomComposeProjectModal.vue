@@ -1,47 +1,41 @@
 <template>
   <BaseModal
     :show="show"
-    title="新建 Compose 项目"
+    :title='tUi("新建 Compose 项目")'
     size-class="max-w-[calc(100vw-2rem)] sm:max-w-3xl flex max-h-[88dvh] flex-col overflow-hidden"
     body-class="min-h-0 flex-1 overflow-y-auto space-y-4 p-4"
     :close-disabled="busy && !jobId"
     @close="close"
   >
-    <div class="rounded-lg border border-surface-800 bg-surface-900/50 p-3 text-xs leading-5 text-surface-400">
-      选择目标节点上的任意普通目录，在其中创建独立项目文件夹，保存 Compose 与 .env，校验配置、拉取镜像并启动。
-      已存在的目录不会被覆盖。创建后的项目沿用现有服务管理、镜像更新和回滚能力。
-    </div>
+    <div class="rounded-lg border border-surface-800 bg-surface-900/50 p-3 text-xs leading-5 text-surface-400"> {{ tUi("选择目标节点上的任意普通目录，在其中创建独立项目文件夹，保存 Compose 与 .env，校验配置、拉取镜像并启动。 已存在的目录不会被覆盖。创建后的项目沿用现有服务管理、镜像更新和回滚能力。") }} </div>
 
     <div v-if="optionsError" class="alert-error flex items-center justify-between gap-3" role="alert">
       <span>{{ optionsError }}</span>
-      <button class="btn-secondary shrink-0" type="button" @click="loadOptions">重试</button>
+      <button class="btn-secondary shrink-0" type="button" @click="loadOptions">{{ tUi("重试") }}</button>
     </div>
     <div v-else-if="!options" class="flex items-center gap-2 py-3 text-sm text-muted" role="status">
-      <LoaderCircle class="h-4 w-4 animate-spin" />正在读取目标节点与目录快捷入口…
-    </div>
+      <LoaderCircle class="h-4 w-4 animate-spin" />{{ tUi("正在读取目标节点与目录快捷入口…") }} </div>
     <template v-else>
-      <p class="text-sm text-surface-200">目标节点：<strong>{{ options.hostName }}</strong></p>
+      <p class="text-sm text-surface-200">{{ tUi("目标节点：") }}<strong>{{ options.hostName }}</strong></p>
       <div class="grid gap-3 sm:grid-cols-2">
-        <label class="grid content-start gap-1.5 text-xs text-surface-300">
-          项目名称
-          <input
+        <label class="grid content-start gap-1.5 text-xs text-surface-300"> {{ tUi("项目名称") }} <input
             v-model="projectName"
             class="input w-full font-mono"
             :disabled="configurationLocked"
             maxlength="40"
             autocomplete="off"
-            placeholder="例如 my-web"
-            aria-label="项目名称"
+            :placeholder='tUi("例如 my-web")'
+            :aria-label='tUi("项目名称")'
             :aria-invalid="!!fieldError" :aria-describedby="fieldError ? 'compose-name-hint compose-name-error' : 'compose-name-hint'" @blur="nameTouched = true"
           />
-          <span id="compose-name-hint" class="text-[11px] text-muted">小写字母或数字开头，只能包含小写字母、数字、_ 和 -，最多 40 个字符。</span>
+          <span id="compose-name-hint" class="text-[11px] text-muted">{{ tUi("小写字母或数字开头，只能包含小写字母、数字、_ 和 -，最多 40 个字符。") }}</span>
           <span v-if="fieldError" id="compose-name-error" class="field-error" role="alert">{{ fieldError }}</span>
-          <button v-if="lowercaseSuggestion" type="button" class="text-left text-xs text-status-info" :disabled="configurationLocked" @click="projectName = lowercaseSuggestion">改为 {{ lowercaseSuggestion }}</button>
+          <button v-if="lowercaseSuggestion" type="button" class="text-left text-xs text-status-info" :disabled="configurationLocked" @click="projectName = lowercaseSuggestion">{{ tUi("改为 {0}", [lowercaseSuggestion]) }}</button>
         </label>
         <div class="grid content-start gap-2">
           <HostDirectoryPicker v-if="show" v-model="rootDir" :host-id="options.hostId" :roots="options.roots" :disabled="configurationLocked || options.supported === false" />
           <span v-if="directoryError" class="field-error" role="status">{{ directoryError }}</span>
-          <span class="break-all text-[11px] text-muted">最终目录：{{ finalDirectory }}</span>
+          <span class="break-all text-[11px] text-muted">{{ tUi("最终目录：{0}", [finalDirectory]) }}</span>
         </div>
       </div>
 
@@ -56,52 +50,50 @@
           aria-label="Compose YAML" :aria-invalid="composeTouched && !composeContent.trim()" @blur="composeTouched = true"
           placeholder="services:&#10;  web:&#10;    image: nginx:latest&#10;    ports:&#10;      - &quot;8080:80&quot;"
         />
-        <span v-if="composeTouched && !composeContent.trim()" class="field-error" role="status">请填写 Compose YAML。</span>
-        <span class="text-[11px] text-muted">支持标准 Docker Compose YAML，最大 1 MiB；部署前会执行 docker compose config --quiet。</span>
+        <span v-if="composeTouched && !composeContent.trim()" class="field-error" role="status">{{ tUi("请填写 Compose YAML。") }}</span>
+        <span class="text-[11px] text-muted">{{ tUi("支持标准 Docker Compose YAML，最大 1 MiB；部署前会执行 docker compose config --quiet。") }}</span>
       </label>
 
       <details class="rounded-lg border border-surface-800 p-3">
-        <summary class="cursor-pointer select-none text-xs text-surface-300">环境变量（可选 .env）</summary>
-        <label class="mt-3 grid gap-1.5 text-xs text-surface-300">
-          .env 内容
-          <textarea
+        <summary class="cursor-pointer select-none text-xs text-surface-300">{{ tUi("环境变量（可选 .env）") }}</summary>
+        <label class="mt-3 grid gap-1.5 text-xs text-surface-300"> {{ tUi(".env 内容") }} <textarea
             v-model="envContent"
             class="input env-editor w-full resize-y font-mono text-xs leading-5"
             rows="5"
             :disabled="configurationLocked"
             spellcheck="false"
-            aria-label=".env 内容"
+            :aria-label='tUi(".env 内容")'
             placeholder="APP_ENV=production"
           />
-          <span class="text-[11px] text-muted">文件权限仅所有者可读写（0600）。不要把密码或 API Key 写进 Compose YAML。</span>
+          <span class="text-[11px] text-muted">{{ tUi("文件权限仅所有者可读写（0600）。不要把密码或 API Key 写进 Compose YAML。") }}</span>
         </label>
       </details>
 
       <div v-if="options.supported === false" class="alert-warning" role="alert">
-        {{ options.reason || '当前 Docker 节点不支持在宿主机创建项目目录。' }}
+        {{ options.reason || tUi("当前 Docker 节点不支持在宿主机创建项目目录。") }}
       </div>
     </template>
 
     <p v-if="sizeError" class="alert-error" role="alert">{{ sizeError }}</p>
     <div v-if="jobId" class="flex flex-wrap items-center gap-3 text-xs text-muted" role="status">
-      <span v-if="result?.persistenceError" class="text-status-warn">任务记录保存出现异常，请保留当前信息并核对实际项目状态。</span>
-      <span v-else>任务已保存，关闭窗口或刷新页面后仍可查看进度。</span>
-      <a class="text-status-info hover:underline" :href="'#' + deepLink('/events', { tab: 'operations', job: jobId })" @click="close">查看后台任务</a>
+      <span v-if="result?.persistenceError" class="text-status-warn">{{ tUi("任务记录保存出现异常，请保留当前信息并核对实际项目状态。") }}</span>
+      <span v-else>{{ tUi("任务已保存，关闭窗口或刷新页面后仍可查看进度。") }}</span>
+      <a class="text-status-info hover:underline" :href="'#' + deepLink('/events', { tab: 'operations', job: jobId })" @click="close">{{ tUi("查看后台任务") }}</a>
     </div>
     <div v-if="busy || output || result" class="overflow-hidden rounded-lg border border-surface-800">
       <div class="flex items-center justify-between gap-3 border-b border-surface-800 bg-surface-900 px-3 py-2">
-        <span class="text-xs font-medium text-surface-200">{{ phaseLabel }}</span>
-        <span v-if="busy" class="flex items-center gap-1.5 text-[11px] text-status-info"><LoaderCircle class="h-3.5 w-3.5 animate-spin" />执行中</span>
-        <span v-else-if="result?.ok" class="text-[11px] text-status-ok">命令完成</span>
-        <span v-else-if="result" class="text-[11px] text-status-warn">需要检查</span>
+        <span class="text-xs font-medium text-surface-200">{{ tUi(phaseLabel) }}</span>
+        <span v-if="busy" class="flex items-center gap-1.5 text-[11px] text-status-info"><LoaderCircle class="h-3.5 w-3.5 animate-spin" />{{ tUi("执行中") }}</span>
+        <span v-else-if="result?.ok" class="text-[11px] text-status-ok">{{ tUi("命令完成") }}</span>
+        <span v-else-if="result" class="text-[11px] text-status-warn">{{ tUi("需要检查") }}</span>
       </div>
-      <pre class="max-h-56 overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-[11px] leading-5 text-surface-300" aria-label="部署输出">{{ output || '等待输出…' }}</pre>
+      <pre class="max-h-56 overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-[11px] leading-5 text-surface-300" :aria-label='tUi("部署输出")'>{{ output || '等待输出…' }}</pre>
       <div v-if="result" class="border-t border-surface-800 p-3 text-xs leading-5" :class="result.ok ? 'text-status-ok' : 'text-status-warn'" role="status" aria-live="polite">
-        {{ result.message }}
-        <ul v-if="result.warnings?.length" class="mt-2 space-y-1 text-status-warn" aria-label="部署附属记录警告"><li v-for="(warning, index) in result.warnings" :key="index">{{ warning }}</li></ul>
+        {{ tUi(result.message) }}
+        <ul v-if="result.warnings?.length" class="mt-2 space-y-1 text-status-warn" :aria-label='tUi("部署附属记录警告")'><li v-for="(warning, index) in result.warnings" :key="index">{{ warning }}</li></ul>
         <div v-if="persisted && result.projectId" class="mt-2 flex gap-3">
-          <a class="text-status-info hover:underline" :href="'#' + deepLink('/compose', { projectId: result.projectId, hostId: resultHostId, from: 'services' })" @click="close">打开配置</a>
-          <a class="text-status-info hover:underline" :href="'#' + deepLink('/services', { focus: result.projectId, hostId: resultHostId })" @click="close">查看项目</a>
+          <a class="text-status-info hover:underline" :href="'#' + deepLink('/compose', { projectId: result.projectId, hostId: resultHostId, from: 'services' })" @click="close">{{ tUi("打开配置") }}</a>
+          <a class="text-status-info hover:underline" :href="'#' + deepLink('/services', { focus: result.projectId, hostId: resultHostId })" @click="close">{{ tUi("查看项目") }}</a>
         </div>
         <p v-if="result.workingDir" class="mt-1 break-all font-mono text-[11px] text-muted">{{ result.workingDir }}</p>
       </div>
@@ -111,12 +103,12 @@
       <div class="w-full min-w-0 space-y-2">
       <p v-if="submitReason && !busy" class="text-xs text-muted" role="status" aria-live="polite">{{ submitReason }}</p>
       <div class="flex flex-wrap justify-end gap-2">
-      <button class="btn-secondary" :disabled="busy && !jobId" @click="close">{{ busy && jobId ? '后台继续' : result ? '关闭' : '取消' }}</button>
-      <button v-if="result && !busy && !result.outcomeUnknown" class="btn-secondary" @click="reset">新建另一项目</button>
+      <button class="btn-secondary" :disabled="busy && !jobId" @click="close">{{ busy && jobId ? tUi("后台继续") : result ? tUi("关闭") : tUi("取消") }}</button>
+      <button v-if="result && !busy && !result.outcomeUnknown" class="btn-secondary" @click="reset">{{ tUi("新建另一项目") }}</button>
       <button class="btn-primary" :disabled="busy || !canSubmit" @click="submit">
         <LoaderCircle v-if="busy" class="h-4 w-4 animate-spin" />
         <Rocket v-else class="h-4 w-4" />
-        {{ busy ? '创建并部署中…' : '创建并部署' }}
+        {{ busy ? tUi("创建并部署中…") : tUi("创建并部署") }}
       </button>
       </div></div>
     </template>
@@ -124,6 +116,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import { LoaderCircle, Rocket } from 'lucide-vue-next';
 import HostDirectoryPicker from './HostDirectoryPicker.vue';

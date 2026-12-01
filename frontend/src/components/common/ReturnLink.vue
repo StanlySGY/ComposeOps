@@ -1,9 +1,11 @@
 <template>
-  <nav v-if="target && target.path !== route.path && target.path !== excludePath" class="shrink-0" aria-label="返回来源页面">
-    <button class="btn-ghost" @click="back"><ArrowLeft class="h-4 w-4" />{{ target.label }}</button>
+  <nav v-if="target && target.path !== route.path && target.path !== excludePath" class="shrink-0" :aria-label='tUi("返回来源页面")'>
+    <button class="btn-ghost" @click="back"><ArrowLeft class="h-4 w-4" />{{ tUi(target.label) }}</button>
   </nav>
 </template>
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft } from 'lucide-vue-next';

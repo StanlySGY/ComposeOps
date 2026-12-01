@@ -4,149 +4,149 @@
     <div class="space-y-4">
       <!-- 基础信息 -->
       <div class="form-group">
-        <label class="form-label" for="compose-service-name">服务名称</label>
+        <label class="form-label" for="compose-service-name">{{ tUi("服务名称") }}</label>
         <input
           v-model="service.name"
           id="compose-service-name"
           type="text"
           class="input"
-          placeholder="例如: nginx, postgres, redis"
+          :placeholder='tUi("例如: nginx, postgres, redis")'
           :disabled="!isNew"
         />
       </div>
 
       <div class="form-group">
-        <label class="form-label" for="compose-service-image">镜像</label>
+        <label class="form-label" for="compose-service-image">{{ tUi("镜像") }}</label>
         <input
           v-model="service.image"
           id="compose-service-image"
           type="text"
           class="input"
-          placeholder="例如: nginx:latest, postgres:15-alpine"
+          :placeholder='tUi("例如: nginx:latest, postgres:15-alpine")'
         />
       </div>
 
       <div class="form-group">
-        <label class="form-label" for="compose-service-container-name">容器名称 (可选)</label>
+        <label class="form-label" for="compose-service-container-name">{{ tUi("容器名称 (可选)") }}</label>
         <input
           v-model="service.container_name"
           id="compose-service-container-name"
           type="text"
           class="input"
-          placeholder="留空使用默认命名"
+          :placeholder='tUi("留空使用默认命名")'
         />
       </div>
 
       <!-- 端口映射 -->
       <div class="form-section">
         <div class="flex items-center justify-between mb-2">
-          <label class="form-label mb-0">端口映射</label>
-          <button v-if="!complexPorts" class="btn-ghost text-xs" @click="addPort"><Plus class="w-3 h-3" />添加</button>
+          <label class="form-label mb-0">{{ tUi("端口映射") }}</label>
+          <button v-if="!complexPorts" class="btn-ghost text-xs" @click="addPort"><Plus class="w-3 h-3" />{{ tUi("添加") }}</button>
         </div>
-        <p v-if="complexPorts" class="text-muted text-xs leading-5">包含高级端口配置，请在代码视图中编辑。本次保存会完整保留这些配置。</p>
+        <p v-if="complexPorts" class="text-muted text-xs leading-5">{{ tUi("包含高级端口配置，请在代码视图中编辑。本次保存会完整保留这些配置。") }}</p>
         <div v-for="(port, idx) in service.ports" :key="idx" class="flex items-center gap-2 mb-2">
           <input
             v-model="port.host"
-            :aria-label="`第 ${idx + 1} 行端口映射 · 宿主机端口`"
+            :aria-label="tUi(&quot;第 {0} 行端口映射 · 宿主机端口&quot;, [idx + 1])"
             type="text"
             class="input flex-1"
-            placeholder="宿主机端口"
+            :placeholder='tUi("宿主机端口")'
           />
           <span class="text-muted">:</span>
           <input
             v-model="port.container"
-            :aria-label="`第 ${idx + 1} 行端口映射 · 容器端口`"
+            :aria-label="tUi(&quot;第 {0} 行端口映射 · 容器端口&quot;, [idx + 1])"
             type="text"
             class="input flex-1"
-            placeholder="容器端口"
+            :placeholder='tUi("容器端口")'
           />
-          <button class="icon-btn" :aria-label="`删除第 ${idx + 1} 行端口映射`" :title="`删除第 ${idx + 1} 行端口映射`" @click="removePort(idx)"><Trash2 class="w-4 h-4" /></button>
+          <button class="icon-btn" :aria-label="tUi(&quot;删除第 {0} 行端口映射&quot;, [idx + 1])" :title="tUi(&quot;删除第 {0} 行端口映射&quot;, [idx + 1])" @click="removePort(idx)"><Trash2 class="w-4 h-4" /></button>
         </div>
       </div>
 
       <!-- 卷挂载 -->
       <div class="form-section">
         <div class="flex items-center justify-between mb-2">
-          <label class="form-label mb-0">卷挂载</label>
-          <button v-if="!complexVolumes" class="btn-ghost text-xs" @click="addVolume"><Plus class="w-3 h-3" />添加</button>
+          <label class="form-label mb-0">{{ tUi("卷挂载") }}</label>
+          <button v-if="!complexVolumes" class="btn-ghost text-xs" @click="addVolume"><Plus class="w-3 h-3" />{{ tUi("添加") }}</button>
         </div>
-        <p v-if="complexVolumes" class="text-muted text-xs leading-5">包含高级卷配置，请在代码视图中编辑。本次保存会完整保留这些配置。</p>
+        <p v-if="complexVolumes" class="text-muted text-xs leading-5">{{ tUi("包含高级卷配置，请在代码视图中编辑。本次保存会完整保留这些配置。") }}</p>
         <div v-for="(vol, idx) in service.volumes" :key="idx" class="flex flex-col gap-2 mb-2 sm:flex-row sm:items-center">
           <label class="flex w-full min-w-0 flex-col gap-1 sm:flex-1">
-            <span class="text-xs text-surface-400 sm:hidden">宿主机路径或命名卷</span>
+            <span class="text-xs text-surface-400 sm:hidden">{{ tUi("宿主机路径或命名卷") }}</span>
             <input
               v-model="vol.host"
-              :aria-label="`第 ${idx + 1} 行卷挂载 · 宿主机路径或命名卷`"
+              :aria-label="tUi(&quot;第 {0} 行卷挂载 · 宿主机路径或命名卷&quot;, [idx + 1])"
               type="text"
               class="input w-full sm:w-auto sm:flex-1"
-              placeholder="宿主机路径或命名卷"
+              :placeholder='tUi("宿主机路径或命名卷")'
             />
           </label>
           <span class="text-muted hidden sm:inline">:</span>
           <label class="flex w-full min-w-0 flex-col gap-1 sm:flex-1">
-            <span class="text-xs text-surface-400 sm:hidden">容器路径</span>
+            <span class="text-xs text-surface-400 sm:hidden">{{ tUi("容器路径") }}</span>
             <input
               v-model="vol.container"
-              :aria-label="`第 ${idx + 1} 行卷挂载 · 容器路径`"
+              :aria-label="tUi(&quot;第 {0} 行卷挂载 · 容器路径&quot;, [idx + 1])"
               type="text"
               class="input w-full sm:w-auto sm:flex-1"
-              placeholder="容器路径"
+              :placeholder='tUi("容器路径")'
             />
           </label>
-          <button class="icon-btn self-end sm:self-auto" :aria-label="`删除第 ${idx + 1} 行卷挂载`" :title="`删除第 ${idx + 1} 行卷挂载`" @click="removeVolume(idx)"><Trash2 class="w-4 h-4" /></button>
+          <button class="icon-btn self-end sm:self-auto" :aria-label="tUi(&quot;删除第 {0} 行卷挂载&quot;, [idx + 1])" :title="tUi(&quot;删除第 {0} 行卷挂载&quot;, [idx + 1])" @click="removeVolume(idx)"><Trash2 class="w-4 h-4" /></button>
         </div>
       </div>
 
       <!-- 环境变量 -->
       <div class="form-section">
         <div class="flex items-center justify-between mb-2">
-          <label class="form-label mb-0">环境变量</label>
-          <button class="btn-ghost text-xs" @click="addEnv"><Plus class="w-3 h-3" />添加</button>
+          <label class="form-label mb-0">{{ tUi("环境变量") }}</label>
+          <button class="btn-ghost text-xs" @click="addEnv"><Plus class="w-3 h-3" />{{ tUi("添加") }}</button>
         </div>
         <div v-for="(env, idx) in service.environment" :key="idx" class="flex flex-col gap-2 mb-2 sm:flex-row sm:items-center">
           <label class="flex w-full min-w-0 flex-col gap-1 sm:flex-1">
-            <span class="text-xs text-surface-400 sm:hidden">变量名</span>
+            <span class="text-xs text-surface-400 sm:hidden">{{ tUi("变量名") }}</span>
             <input
               v-model="env.key"
-              :aria-label="`第 ${idx + 1} 行环境变量名称`"
+              :aria-label="tUi(&quot;第 {0} 行环境变量名称&quot;, [idx + 1])"
               type="text"
               class="input w-full sm:w-auto sm:flex-1"
-              placeholder="变量名"
+              :placeholder='tUi("变量名")'
             />
           </label>
           <span class="text-muted hidden sm:inline">=</span>
           <label class="flex w-full min-w-0 flex-col gap-1 sm:flex-1">
-            <span class="text-xs text-surface-400 sm:hidden">变量值</span>
+            <span class="text-xs text-surface-400 sm:hidden">{{ tUi("变量值") }}</span>
             <input
               v-model="env.value"
-              :aria-label="`第 ${idx + 1} 行环境变量值`"
+              :aria-label="tUi(&quot;第 {0} 行环境变量值&quot;, [idx + 1])"
               type="text"
               class="input w-full sm:w-auto sm:flex-1"
-              placeholder="值"
+              :placeholder='tUi("值")'
             />
           </label>
-          <button class="icon-btn self-end sm:self-auto" :aria-label="`删除第 ${idx + 1} 行环境变量`" :title="`删除第 ${idx + 1} 行环境变量`" @click="removeEnv(idx)"><Trash2 class="w-4 h-4" /></button>
+          <button class="icon-btn self-end sm:self-auto" :aria-label="tUi(&quot;删除第 {0} 行环境变量&quot;, [idx + 1])" :title="tUi(&quot;删除第 {0} 行环境变量&quot;, [idx + 1])" @click="removeEnv(idx)"><Trash2 class="w-4 h-4" /></button>
         </div>
       </div>
 
       <!-- 依赖关系 -->
       <div class="form-group">
-        <label class="form-label" for="compose-service-depends-on">依赖服务 (可选)</label>
+        <label class="form-label" for="compose-service-depends-on">{{ tUi("依赖服务 (可选)") }}</label>
         <input
           v-model="dependsOnInput"
           id="compose-service-depends-on"
           type="text"
           class="input"
-          placeholder="逗号分隔,例如: db, redis"
+          :placeholder='tUi("逗号分隔,例如: db, redis")'
         />
-        <p class="text-muted text-xs mt-1">此服务启动前需要等待的其他服务</p>
+        <p class="text-muted text-xs mt-1">{{ tUi("此服务启动前需要等待的其他服务") }}</p>
       </div>
 
       <!-- 重启策略 -->
       <div class="form-group">
-        <label class="form-label" for="compose-service-restart">重启策略</label>
+        <label class="form-label" for="compose-service-restart">{{ tUi("重启策略") }}</label>
         <select id="compose-service-restart" v-model="service.restart" class="input">
-          <option value="">未设置（使用默认行为）</option>
+          <option value="">{{ tUi("未设置（使用默认行为）") }}</option>
           <option value="no">no</option>
           <option value="always">always</option>
           <option value="on-failure">on-failure</option>
@@ -156,25 +156,27 @@
 
       <!-- 网络 -->
       <div class="form-group">
-        <label class="form-label" for="compose-service-networks">网络 (可选)</label>
+        <label class="form-label" for="compose-service-networks">{{ tUi("网络 (可选)") }}</label>
         <input
           v-model="networksInput"
           id="compose-service-networks"
           type="text"
           class="input"
-          placeholder="逗号分隔,例如: frontend, backend"
+          :placeholder='tUi("逗号分隔,例如: frontend, backend")'
         />
       </div>
     </div>
 
     <div class="flex items-center justify-end gap-2 mt-6 pt-4 border-t border-surface-800">
-      <button class="btn-ghost" @click="$emit('close')">取消</button>
-      <button class="btn-primary" @click="save">{{ isNew ? '创建' : '保存' }}</button>
+      <button class="btn-ghost" @click="$emit('close')">{{ tUi("取消") }}</button>
+      <button class="btn-primary" @click="save">{{ isNew ? tUi("创建") : tUi("保存") }}</button>
     </div>
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, ref, watch } from 'vue';
 import { Plus, Trash2 } from 'lucide-vue-next';
 

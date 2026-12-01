@@ -2,17 +2,15 @@
   <div class="page-shell" :aria-busy="busy || loading">
     <header class="page-header">
       <div>
-        <h1 class="page-title">完整备份</h1>
-        <p class="page-subtitle">镜像检查、应用完整备份、隔离恢复与异地同步</p>
+        <h1 class="page-title">{{ tUi("完整备份") }}</h1>
+        <p class="page-subtitle">{{ tUi("镜像检查、应用完整备份、隔离恢复与异地同步") }}</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <button
           v-if="!plan && tab === 'containers'"
           class="btn-secondary"
           @click="openProxySettings"
-        >
-          代理设置
-        </button>
+        > {{ tUi("代理设置") }} </button>
         <button
           v-if="!plan && tab === 'containers'"
           class="btn-secondary"
@@ -23,37 +21,32 @@
             v-if="checkingUpdates"
             class="h-4 w-4 animate-spin motion-reduce:animate-none"
           />
-          {{ checkingUpdates ? '停止检查' : '重新检查镜像' }}</button
+          {{ checkingUpdates ? tUi("停止检查") : tUi("重新检查镜像") }}</button
         ><button class="btn-secondary" :disabled="loading || busy" @click="refresh">
-          <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />刷新
-        </button>
+          <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }} </button>
       </div>
     </header>
-    <p v-if="error" class="alert-error break-words" role="alert">{{ error }}</p>
-    <p v-if="notice" class="text-sm text-accent" role="status" aria-live="polite">{{ notice }}</p>
-    <p v-if="loading" class="sr-only" role="status">正在加载运维信息</p>
-    <p v-if="preparing" class="text-sm text-muted" role="status" aria-live="polite">
-      正在预检完整范围；已暂停本页镜像检查，等待所选应用工作区空闲…
-    </p>
+    <p v-if="error" class="alert-error break-words" role="alert">{{ tUi(error) }}</p>
+    <p v-if="notice" class="text-sm text-accent" role="status" aria-live="polite">{{ tUi(notice) }}</p>
+    <p v-if="loading" class="sr-only" role="status">{{ tUi("正在加载运维信息") }}</p>
+    <p v-if="preparing" class="text-sm text-muted" role="status" aria-live="polite"> {{ tUi("正在预检完整范围；已暂停本页镜像检查，等待所选应用工作区空闲…") }} </p>
 
     <template v-if="plan">
       <div class="flex items-center justify-between gap-3">
-        <h2 class="section-title">
-          完整备份确认
-        </h2>
-        <button class="btn-ghost" :disabled="busy" @click="plan = null">返回列表</button>
+        <h2 class="section-title"> {{ tUi("完整备份确认") }} </h2>
+        <button class="btn-ghost" :disabled="busy" @click="plan = null">{{ tUi("返回列表") }}</button>
       </div>
       <section class="section-panel space-y-4">
         <div>
-          <h3 class="section-title">备份保存路径</h3>
+          <h3 class="section-title">{{ tUi("备份保存路径") }}</h3>
           <label class="mt-3 block text-sm"
-            >当前节点的宿主机目录<input
+            >{{ tUi("当前节点的宿主机目录") }}<input
               v-model="backupPath"
 
               class="input mt-2 w-full"
-              aria-label="本次备份保存路径"
+              :aria-label='tUi("本次备份保存路径")'
           /></label>
-          <p class="mt-2 break-all text-xs text-muted">本次清单使用：{{ plan.backupPath }}</p>
+          <p class="mt-2 break-all text-xs text-muted">{{ tUi("本次清单使用：{0}", [plan.backupPath]) }}</p>
           <button
             class="btn-secondary mt-3"
             :disabled="busy"
@@ -63,52 +56,43 @@
                 plan.selected.map((c) => c.id)
               )
             "
-          >
-            重新预检路径及范围
-          </button>
+          > {{ tUi("重新预检路径及范围") }} </button>
         </div>
         <label v-if="plan.action === 'backup'" class="flex items-center gap-2 text-sm"
-          ><input v-model="makeDefault" type="checkbox" />同时设为默认保存路径</label
+          ><input v-model="makeDefault" type="checkbox" />{{ tUi("同时设为默认保存路径") }}</label
         >
       </section>
       <section class="section-panel space-y-3">
-        <h3 class="section-title">完整范围 · {{ plan.members.length }} 个容器</h3>
+        <h3 class="section-title">{{ tUi("完整范围 · {0} 个容器", [plan.members.length]) }}</h3>
         <p class="text-sm break-words">{{ plan.members.map((c) => c.name).join('、') }}</p>
-        <p v-if="plan.members.length > plan.selected.length" class="text-sm text-amber-400">已自动纳入同应用关联容器，一起协调停写。</p>
+        <p v-if="plan.members.length > plan.selected.length" class="text-sm text-amber-400">{{ tUi("已自动纳入同应用关联容器，一起协调停写。") }}</p>
         <ul class="space-y-2 text-sm">
-          <li>部署配置、全部 env / secret 引用及构建资料</li>
-          <li>宿主机目录和单文件挂载、命名卷及匿名卷</li>
-          <li>原始镜像、容器可写层镜像、网络及完整容器重建参数</li>
-          <li>属主、权限、ACL、扩展属性、软硬链接与恢复清单</li>
+          <li>{{ tUi("部署配置、全部 env / secret 引用及构建资料") }}</li>
+          <li>{{ tUi("宿主机目录和单文件挂载、命名卷及匿名卷") }}</li>
+          <li>{{ tUi("原始镜像、容器可写层镜像、网络及完整容器重建参数") }}</li>
+          <li>{{ tUi("属主、权限、ACL、扩展属性、软硬链接与恢复清单") }}</li>
         </ul>
         <details>
-          <summary class="text-sm text-accent">查看具体路径和数据卷</summary>
+          <summary class="text-sm text-accent">{{ tUi("查看具体路径和数据卷") }}</summary>
           <ul class="mt-3 space-y-1 text-xs text-muted">
             <li v-for="source in plan.sources" :key="source.kind + source.source" class="break-all">
-              {{ source.kind === 'volume' ? 'Docker 卷' : '宿主机路径' }}：{{ source.source }}
+              {{ source.kind === 'volume' ? tUi("Docker 卷") : tUi("宿主机路径") }}：{{ source.source }}
             </li>
           </ul>
         </details>
       </section>
       <section class="section-panel space-y-3">
-        <h3 class="section-title">停机与空间影响</h3>
+        <h3 class="section-title">{{ tUi("停机与空间影响") }}</h3>
         <p class="text-sm">{{ plan.downtime }}</p>
-        <p class="text-sm">
-          预计原始备份量 {{ bytes(plan.estimatedBytes) }}；可用空间
-          {{ bytes(plan.freeBytes) }}。镜像先保存，再进入数据停机归档。
-        </p>
-        <p class="text-sm">
-          所有原运行容器必须干净退出，备份后恢复原启停状态并检查健康。无法覆盖的项会阻止执行。
-        </p>
-        <p class="text-sm">
-          每个文件使用 AES-256-GCM 加密并解密读回校验；文件校验通过后仍需另做实际恢复演练。
-        </p>
+        <p class="text-sm"> {{ tUi("预计原始备份量 {0}；可用空间 {1}。镜像先保存，再进入数据停机归档。", [bytes(plan.estimatedBytes), bytes(plan.freeBytes)]) }} </p>
+        <p class="text-sm"> {{ tUi("所有原运行容器必须干净退出，备份后恢复原启停状态并检查健康。无法覆盖的项会阻止执行。") }} </p>
+        <p class="text-sm"> {{ tUi("每个文件使用 AES-256-GCM 加密并解密读回校验；文件校验通过后仍需另做实际恢复演练。") }} </p>
         <ul class="space-y-2 text-xs text-muted">
           <li v-for="warning in plan.warnings" :key="warning">{{ warning }}</li>
         </ul>
       </section>
       <section v-if="plan.blockers.length" class="alert-error" role="alert">
-        <h3>预检未通过，不能开始</h3>
+        <h3>{{ tUi("预检未通过，不能开始") }}</h3>
         <ul class="mt-2 list-disc pl-5">
           <li v-for="blocker in plan.blockers" :key="blocker">{{ blocker }}</li>
         </ul>
@@ -118,32 +102,30 @@
           class="btn-secondary inline-flex"
           href="/api/v1/maintenance/recovery-key"
           download="composeops-recovery.key"
-          ><Download class="h-4 w-4" />下载恢复密钥</a
+          ><Download class="h-4 w-4" />{{ tUi("下载恢复密钥") }}</a
         >
-        <p class="text-xs text-muted">
-          密钥应单独保存到本机或密码管理器，不放进备份目录或同一网盘。丢失密钥无法解密备份。
-        </p>
+        <p class="text-xs text-muted"> {{ tUi("密钥应单独保存到本机或密码管理器，不放进备份目录或同一网盘。丢失密钥无法解密备份。") }} </p>
         <label class="flex items-start gap-2 text-sm"
-          ><input v-model="keySaved" type="checkbox" class="mt-1" />恢复密钥已单独保存</label
+          ><input v-model="keySaved" type="checkbox" class="mt-1" />{{ tUi("恢复密钥已单独保存") }}</label
         >
         <label class="flex items-start gap-2 text-sm"
           ><input
             v-model="confirmed"
             type="checkbox"
             class="mt-1"
-          />已确认完整范围及停机影响，并确保没有其他程序继续写入</label
+          />{{ tUi("已确认完整范围及停机影响，并确保没有其他程序继续写入") }}</label
         >
-        <p v-if="backupBlockedReason" id="backup-next-step" class="text-sm text-muted" role="status">{{ backupBlockedReason }}</p>
+        <p v-if="backupBlockedReason" id="backup-next-step" class="text-sm text-muted" role="status">{{ tUi(backupBlockedReason) }}</p>
         <button class="btn-primary" :disabled="!canExecute" :aria-describedby="backupBlockedReason ? 'backup-next-step' : undefined" @click="execute">
           <Archive class="h-4 w-4" />{{
-            busy ? '提交中…' : '开始完整备份'
+            busy ? tUi("提交中…") : tUi("开始完整备份")
           }}
         </button>
       </section>
     </template>
 
     <template v-else>
-      <div class="tabs flex-wrap" role="tablist" aria-label="运维页签">
+      <div class="tabs flex-wrap" role="tablist" :aria-label='tUi("运维页签")'>
         <button
           v-for="item in tabs"
           :id="'maintenance-tab-' + item.id"
@@ -156,7 +138,7 @@
           @click="setTab(item.id)"
           @keydown="tabKeydown"
         >
-          {{ item.name }}
+          {{ tUi(item.name) }}
         </button>
       </div>
       <div
@@ -165,64 +147,59 @@
         :aria-labelledby="'maintenance-tab-' + tab"
         class="space-y-5"
       >
-        <Skeleton v-if="loading && !hasLoaded" variant="cards" :rows="2" label="正在加载运维信息" />
+        <Skeleton v-if="loading && !hasLoaded" variant="cards" :rows="2" :label='tUi("正在加载运维信息")' />
         <template v-else>
         <template v-if="tab === 'containers'">
           <div class="toolbar-panel maintenance-filters">
             <label class="search-field"><Search class="h-4 w-4" /><input
               v-model="query"
-              placeholder="搜索容器、应用或镜像"
-              aria-label="搜索容器、应用或镜像"
+              :placeholder='tUi("搜索容器、应用或镜像")'
+              :aria-label='tUi("搜索容器、应用或镜像")'
             /></label>
-            <select v-model="updateFilter" class="input sm:w-40" aria-label="镜像更新筛选">
-              <option value="all">全部应用</option>
-              <option value="updatable">可更新</option>
+            <select v-model="updateFilter" class="input sm:w-40" :aria-label='tUi("镜像更新筛选")'>
+              <option value="all">{{ tUi("全部应用") }}</option>
+              <option value="updatable">{{ tUi("可更新") }}</option>
             </select>
             <label class="toggle-label whitespace-nowrap"><input type="checkbox"
               :checked="allSelected" :indeterminate.prop="someSelected && !allSelected"
               :disabled="!selectable.length || busy" @change="toggleSelection($event.target.checked)"
-            />选择当前应用</label>
-            <span class="ml-auto whitespace-nowrap text-muted" role="status">显示 {{ maintenanceGroups.length }} / {{ allMaintenanceGroups.length }} 个应用</span>
+            />{{ tUi("选择当前应用") }}</label>
+            <span class="ml-auto whitespace-nowrap text-muted" role="status">{{ tUi("显示 {0} / {1} 个应用", [maintenanceGroups.length, allMaintenanceGroups.length]) }}</span>
             <label v-if="helperCount" class="toggle-label whitespace-nowrap text-muted">
-              <input v-model="showHelpers" type="checkbox" />显示辅助容器（{{ helperCount }}）
-            </label>
-            <button v-if="hasFilters" class="btn-ghost" @click="resetFilters">清除筛选</button>
+              <input v-model="showHelpers" type="checkbox" />{{ tUi("显示辅助容器（{0}）", [helperCount]) }} </label>
+            <button v-if="hasFilters" class="btn-ghost" @click="resetFilters">{{ tUi("清除筛选") }}</button>
           </div>
           <div class="maintenance-check-summary" role="status" aria-live="polite">
             <span v-if="checkingUpdates" class="flex items-center gap-2">
-              <RefreshCw class="h-4 w-4 animate-spin motion-reduce:animate-none" />
-              正在检查镜像 · 已完成 {{ updateProgress.done }} / {{ updateProgress.total }} 个应用
-            </span>
-            <span v-else>{{ checkSummary }}</span>
+              <RefreshCw class="h-4 w-4 animate-spin motion-reduce:animate-none" /> {{ tUi("正在检查镜像 · 已完成 {0} / {1} 个应用", [updateProgress.done, updateProgress.total]) }} </span>
+            <span v-else>{{ tUi(checkSummary) }}</span>
             <span class="text-xs text-muted"
-              >{{ proxyUrl ? '通过代理检查镜像' : '直连检查镜像，可配置代理' }} ·
-              只检查，不拉取或重建容器</span
+              >{{ tUi("{0} · 只检查，不拉取或重建容器", [proxyUrl ? tUi("通过代理检查镜像") : tUi("直连检查镜像，可配置代理")]) }}</span
             >
           </div>
           <div class="section-panel flex flex-wrap items-center justify-between gap-3">
             <div class="space-y-1" role="status">
-              <span class="text-xs text-muted">当前列表已选 {{ selectedGroupCount }} 个应用 · {{ selectedForAction.length }} 个容器</span>
-              <p v-if="hiddenSelectedCount" class="text-xs text-muted">另有 {{ hiddenSelectedCount }} 个已选容器被筛选隐藏，不参与本次备份。</p>
-              <p v-else-if="!selectedForAction.length" class="text-xs text-muted">勾选应用后可批量备份，也可使用每个应用右侧的备份按钮。</p>
+              <span class="text-xs text-muted">{{ tUi("当前列表已选 {0} 个应用 · {1} 个容器", [selectedGroupCount, selectedForAction.length]) }}</span>
+              <p v-if="hiddenSelectedCount" class="text-xs text-muted">{{ tUi("另有 {0} 个已选容器被筛选隐藏，不参与本次备份。", [hiddenSelectedCount]) }}</p>
+              <p v-else-if="!selectedForAction.length" class="text-xs text-muted">{{ tUi("勾选应用后可批量备份，也可使用每个应用右侧的备份按钮。") }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button v-if="selected.length" class="btn-ghost" :disabled="busy" @click="selected = []">清空选择</button>
+              <button v-if="selected.length" class="btn-ghost" :disabled="busy" @click="selected = []">{{ tUi("清空选择") }}</button>
               <button
                 class="btn-secondary"
                 :disabled="busy || !selectedForAction.length"
                 @click="prepare('backup', selectedForAction)"
-              >
-                备份所选应用</button
+              > {{ tUi("备份所选应用") }}</button
               >
             </div>
           </div>
-          <div class="maintenance-groups" aria-label="Compose 运维列表">
+          <div class="maintenance-groups" :aria-label='tUi("Compose 运维列表")'>
             <article
               v-for="group in maintenanceGroups"
               :key="group.key"
               class="maintenance-group"
               :class="{ 'maintenance-group-expanded': groupExpanded(group), 'maintenance-selected': groupSomeSelected(group) }"
-              :aria-label="group.name + ' 运维'"
+              :aria-label="group.name + tUi(&quot; 运维&quot;)"
             >
               <header class="maintenance-group-header">
                 <input
@@ -230,7 +207,7 @@
                   :checked="groupSelected(group)"
                   :indeterminate.prop="groupSomeSelected(group) && !groupSelected(group)"
                   :disabled="!!groupReason(group)"
-                  :aria-label="'选择应用 ' + group.name"
+                  :aria-label="tUi(&quot;选择应用 &quot;) + group.name"
                   :title="groupReason(group)"
                   @change="toggleGroupSelection(group, $event.target.checked)"
                 />
@@ -239,20 +216,20 @@
                   class="maintenance-group-toggle"
                   :aria-expanded="groupExpanded(group)"
                   :aria-controls="'maintenance-group-' + group.key"
-                  :aria-label="(groupExpanded(group) ? '收起 ' : '展开 ') + group.name"
+                  :aria-label="(groupExpanded(group) ? tUi(&quot;收起 &quot;) : tUi(&quot;展开 &quot;)) + group.name"
                   @click="toggleGroup(group)"
                 >
                   <Layers class="maintenance-group-icon h-5 w-5" />
                   <span class="maintenance-group-identity">
                     <span class="maintenance-group-name" :title="group.name">{{ group.name }}</span>
-                    <span class="text-xs text-muted">{{ group.kind }} · {{ group.members.length }} 个容器</span>
+                    <span class="text-xs text-muted">{{ tUi("{0} · {1} 个容器", [tUi(group.kind), group.members.length]) }}</span>
                   </span>
                   <span class="maintenance-group-summary">
                     <span :class="group.members.some((c) => updates[c.id]?.hasUpdate) ? 'text-amber-400' : 'text-muted'">
-                      {{ groupUpdateLabel(group) }}
+                      {{ tUi(groupUpdateLabel(group)) }}
                     </span>
                     <span class="maintenance-state" :class="group.members.every((c) => c.state === 'running') ? 'maintenance-running' : 'text-muted'">
-                      <span class="maintenance-state-dot" aria-hidden="true"></span>{{ groupRuntimeLabel(group) }}
+                      <span class="maintenance-state-dot" aria-hidden="true"></span>{{ tUi(groupRuntimeLabel(group)) }}
                     </span>
                   </span>
                   <ChevronDown class="maintenance-group-chevron h-4 w-4" :class="{ 'rotate-180': groupExpanded(group) }" />
@@ -261,15 +238,15 @@
                   <button
                     class="btn-secondary"
                     :disabled="busy || !!groupReason(group)"
-                    :title="groupReason(group) || '完整备份整个 Compose'"
+                    :title="groupReason(group) || tUi(&quot;完整备份整个 Compose&quot;)"
                     @click="prepare('backup', groupIds(group))"
-                  >备份</button>
+                  >{{ tUi("备份") }}</button>
                 </div>
               </header>
               <div v-if="groupExpanded(group)" :id="'maintenance-group-' + group.key" class="maintenance-table-wrap">
-                <table class="data-table maintenance-table" :aria-label="group.name + ' 容器明细'">
+                <table class="data-table maintenance-table" :aria-label="group.name + tUi(&quot; 容器明细&quot;)">
                   <colgroup><col /><col class="maintenance-col-update" /></colgroup>
-                  <thead><tr><th>容器 / 当前镜像</th><th class="maintenance-status-heading">更新 / 状态</th></tr></thead>
+                  <thead><tr><th>{{ tUi("容器 / 当前镜像") }}</th><th class="maintenance-status-heading">{{ tUi("更新 / 状态") }}</th></tr></thead>
                   <tbody>
                     <tr v-for="container in group.members" :key="container.id">
                       <td class="maintenance-main-cell">
@@ -283,11 +260,11 @@
                             class="maintenance-update-label"
                             :class="updates[container.id]?.hasUpdate ? 'text-amber-400' : 'text-muted'"
                             :title="updateDetail(container)"
-                            :aria-label="container.name + '：' + updateLabel(container) + '，查看详情'"
+                            :aria-label="container.name + '：' + updateLabel(container) + tUi(&quot;，查看详情&quot;)"
                             @click="updateTarget = container"
-                          >{{ updateLabel(container) }}</button>
+                          >{{ tUi(updateLabel(container)) }}</button>
                           <span class="maintenance-state" :class="container.state === 'running' ? 'maintenance-running' : 'text-muted'">
-                            <span class="maintenance-state-dot" aria-hidden="true"></span>{{ stateLabel(container.state) }}
+                            <span class="maintenance-state-dot" aria-hidden="true"></span>{{ tUi(stateLabel(container.state)) }}
                           </span>
                         </div>
                       </td>
@@ -297,50 +274,44 @@
               </div>
             </article>
             <EmptyState v-if="!maintenanceGroups.length && hasLoaded && !error" compact icon="Search"
-              :title="updateFilter === 'updatable' ? (checkingUpdates ? '正在检查镜像，可更新的应用会陆续显示' : '没有符合条件的可更新应用') : '没有匹配应用或容器'"
-              :description="hasFilters ? '可清除筛选，重新查看当前节点的全部应用。' : '当前节点暂未发现容器，可以刷新列表重试。'"
-              :action-label="hasFilters ? '重置筛选' : '刷新列表'" @action="hasFilters ? resetFilters() : refresh()" />
+              :title="updateFilter === 'updatable' ? (checkingUpdates ? tUi(&quot;正在检查镜像，可更新的应用会陆续显示&quot;) : tUi(&quot;没有符合条件的可更新应用&quot;)) : tUi(&quot;没有匹配应用或容器&quot;)"
+              :description="hasFilters ? tUi(&quot;可清除筛选，重新查看当前节点的全部应用。&quot;) : tUi(&quot;当前节点暂未发现容器，可以刷新列表重试。&quot;)"
+              :action-label="hasFilters ? tUi(&quot;重置筛选&quot;) : tUi(&quot;刷新列表&quot;)" @action="hasFilters ? resetFilters() : refresh()" />
           </div>
-          <p class="text-xs text-muted">
-            镜像检查只报告更新状态；更新需前往项目完成发布评审。完整备份需单独预检并确认停机范围，成功后恢复原启停状态并检查健康。面板自身、临时辅助容器或无法完整保存的数据会在备份预检中明确阻止。
-          </p>
-          <details class="section-panel" :open="scopeVisible" @toggle="scopeVisible = $event.target.open"><summary class="cursor-pointer text-sm">只读查看应用备份范围</summary><FullBackupPlanPanel v-if="scopeVisible" class="mt-4" /></details>
+          <p class="text-xs text-muted"> {{ tUi("镜像检查只报告更新状态；更新需前往项目完成发布评审。完整备份需单独预检并确认停机范围，成功后恢复原启停状态并检查健康。面板自身、临时辅助容器或无法完整保存的数据会在备份预检中明确阻止。") }} </p>
+          <details class="section-panel" :open="scopeVisible" @toggle="scopeVisible = $event.target.open"><summary class="cursor-pointer text-sm">{{ tUi("只读查看应用备份范围") }}</summary><FullBackupPlanPanel v-if="scopeVisible" class="mt-4" /></details>
         </template>
 
         <template v-if="tab === 'backups'">
           <div class="maintenance-section-heading">
             <div>
-              <h2 class="section-title">已保存的完整备份 <span class="maintenance-count">{{ data.backups.length }}</span></h2>
-              <p class="mt-1 text-xs text-muted">先保存完整副本，再通过隔离恢复验证可用性。</p>
+              <h2 class="section-title">{{ tUi("已保存的完整备份") }} <span class="maintenance-count">{{ data.backups.length }}</span></h2>
+              <p class="mt-1 text-xs text-muted">{{ tUi("先保存完整副本，再通过隔离恢复验证可用性。") }}</p>
             </div>
-            <button class="btn-primary" :disabled="busy" @click="setTab('containers')"><Plus class="h-4 w-4" />选择应用备份</button>
+            <button class="btn-primary" :disabled="busy" @click="setTab('containers')"><Plus class="h-4 w-4" />{{ tUi("选择应用备份") }}</button>
           </div>
-          <details class="section-panel maintenance-backup-settings" :open="!data.settings.backupPath" aria-label="备份设置">
+          <details class="section-panel maintenance-backup-settings" :open="!data.settings.backupPath" :aria-label='tUi("备份设置")'>
             <summary class="maintenance-settings-summary">
-              <span class="flex items-center gap-2"><Settings2 class="h-4 w-4" />保存位置与恢复密钥</span>
-              <span class="text-xs text-muted">{{ data.settings.backupPath ? '已配置保存位置 · 展开修改或下载密钥' : '先设置宿主机保存目录' }}</span>
+              <span class="flex items-center gap-2"><Settings2 class="h-4 w-4" />{{ tUi("保存位置与恢复密钥") }}</span>
+              <span class="text-xs text-muted">{{ data.settings.backupPath ? tUi("已配置保存位置 · 展开修改或下载密钥") : tUi("先设置宿主机保存目录") }}</span>
             </summary>
             <div class="maintenance-settings-grid">
           <section class="space-y-3 min-w-0">
-            <h2 class="section-title">默认备份保存路径</h2>
+            <h2 class="section-title">{{ tUi("默认备份保存路径") }}</h2>
             <label class="block text-sm"
-              >当前节点的宿主机目录<input
+              >{{ tUi("当前节点的宿主机目录") }}<input
                 v-model="backupPath"
                 class="input mt-2 w-full"
-                aria-label="默认备份保存路径"
+                :aria-label='tUi("默认备份保存路径")'
                 placeholder="/vol1/1000/backups/composeops"
             /></label>
-            <p class="text-xs text-muted">
-              目录必须已存在且可写。只保存后续备份，不会移动旧备份；不能与备份源重叠。
-            </p>
-            <button class="btn-secondary" :disabled="busy || !backupPath" @click="savePath">
-              检查并保存
-            </button>
+            <p class="text-xs text-muted"> {{ tUi("目录必须已存在且可写。只保存后续备份，不会移动旧备份；不能与备份源重叠。") }} </p>
+            <button class="btn-secondary" :disabled="busy || !backupPath" @click="savePath"> {{ tUi("检查并保存") }} </button>
           </section>
           <section class="space-y-3 min-w-0">
-            <h2 class="section-title flex items-center gap-2"><KeyRound class="h-4 w-4" />备份加密与恢复密钥</h2>
-            <p class="text-sm text-muted">恢复密钥由面板自动生成并持久保存，用于解密完整备份。请另外下载保存一份，并存放在备份介质之外。</p>
-            <a class="btn-secondary inline-flex" href="/api/v1/maintenance/recovery-key" download="composeops-recovery.key"><Download class="h-4 w-4" />下载恢复密钥</a>
+            <h2 class="section-title flex items-center gap-2"><KeyRound class="h-4 w-4" />{{ tUi("备份加密与恢复密钥") }}</h2>
+            <p class="text-sm text-muted">{{ tUi("恢复密钥由面板自动生成并持久保存，用于解密完整备份。请另外下载保存一份，并存放在备份介质之外。") }}</p>
+            <a class="btn-secondary inline-flex" href="/api/v1/maintenance/recovery-key" download="composeops-recovery.key"><Download class="h-4 w-4" />{{ tUi("下载恢复密钥") }}</a>
           </section>
             </div>
           </details>
@@ -352,39 +323,34 @@
                   {{ time(backup.createdAt) }} · {{ bytes(backup.bytes) }}
                 </p>
               </div>
-              <span class="maintenance-verified"><ShieldCheck class="h-4 w-4" />文件校验通过</span>
+              <span class="maintenance-verified"><ShieldCheck class="h-4 w-4" />{{ tUi("文件校验通过") }}</span>
             </div>
             <p class="maintenance-path"><FolderArchive class="h-4 w-4 shrink-0" aria-hidden="true" /><span>{{ backup.path }}</span></p>
-            <p class="text-xs text-muted">
-              覆盖配置、挂载、全部卷、镜像、可写层及恢复清单；尚未验证实际恢复。
-            </p>
+            <p class="text-xs text-muted"> {{ tUi("覆盖配置、挂载、全部卷、镜像、可写层及恢复清单；尚未验证实际恢复。") }} </p>
             <div class="maintenance-backup-actions">
-              <button class="btn-primary" :disabled="busy" @click="openRestore(backup)"><ArchiveRestore class="h-4 w-4" />隔离恢复</button>
+              <button class="btn-primary" :disabled="busy" @click="openRestore(backup)"><ArchiveRestore class="h-4 w-4" />{{ tUi("隔离恢复") }}</button>
               <button
               class="btn-secondary"
               :disabled="busy || !targets.some((t) => t.tested)"
               :aria-describedby="!targets.some((t) => t.tested) ? 'sync-hint-' + backup.id : undefined"
               @click="openSync(backup)"
-            >
-              同步此备份
-            </button>
-              <p v-if="!targets.some((t) => t.tested)" :id="'sync-hint-' + backup.id" class="text-xs text-muted">异地同步需先<button class="maintenance-text-action" @click="setTab('sync')">配置并测试同步目标</button></p>
+            > {{ tUi("同步此备份") }} </button>
+              <p v-if="!targets.some((t) => t.tested)" :id="'sync-hint-' + backup.id" class="text-xs text-muted">{{ tUi("异地同步需先") }}<button class="maintenance-text-action" @click="setTab('sync')">{{ tUi("配置并测试同步目标") }}</button></p>
             </div>
           </section>
-          <EmptyState v-if="!data.backups.length && hasLoaded && !error" illustration="recovery" title="为应用保留一份完整副本"
-            description="暂无已完成且校验通过的完整备份。选择应用并预检后开始；未完成的备份可在任务记录中查看。"
-            action-label="前往选择应用" @action="setTab('containers')" />
+          <EmptyState v-if="!data.backups.length && hasLoaded && !error" illustration="recovery" :title='tUi("为应用保留一份完整副本")'
+            :description='tUi("暂无已完成且校验通过的完整备份。选择应用并预检后开始；未完成的备份可在任务记录中查看。")'
+            :action-label='tUi("前往选择应用")' @action="setTab('containers')" />
         </template>
 
         <template v-if="tab === 'sync'">
           <div class="flex items-center justify-between gap-3">
             <div>
-              <h2 class="section-title">同步目标</h2>
-              <p class="mt-1 text-xs text-muted">完整备份产物单向推送；应用恢复运行后上传</p>
+              <h2 class="section-title">{{ tUi("同步目标") }}</h2>
+              <p class="mt-1 text-xs text-muted">{{ tUi("完整备份产物单向推送；应用恢复运行后上传") }}</p>
             </div>
             <button class="btn-primary" :disabled="busy" @click="editTarget()">
-              <Plus class="h-4 w-4" />添加目标
-            </button>
+              <Plus class="h-4 w-4" />{{ tUi("添加目标") }} </button>
           </div>
           <section v-for="target in targets" :key="target.id" class="section-panel space-y-3">
             <div class="flex flex-wrap justify-between gap-3">
@@ -392,37 +358,35 @@
                 <h3 class="section-title">
                   {{ target.name }}
                   <span class="text-xs text-muted">{{
-                    target.type === '115' ? '115 官方直连' : 'WebDAV'
+                    target.type === '115' ? tUi("115 官方直连") : 'WebDAV'
                   }}</span>
                 </h3>
                 <p class="mt-1 text-xs text-muted break-all">{{ target.remotePath }}</p>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button class="btn-secondary" :disabled="busy" @click="editTarget(target)">
-                  编辑</button
+                <button class="btn-secondary" :disabled="busy" @click="editTarget(target)"> {{ tUi("编辑") }}</button
                 ><button
                   class="btn-secondary"
                   :disabled="busy || !target.authorized"
                   @click="testTarget(target)"
-                >
-                  测试连接</button
+                > {{ tUi("测试连接") }}</button
                 ><button
                   v-if="target.type === '115'"
                   class="btn-secondary"
                   :disabled="busy"
                   @click="authorize(target)"
                 >
-                  {{ target.authorized ? '重新授权' : '扫码授权 115' }}
+                  {{ target.authorized ? tUi("重新授权") : tUi("扫码授权 115") }}
                 </button>
               </div>
             </div>
             <p class="text-xs" :class="target.tested ? 'text-accent' : 'text-amber-400'">
               {{
                 target.tested
-                  ? '上传及远端校验已通过'
+                  ? tUi("上传及远端校验已通过")
                   : target.authorized
-                    ? '已配置认证，待测试上传权限'
-                    : '尚未授权或配置密码'
+                    ? tUi("已配置认证，待测试上传权限")
+                    : tUi("尚未授权或配置密码")
               }}
             </p>
             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -432,32 +396,26 @@
                   :checked="target.auto"
                   :disabled="busy || !target.tested"
                   @change="automatic(target, $event.target.checked)"
-                />备份成功后自动同步</label
+                />{{ tUi("备份成功后自动同步") }}</label
               ><button
                 class="btn-primary"
                 :disabled="busy || !target.tested || !data.backups.length"
                 @click="openSync(null, target)"
-              >
-                立即同步
-              </button>
+              > {{ tUi("立即同步") }} </button>
             </div>
           </section>
-          <EmptyState v-if="!targets.length && hasLoaded && !error" icon="Network" illustration="none" title="给备份增加一个异地副本"
-            description="支持 WebDAV 与 115。添加目标后，先完成授权和连接测试，再开启同步。"
-            action-label="配置第一个目标" :action-disabled="busy" @action="editTarget()" />
-          <p class="text-xs text-muted">
-            保留本地副本。按节点和备份批次保存，失败可独立重试；只有全部文件通过远端校验才显示同步成功。测试连接会写入独立测试文件。
-          </p>
+          <EmptyState v-if="!targets.length && hasLoaded && !error" icon="Network" illustration="none" :title='tUi("给备份增加一个异地副本")'
+            :description='tUi("支持 WebDAV 与 115。添加目标后，先完成授权和连接测试，再开启同步。")'
+            :action-label='tUi("配置第一个目标")' :action-disabled="busy" @action="editTarget()" />
+          <p class="text-xs text-muted"> {{ tUi("保留本地副本。按节点和备份批次保存，失败可独立重试；只有全部文件通过远端校验才显示同步成功。测试连接会写入独立测试文件。") }} </p>
         </template>
 
         <template v-if="tab === 'tasks'">
-          <p class="text-xs text-muted">
-            在此查看完整备份、隔离恢复、同步及原运行状态恢复的任务记录。
-          </p>
+          <p class="text-xs text-muted"> {{ tUi("在此查看完整备份、隔离恢复、同步及原运行状态恢复的任务记录。") }} </p>
           <section v-for="task in data.tasks" :key="task.id" class="section-panel space-y-2">
             <div class="flex flex-wrap justify-between gap-2">
               <h3 class="section-title">
-                {{ actionLabel(task.action) }} · {{ task.names.join('、') }}
+                {{ tUi(actionLabel(task.action)) }} · {{ task.names.join('、') }}
               </h3>
               <span
                 class="status-badge"
@@ -468,10 +426,10 @@
                       ? 'text-rose-400'
                       : 'text-amber-400'
                 "
-                >{{ taskLabel(task.status) }}</span
+                >{{ tUi(taskLabel(task.status)) }}</span
               >
             </div>
-            <p class="text-sm break-words">{{ task.stage }}<span v-if="task.result?.root" class="block break-all text-xs mt-2">恢复目录：{{ task.result.root }} · {{ task.result.started ? '副本已启动' : '副本未启动' }} · 业务验收待执行</span></p>
+            <p class="text-sm break-words">{{ task.stage }}<span v-if="task.result?.root" class="block break-all text-xs mt-2">{{ tUi("恢复目录：{0} · {1} · 业务验收待执行", [task.result.root, task.result.started ? tUi("副本已启动") : tUi("副本未启动")]) }}</span></p>
             <p class="text-xs text-muted">{{ time(task.createdAt) }}</p>
             <p v-if="task.backupPath" class="break-all text-xs text-muted">{{ task.backupPath }}</p>
             <button
@@ -481,8 +439,7 @@
               class="btn-secondary"
               :disabled="busy"
               @click="recoverTarget = task"
-            >
-              恢复原运行容器</button
+            > {{ tUi("恢复原运行容器") }}</button
             ><button
               v-if="
                 task.action === 'sync' &&
@@ -497,17 +454,13 @@
                   targets.find((t) => t.id === task.targetId)
                 )
               "
-            >
-              重新选择备份并重试
-            </button>
+            > {{ tUi("重新选择备份并重试") }} </button>
           </section>
-          <EmptyState v-if="!data.tasks.length && hasLoaded && !error" compact icon="History" title="暂无任务记录"
-            description="备份、恢复或同步提交后，执行进度和结果都会保留在这里。" />
+          <EmptyState v-if="!data.tasks.length && hasLoaded && !error" compact icon="History" :title='tUi("暂无任务记录")'
+            :description='tUi("备份、恢复或同步提交后，执行进度和结果都会保留在这里。")' />
           <details class="section-panel" @toggle="legacyOpen = $event.target.open">
-            <summary class="text-sm text-accent">原定时运维计划、Agent 后台任务与巡检</summary>
-            <p class="mt-3 text-xs text-muted">
-              原定时“数据卷备份”只备份命名卷，不属于本页的完整备份。
-            </p>
+            <summary class="text-sm text-accent">{{ tUi("原定时运维计划、Agent 后台任务与巡检") }}</summary>
+            <p class="mt-3 text-xs text-muted"> {{ tUi("原定时“数据卷备份”只备份命名卷，不属于本页的完整备份。") }} </p>
             <OperationsCenterView v-if="legacyOpen" embedded />
           </details>
         </template>
@@ -515,96 +468,88 @@
       </div>
     </template>
 
-    <BaseModal :show="!!restoreTarget" title="隔离恢复完整备份" size-class="maintenance-restore-modal" body-class="p-4 sm:p-5 min-h-0 overflow-y-auto" :close-disabled="busy" @close="restoreTarget = null">
+    <BaseModal :show="!!restoreTarget" :title='tUi("隔离恢复完整备份")' size-class="maintenance-restore-modal" body-class="p-4 sm:p-5 min-h-0 overflow-y-auto" :close-disabled="busy" @close="restoreTarget = null">
       <div class="space-y-5" :aria-busy="busy">
-        <ol class="maintenance-restore-steps" aria-label="隔离恢复步骤">
-          <li :aria-current="!restorePlan ? 'step' : undefined" :class="{ 'is-current': !restorePlan }"><span>1</span>选择目录</li>
-          <li :aria-current="restorePlan && !restoreConfirmed ? 'step' : undefined" :class="{ 'is-current': restorePlan && !restoreConfirmed }"><span>2</span>核对映射</li>
-          <li :aria-current="restorePlan && restoreConfirmed ? 'step' : undefined" :class="{ 'is-current': restorePlan && restoreConfirmed }"><span>3</span>确认恢复</li>
+        <ol class="maintenance-restore-steps" :aria-label='tUi("隔离恢复步骤")'>
+          <li :aria-current="!restorePlan ? 'step' : undefined" :class="{ 'is-current': !restorePlan }"><span>1</span>{{ tUi("选择目录") }}</li>
+          <li :aria-current="restorePlan && !restoreConfirmed ? 'step' : undefined" :class="{ 'is-current': restorePlan && !restoreConfirmed }"><span>2</span>{{ tUi("核对映射") }}</li>
+          <li :aria-current="restorePlan && restoreConfirmed ? 'step' : undefined" :class="{ 'is-current': restorePlan && restoreConfirmed }"><span>3</span>{{ tUi("确认恢复") }}</li>
         </ol>
         <div class="maintenance-restore-context">
           <ArchiveRestore class="h-5 w-5 shrink-0" aria-hidden="true" />
-          <div class="min-w-0"><p class="text-sm font-medium break-words">{{ restoreTarget?.names.join('、') }}</p><p class="mt-1 text-xs text-muted leading-5">新建独立目录、网络和数据副本，不覆盖原应用；默认保持副本停止。</p></div>
+          <div class="min-w-0"><p class="text-sm font-medium break-words">{{ restoreTarget?.names.join('、') }}</p><p class="mt-1 text-xs text-muted leading-5">{{ tUi("新建独立目录、网络和数据副本，不覆盖原应用；默认保持副本停止。") }}</p></div>
         </div>
-        <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
+        <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}</p>
         <form class="space-y-3" @submit.prevent="previewRestore">
-          <label class="block text-sm">已存在的宿主机父目录<input v-model="restoreDirectory" class="input mt-2 w-full" placeholder="/srv/restore" aria-describedby="restore-directory-help" /></label>
-          <p id="restore-directory-help" class="text-xs text-muted">会在此目录内创建唯一的恢复子目录，预览后可核对全部保存位置。</p>
-          <p v-if="restoreNeedsPreview" class="maintenance-inline-notice" role="status">目录已修改，请重新校验后再确认恢复。</p>
-          <button class="btn-secondary" :disabled="busy || !restoreDirectory.trim()" type="submit"><RefreshCw v-if="restorePreviewing" class="h-4 w-4 animate-spin motion-reduce:animate-none" />{{ restorePreviewing ? '正在校验备份…' : '校验备份并预览映射' }}</button>
-          <p v-if="restorePreviewing" class="text-xs text-muted" role="status">正在校验备份文件并生成隔离映射，完成前不会创建恢复副本。</p>
+          <label class="block text-sm">{{ tUi("已存在的宿主机父目录") }}<input v-model="restoreDirectory" class="input mt-2 w-full" placeholder="/srv/restore" aria-describedby="restore-directory-help" /></label>
+          <p id="restore-directory-help" class="text-xs text-muted">{{ tUi("会在此目录内创建唯一的恢复子目录，预览后可核对全部保存位置。") }}</p>
+          <p v-if="restoreNeedsPreview" class="maintenance-inline-notice" role="status">{{ tUi("目录已修改，请重新校验后再确认恢复。") }}</p>
+          <button class="btn-secondary" :disabled="busy || !restoreDirectory.trim()" type="submit"><RefreshCw v-if="restorePreviewing" class="h-4 w-4 animate-spin motion-reduce:animate-none" />{{ restorePreviewing ? tUi("正在校验备份…") : tUi("校验备份并预览映射") }}</button>
+          <p v-if="restorePreviewing" class="text-xs text-muted" role="status">{{ tUi("正在校验备份文件并生成隔离映射，完成前不会创建恢复副本。") }}</p>
         </form>
         <template v-if="restorePlan">
-          <section class="space-y-3" aria-label="恢复路径映射">
-            <h3 class="section-title">核对恢复位置 <span class="maintenance-count">{{ restorePlan.mappings.length }} 项映射</span></h3>
-            <div class="maintenance-path"><FolderArchive class="h-4 w-4 shrink-0" aria-hidden="true" /><div><span class="block mb-1 text-xs text-muted">新目录</span><span>{{ restorePlan.root }}</span></div></div>
-            <ul class="maintenance-mappings" aria-label="源位置与恢复位置">
+          <section class="space-y-3" :aria-label='tUi("恢复路径映射")'>
+            <h3 class="section-title">{{ tUi("核对恢复位置") }} <span class="maintenance-count">{{ tUi("{0} 项映射", [restorePlan.mappings.length]) }}</span></h3>
+            <div class="maintenance-path"><FolderArchive class="h-4 w-4 shrink-0" aria-hidden="true" /><div><span class="block mb-1 text-xs text-muted">{{ tUi("新目录") }}</span><span>{{ restorePlan.root }}</span></div></div>
+            <ul class="maintenance-mappings" :aria-label='tUi("源位置与恢复位置")'>
               <li v-for="entry in restorePlan.mappings" :key="entry.file" class="maintenance-mapping">
-                <div><span class="maintenance-mapping-label">源位置</span><span class="maintenance-mapping-path">{{ entry.source }}</span></div>
+                <div><span class="maintenance-mapping-label">{{ tUi("源位置") }}</span><span class="maintenance-mapping-path">{{ entry.source }}</span></div>
                 <ArrowRight class="maintenance-mapping-arrow h-4 w-4" aria-hidden="true" />
-                <div><span class="maintenance-mapping-label">恢复到</span><span class="maintenance-mapping-path">{{ entry.target }}</span></div>
+                <div><span class="maintenance-mapping-label">{{ tUi("恢复到") }}</span><span class="maintenance-mapping-path">{{ entry.target }}</span></div>
               </li>
             </ul>
           </section>
-          <div v-if="restorePlan.blockers.length" class="alert-error" role="alert"><p class="font-medium">预检未通过，请先解决以下问题</p><ul class="mt-2 list-disc pl-5"><li v-for="blocker in restorePlan.blockers" :key="blocker">{{ blocker }}</li></ul></div>
+          <div v-if="restorePlan.blockers.length" class="alert-error" role="alert"><p class="font-medium">{{ tUi("预检未通过，请先解决以下问题") }}</p><ul class="mt-2 list-disc pl-5"><li v-for="blocker in restorePlan.blockers" :key="blocker">{{ blocker }}</li></ul></div>
           <div class="maintenance-restore-options">
-            <label class="maintenance-check-option"><input v-model="restoreStart" type="checkbox" :disabled="busy || !!restorePlan.blockers.length" /><span>在隔离网络中启动原先运行的服务并检查状态<span class="mt-1 block text-xs text-muted leading-5">默认只创建停止的副本。启动检查不代表业务恢复验收；业务 SQL / HTTP 验证请使用可靠性页面的业务恢复演练。</span></span></label>
-            <label class="maintenance-check-option"><input v-model="restoreConfirmed" type="checkbox" :disabled="busy || !!restorePlan.blockers.length" />确认上述新目录与隔离副本范围</label>
+            <label class="maintenance-check-option"><input v-model="restoreStart" type="checkbox" :disabled="busy || !!restorePlan.blockers.length" /><span>{{ tUi("在隔离网络中启动原先运行的服务并检查状态") }}<span class="mt-1 block text-xs text-muted leading-5">{{ tUi("默认只创建停止的副本。启动检查不代表业务恢复验收；业务 SQL / HTTP 验证请使用可靠性页面的业务恢复演练。") }}</span></span></label>
+            <label class="maintenance-check-option"><input v-model="restoreConfirmed" type="checkbox" :disabled="busy || !!restorePlan.blockers.length" />{{ tUi("确认上述新目录与隔离副本范围") }}</label>
           </div>
         </template>
       </div>
       <template #footer>
         <div class="maintenance-restore-footer">
-          <p id="restore-next-step" class="text-xs text-muted" role="status">{{ restorePreviewing ? '正在校验，请稍候。' : !restorePlan ? '先校验备份，再核对恢复位置。' : restorePlan.blockers.length ? '请解决预检问题后重新校验。' : !restoreConfirmed ? '核对映射并勾选确认后可执行。' : restoreStart ? '将创建隔离副本并启动原先运行的服务。' : '将创建隔离副本，保持停止状态。' }}</p>
+          <p id="restore-next-step" class="text-xs text-muted" role="status">{{ restorePreviewing ? tUi("正在校验，请稍候。") : !restorePlan ? tUi("先校验备份，再核对恢复位置。") : restorePlan.blockers.length ? tUi("请解决预检问题后重新校验。") : !restoreConfirmed ? tUi("核对映射并勾选确认后可执行。") : restoreStart ? tUi("将创建隔离副本并启动原先运行的服务。") : tUi("将创建隔离副本，保持停止状态。") }}</p>
           <div class="flex gap-2 shrink-0">
-            <button class="btn-secondary" :disabled="busy" @click="restoreTarget = null">取消</button>
-            <button v-if="restorePlan" class="btn-primary" :disabled="busy || !restoreConfirmed || !!restorePlan.blockers.length" aria-describedby="restore-next-step" @click="executeRestore">{{ busy && !restorePreviewing ? '提交中…' : '执行隔离恢复' }}</button>
+            <button class="btn-secondary" :disabled="busy" @click="restoreTarget = null">{{ tUi("取消") }}</button>
+            <button v-if="restorePlan" class="btn-primary" :disabled="busy || !restoreConfirmed || !!restorePlan.blockers.length" aria-describedby="restore-next-step" @click="executeRestore">{{ busy && !restorePreviewing ? tUi("提交中…") : tUi("执行隔离恢复") }}</button>
           </div>
         </div>
       </template>
     </BaseModal>
-    <BaseModal :show="!!updateTarget" title="镜像检查详情" @close="updateTarget = null">
+    <BaseModal :show="!!updateTarget" :title='tUi("镜像检查详情")' @close="updateTarget = null">
       <div v-if="updateTarget" class="p-4 space-y-4">
         <div>
           <p class="font-medium break-all">{{ updateTarget.name }}</p>
           <p class="mt-1 text-xs text-muted break-all">{{ updateTarget.image }}</p>
         </div>
         <p class="text-sm">{{ updateDetail(updateTarget) }}</p>
-        <p v-if="updates[updateTarget.id]?.checkedAt" class="text-xs text-muted">
-          检查于 {{ time(updates[updateTarget.id].checkedAt) }}
+        <p v-if="updates[updateTarget.id]?.checkedAt" class="text-xs text-muted"> {{ tUi("检查于 {0}", [time(updates[updateTarget.id].checkedAt)]) }}
         </p>
         <button
           v-if="updates[updateTarget.id]?.status === 'failed' && !checkingUpdates"
           class="btn-secondary"
           @click="retryUpdateTarget"
-        >
-          重试
-        </button>
+        > {{ tUi("重试") }} </button>
       </div>
     </BaseModal>
     <BaseModal
       :show="proxyOpen"
-      title="镜像检查代理"
+      :title='tUi("镜像检查代理")'
       :close-disabled="proxyBusy"
       @close="proxyOpen = false"
     >
       <form class="p-4 space-y-4" @submit.prevent="saveProxy">
         <label class="block text-sm"
-          >HTTP / HTTPS 代理地址
-          <input
+          >{{ tUi("HTTP / HTTPS 代理地址") }} <input
             v-model="proxyDraft"
             class="input mt-2 w-full"
-            aria-label="镜像检查代理地址"
+            :aria-label='tUi("镜像检查代理地址")'
             placeholder="http://host.docker.internal:7890"
             :disabled="proxyBusy"
           />
         </label>
-        <p class="text-xs text-muted">
-          留空表示直连。访问宿主机代理可使用 host.docker.internal；容器中的 127.0.0.1 指向面板自身。
-        </p>
-        <p class="text-xs text-muted">
-          此配置用于镜像查询及仓库授权。实际拉取镜像沿用宿主机 Docker 的网络设置。
-        </p>
+        <p class="text-xs text-muted"> {{ tUi("留空表示直连。访问宿主机代理可使用 host.docker.internal；容器中的 127.0.0.1 指向面板自身。") }} </p>
+        <p class="text-xs text-muted"> {{ tUi("此配置用于镜像查询及仓库授权。实际拉取镜像沿用宿主机 Docker 的网络设置。") }} </p>
         <p v-if="proxyError" class="alert-error" role="alert">{{ proxyError }}</p>
         <ul v-if="proxyTest" class="space-y-2 text-sm" role="status">
           <li
@@ -612,45 +557,41 @@
             :key="result.name"
             :class="result.ok ? 'text-accent' : 'text-amber-400'"
           >
-            {{ result.name }}：{{ result.ok ? '授权及镜像清单读取成功' : result.message }} ·
-            {{ (result.milliseconds / 1000).toFixed(1) }} 秒
-          </li>
+            {{ tUi("{0}：{1} · {2} 秒", [result.name, result.ok ? tUi("授权及镜像清单读取成功") : result.message, (result.milliseconds / 1000).toFixed(1)]) }} </li>
         </ul>
         <div class="flex flex-wrap justify-end gap-2">
           <button type="button" class="btn-secondary" :disabled="proxyBusy" @click="testProxy">
-            {{ proxyBusy ? '处理中…' : '测试连接' }}
+            {{ proxyBusy ? tUi("处理中…") : tUi("测试连接") }}
           </button>
-          <button type="submit" class="btn-primary" :disabled="proxyBusy">保存并重新检查</button>
+          <button type="submit" class="btn-primary" :disabled="proxyBusy">{{ tUi("保存并重新检查") }}</button>
         </div>
       </form>
     </BaseModal>
-    <BaseModal :show="!!draft" title="同步目标配置" size-class="sm:max-w-2xl" @close="draft = null">
+    <BaseModal :show="!!draft" :title='tUi("同步目标配置")' size-class="sm:max-w-2xl" @close="draft = null">
       <form v-if="draft" class="p-4 space-y-4" @submit.prevent="saveTarget">
         <div class="grid gap-4 sm:grid-cols-2">
           <label class="text-sm"
-            >目标名称<input v-model="draft.name" class="input mt-2 w-full" required /></label
+            >{{ tUi("目标名称") }}<input v-model="draft.name" class="input mt-2 w-full" required /></label
           ><label class="text-sm"
-            >目标类型<select v-model="draft.type" class="input mt-2 w-full">
-              <option value="115">115 网盘（官方直连）</option>
+            >{{ tUi("目标类型") }}<select v-model="draft.type" class="input mt-2 w-full">
+              <option value="115">{{ tUi("115 网盘（官方直连）") }}</option>
               <option value="webdav">WebDAV</option>
             </select></label
           >
         </div>
         <template v-if="draft.type === '115'"
           ><label class="block text-sm"
-            >115 开放平台 Client ID<input
+            >{{ tUi("115 开放平台 Client ID") }}<input
               v-model="draft.clientId"
               class="input mt-2 w-full"
               inputmode="numeric"
               required
           /></label>
-          <p class="text-xs text-muted">
-            使用你在 115 开放平台申请的应用，保存后在面板中扫码授权，不需要输入 115 密码。
-          </p></template
+          <p class="text-xs text-muted"> {{ tUi("使用你在 115 开放平台申请的应用，保存后在面板中扫码授权，不需要输入 115 密码。") }} </p></template
         >
         <template v-else
           ><label class="block text-sm"
-            >WebDAV 服务地址<input
+            >{{ tUi("WebDAV 服务地址") }}<input
               v-model="draft.url"
               type="url"
               class="input mt-2 w-full"
@@ -659,46 +600,46 @@
           /></label>
           <div class="grid gap-4 sm:grid-cols-2">
             <label class="text-sm"
-              >用户名<input
+              >{{ tUi("用户名") }}<input
                 v-model="draft.user"
                 class="input mt-2 w-full"
                 autocomplete="off"
                 required /></label
             ><label class="text-sm"
-              >密码 / 应用专用密码<input
+              >{{ tUi("密码 / 应用专用密码") }}<input
                 v-model="draft.password"
                 type="password"
                 class="input mt-2 w-full"
                 autocomplete="new-password"
-                :placeholder="draft.authorized ? '留空保留已保存密码' : ''"
+                :placeholder="draft.authorized ? tUi(&quot;留空保留已保存密码&quot;) : ''"
             /></label></div
         ></template>
         <label class="block text-sm"
-          >远端保存目录<input
+          >{{ tUi("远端保存目录") }}<input
             v-model="draft.remotePath"
             class="input mt-2 w-full"
             placeholder="/ComposeOps"
             required
         /></label>
-        <p class="text-xs text-muted">保存修改后需重新测试连接。自动同步开关在测试成功后开启。</p>
+        <p class="text-xs text-muted">{{ tUi("保存修改后需重新测试连接。自动同步开关在测试成功后开启。") }}</p>
         <div class="flex justify-end gap-2">
-          <button class="btn-ghost" type="button" @click="draft = null">取消</button
-          ><button class="btn-primary" type="submit" :disabled="busy">保存目标</button>
+          <button class="btn-ghost" type="button" @click="draft = null">{{ tUi("取消") }}</button
+          ><button class="btn-primary" type="submit" :disabled="busy">{{ tUi("保存目标") }}</button>
         </div>
       </form>
     </BaseModal>
-    <BaseModal :show="!!authSession" title="115 官方扫码授权" @close="stopAuth">
+    <BaseModal :show="!!authSession" :title='tUi("115 官方扫码授权")' @close="stopAuth">
       <div v-if="authSession" class="p-5 space-y-4 text-center">
-        <img :src="authSession.qrImage" alt="115 授权二维码" class="mx-auto h-60 w-60 max-w-full" />
-        <p class="text-sm" role="status" aria-live="polite">{{ authMessage }}</p>
-        <p class="text-xs text-muted">使用 115 App 扫码并确认授权，二维码约三分钟有效。</p>
-        <button class="btn-secondary" @click="stopAuth">关闭</button>
+        <img :src="authSession.qrImage" :alt='tUi("115 授权二维码")' class="mx-auto h-60 w-60 max-w-full" />
+        <p class="text-sm" role="status" aria-live="polite">{{ tUi(authMessage) }}</p>
+        <p class="text-xs text-muted">{{ tUi("使用 115 App 扫码并确认授权，二维码约三分钟有效。") }}</p>
+        <button class="btn-secondary" @click="stopAuth">{{ tUi("关闭") }}</button>
       </div>
     </BaseModal>
-    <BaseModal :show="!!syncChoice" title="确认同步范围" @close="syncChoice = null">
+    <BaseModal :show="!!syncChoice" :title='tUi("确认同步范围")' @close="syncChoice = null">
       <div v-if="syncChoice" class="p-4 space-y-4">
         <label class="block text-sm"
-          >同步目标<select v-model="syncChoice.targetId" class="input mt-2 w-full">
+          >{{ tUi("同步目标") }}<select v-model="syncChoice.targetId" class="input mt-2 w-full">
             <option
               v-for="target in targets.filter((t) => t.tested)"
               :key="target.id"
@@ -708,23 +649,19 @@
             </option>
           </select></label
         >
-        <p class="text-sm">
-          推送
-          {{ syncChoice.backupIds.length }}
-          份完整备份到所选目标，包含加密配置、镜像、数据和恢复清单。本地副本保留。
-        </p>
+        <p class="text-sm"> {{ tUi("推送 {0} 份完整备份到所选目标，包含加密配置、镜像、数据和恢复清单。本地副本保留。", [syncChoice.backupIds.length]) }} </p>
         <p class="text-xs text-muted break-all">
           {{ targets.find((t) => t.id === syncChoice.targetId)?.remotePath }}
         </p>
-        <button class="btn-primary" :disabled="busy" @click="syncNow">确认并开始同步</button>
+        <button class="btn-primary" :disabled="busy" @click="syncNow">{{ tUi("确认并开始同步") }}</button>
       </div>
     </BaseModal>
     <ConfirmDialog
       :show="!!recoverTarget"
-      title="恢复备份前运行状态"
-      message="只启动该次备份日志中原来运行、但尚未恢复的容器，不恢复或覆盖任何备份数据。请先确认没有其他人正在操作这些容器。"
+      :title='tUi("恢复备份前运行状态")'
+      :message='tUi("只启动该次备份日志中原来运行、但尚未恢复的容器，不恢复或覆盖任何备份数据。请先确认没有其他人正在操作这些容器。")'
       :busy="busy"
-      confirm-text="恢复原运行容器"
+      :confirm-text='tUi("恢复原运行容器")'
       @cancel="recoverTarget = null"
       @confirm="recover"
     />
@@ -732,6 +669,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import FullBackupPlanPanel from '../components/resources/FullBackupPlanPanel.vue';
 import { computed, onMounted, onBeforeUnmount, onActivated, onDeactivated, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';

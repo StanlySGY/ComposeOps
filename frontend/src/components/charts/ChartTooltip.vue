@@ -10,7 +10,7 @@
       <div class="tooltip-time">{{ formatTime(visibleRows[0].visibleData[hoverIndex]?.timestamp) }}</div>
       <div v-for="(dataset, idx) in visibleRows" :key="`tooltip-${idx}`" class="tooltip-metric">
         <span class="tooltip-metric-dot" :style="{ backgroundColor: dataset.color }" />
-        <span class="tooltip-metric-label">{{ dataset.label }}:</span>
+        <span class="tooltip-metric-label">{{ tUi(dataset.label) }}:</span>
         <span class="tooltip-metric-value">{{ formatValue(dataset.visibleData[hoverIndex].value) }} {{ dataset.unit }}</span>
       </div>
     </template>
@@ -22,6 +22,10 @@
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../../i18n/index.js';
+
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 
 const props = defineProps({
@@ -68,7 +72,7 @@ function formatValue(value) {
 }
 function formatTime(timestamp) {
   const date = new Date(timestamp);
-  return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return date.toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 </script>
 

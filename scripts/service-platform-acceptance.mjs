@@ -20,7 +20,7 @@ const exec = promisify(execFile),
 process.env.DB_PATH = path.join(dir, 'fixture.db');
 process.env.COMPOSEOPS_SERVICE_HOST_SOCKET = path.join(dir, 'host.sock');
 const evidence = [];
-let server,
+let storageFixture, server,
   manual,
   createdUnit = false,
   createdContainer = false,
@@ -49,7 +49,7 @@ try {
   await mkdir(path.dirname(unitFile), { recursive: true });
   await writeFile(
     unitFile,
-    `[Unit]\nDescription=Isolated SOP acceptance\n[Service]\nExecStart=${process.execPath} ${dir}/fixture.mjs ${dir}/unit.json\n`,
+    `[Unit]\nDescription=Isolated SOP acceptance\n[Service]\nExecStart=${process.execPath} ${dir}/fixture.mjs ${dir}/unit.json\nExecReload=/bin/true\n[Install]\nWantedBy=default.target\n`,
     { flag: 'wx', mode: 0o600 },
   );
   createdUnit = true;
@@ -115,8 +115,12 @@ try {
   assert(!logs.text.includes('fixture-secret'));
   record('native journal logs with secret redaction');
   const restarted = await operate(native.id, 'restart');
-  assert.equal(restarted.status, 'succeeded');
+  assert.equal(restarted.status, 'succeeded', JSON.stringify(restarted));
   record('systemd restart and postcondition');
+  for (const action of ['reload', 'enable', 'disable']) {
+    assert.equal((await operate(native.id, action)).status, 'succeeded');
+  }
+  record('systemd reload and autostart enable/disable with native verification');
   const unitInfo = await wait(async () => {
     const d = JSON.parse(await readFile(path.join(dir, 'unit.json'), 'utf8'));
     return d.pid !== native.pid ? d : false;
@@ -175,6 +179,9 @@ try {
   record('actual Compose grouping and standalone flattening');
   await setServicePreferences(solo.id, 'local', { managed: true, confirmed: true });
   assert.equal((await operate(solo.id, 'restart')).status, 'succeeded');
+  assert.equal((await operate(solo.id, 'pause')).status, 'succeeded');
+  assert.equal((await operate(solo.id, 'resume')).status, 'succeeded');
+  record('Docker pause/resume with postcondition');
   assert.equal((await operate(solo.id, 'stop')).status, 'succeeded');
   assert.equal((await operate(solo.id, 'start')).status, 'succeeded');
   const dlog = await serviceLogs(solo.id, 'local');
@@ -187,11 +194,28 @@ try {
   await reloaded.load();
   assert.equal(reloaded.definitions[0].unit, defined.unit);
   record('registered definition survives connector reload');
+  const { storageOverview, storageManager } = await import('../backend/src/services/storage-center.js');
+  storageFixture = 'sop-storage-fixture-' + suffix;
+  await run('docker', ['volume', 'create', '--label', 'composeops.fixture=' + suffix, storageFixture]);
+  const storage = await storageOverview('local');
+  assert.equal(storage.native.status, 'ready');
+  const target = storage.volumes.find(v => v.name === storageFixture);
+  assert(target && target.risk.level === 'high');
+  assert(storage.containers.some(c => c.name === container));
+  const plan = await storageManager.preview({hostId:'local', revision:storage.revision, targets:[{kind:'volume',id:target.name,identity:target.identity}]});
+  const request = {planId:plan.id,fingerprint:plan.fingerprint,requestId:randomUUID(),confirm:'CLEAN_SELECTED_RESOURCES',volumeConfirmation:storageFixture};
+  const cleaned = await storageManager.execute(request,'isolated-acceptance');
+  assert.equal(cleaned.status,'succeeded');
+  assert.equal((await storageManager.execute(request)).requestId,cleaned.requestId);
+  storageFixture = null;
+  record('real disposable volume preview, strong confirmation, removal verification and deduplication');
 } finally {
+  if (storageFixture) await run('docker',['volume','rm',storageFixture]).catch(()=>{});
   if (createdCompose)
     await run('docker', ['compose', '-p', project, '-f', path.join(dir, 'compose.yml'), 'down']).catch(() => {});
   if (createdContainer) await run('docker', ['rm', '-f', container]).catch(() => {});
   for (const u of [...registered, ...(createdUnit ? [unit] : [])]) {
+    await run('systemctl', ['--user', 'disable', u]).catch(() => {});
     await run('systemctl', ['--user', 'stop', u]).catch(() => {});
     await rm(path.join(os.homedir(), '.config/systemd/user', u), { force: true });
   }

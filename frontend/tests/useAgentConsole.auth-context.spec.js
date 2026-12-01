@@ -18,3 +18,13 @@ it('认证变化清空手动目标和页面快照，旧 DOM 或定时回调不�
   expect(agent.context.value.projectId).toBe(''); expect(agent.context.value.attachedLogs).toBeUndefined();
   expect(JSON.stringify(agent.context.value)).not.toContain('old-');
 });
+
+it('automatically identifies storage scope and does not carry it into another page', () => {
+  window.location.hash = '#/resources';
+  document.body.innerHTML = '<main class="app-main"><section data-resource-type="storage" data-host-id="host-a"><h1>Storage</h1></section></main>';
+  const agent = useAgentConsole(); agent.openAgent();
+  expect(agent.context.value.resource).toBe('storage'); expect(agent.context.value.hostId).toBe('host-a');
+  document.body.innerHTML = '<main class="app-main"><section data-unified-service-id="service-b" data-host-id="host-b" data-runtime="systemd"></section></main>';
+  window.location.hash = '#/service-platform'; agent.openAgent();
+  expect(agent.context.value.resource).toBe(''); expect(agent.context.value.serviceId).toBe('service-b'); expect(agent.context.value.hostId).toBe('host-b');
+});

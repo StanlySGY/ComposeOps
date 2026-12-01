@@ -1,32 +1,34 @@
 <template>
   <section class="settings-section space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="section-title">成员与项目权限</h2><p class="mt-1 text-sm text-muted">分组用于整理服务；访问权限按节点和项目单独授予。变更权限或密码后，成员需要重新登录。</p></div><div class="flex gap-2"><button class="btn-secondary" :disabled="loading || busy" @click="load">重新读取成员</button><button class="btn-primary" :disabled="busy" @click="edit()">添加成员</button></div></div>
-    <p v-if="error" role="alert" class="alert-error">{{ error }}</p><p v-if="message" role="status" class="alert-success">{{ message }}</p>
-    <p v-if="loading" role="status" class="text-muted">正在读取成员…</p>
-    <p v-else-if="ready && !error && !accounts.length" class="empty-state">还没有成员。现有管理员仍使用 admin 账号登录。</p>
-    <div v-for="account in accounts" :key="account.id" class="panel flex flex-wrap items-center justify-between gap-3 p-4"><div><strong>{{ account.displayName }}</strong><p class="text-sm text-muted">{{ account.username }} · {{ labels[account.role] }} · {{ account.enabled ? '已启用' : '已停用' }} · {{ account.grants.length }} 个项目</p></div><button class="btn-secondary" :disabled="busy" @click="edit(account)">编辑权限</button></div>
-    <BaseModal :show="!!draft" :title="draft?.id ? '编辑成员权限' : '添加成员'" size-class="max-w-2xl" :close-disabled="busy" @close="closeEditor()">
+    <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="section-title">{{ tUi("成员与项目权限") }}</h2><p class="mt-1 text-sm text-muted">{{ tUi("分组用于整理服务；访问权限按节点和项目单独授予。变更权限或密码后，成员需要重新登录。") }}</p></div><div class="flex gap-2"><button class="btn-secondary" :disabled="loading || busy" @click="load">{{ tUi("重新读取成员") }}</button><button class="btn-primary" :disabled="busy" @click="edit()">{{ tUi("添加成员") }}</button></div></div>
+    <p v-if="error" role="alert" class="alert-error">{{ tUi(error) }}</p><p v-if="message" role="status" class="alert-success">{{ tUi(message) }}</p>
+    <p v-if="loading" role="status" class="text-muted">{{ tUi("正在读取成员…") }}</p>
+    <p v-else-if="ready && !error && !accounts.length" class="empty-state">{{ tUi("还没有成员。现有管理员仍使用 admin 账号登录。") }}</p>
+    <div v-for="account in accounts" :key="account.id" class="panel flex flex-wrap items-center justify-between gap-3 p-4"><div><strong>{{ account.displayName }}</strong><p class="text-sm text-muted">{{ tUi("{0} · {1} · {2} · {3} 个项目", [account.username, labels[account.role], account.enabled ? tUi("已启用") : tUi("已停用"), account.grants.length]) }}</p></div><button class="btn-secondary" :disabled="busy" @click="edit(account)">{{ tUi("编辑权限") }}</button></div>
+    <BaseModal :show="!!draft" :title="draft?.id ? tUi(&quot;编辑成员权限&quot;) : tUi(&quot;添加成员&quot;)" size-class="max-w-2xl" :close-disabled="busy" @close="closeEditor()">
       <form v-if="draft" class="space-y-4 p-4" @submit.prevent="save">
         <fieldset class="min-w-0 space-y-4" :disabled="busy || saveBlocked">
-        <label class="block text-sm">账号<input v-model="draft.username" class="input mt-1 w-full" autocomplete="off" required pattern="[a-z][a-z0-9._-]{2,39}" maxlength="40" /></label>
-        <label class="block text-sm">显示名称<input v-model="draft.displayName" class="input mt-1 w-full" maxlength="80" /></label>
-        <label class="block text-sm">{{ draft.id ? '重置密码（留空保留）' : '初始密码' }}<input v-model="draft.password" class="input mt-1 w-full" type="password" autocomplete="new-password" :required="!draft.id" minlength="10" maxlength="200" /></label>
-        <label class="block text-sm">角色<select v-model="draft.role" class="input mt-1 w-full"><option value="viewer">只读成员：状态与日志</option><option value="operator">运维成员：状态、日志与容器启停</option><option value="admin">管理员：全部项目与系统配置</option></select></label>
-        <label class="flex items-center gap-2"><input v-model="draft.enabled" type="checkbox" />启用账号</label>
-        <fieldset v-if="draft.role !== 'admin'" :disabled="catalogLoading" class="rounded-xl border border-surface-700 p-3"><legend class="px-1 text-sm">授权项目</legend>
-          <p v-if="catalogLoading" role="status" class="text-muted text-sm">正在读取项目目录…</p>
-          <p v-if="catalogError" role="status" class="text-status-warn text-sm">{{ catalogError }} <button type="button" class="underline" :disabled="busy" @click="loadCatalog">重试项目目录</button></p>
-          <p class="mb-2 text-xs text-muted">新项目默认不授权；离线节点已有授权会保留，可手动移除。</p>
-          <div class="max-h-56 space-y-2 overflow-auto"><label v-for="project in options" :key="key(project)" class="flex gap-2 text-sm"><input v-model="selected" type="checkbox" :value="key(project)" /><span class="break-all">{{ project.label }}</span></label></div>
+        <label class="block text-sm">{{ tUi("账号") }}<input v-model="draft.username" class="input mt-1 w-full" autocomplete="off" required pattern="[a-z][a-z0-9._-]{2,39}" maxlength="40" /></label>
+        <label class="block text-sm">{{ tUi("显示名称") }}<input v-model="draft.displayName" class="input mt-1 w-full" maxlength="80" /></label>
+        <label class="block text-sm">{{ draft.id ? tUi("重置密码（留空保留）") : tUi("初始密码") }}<input v-model="draft.password" class="input mt-1 w-full" type="password" autocomplete="new-password" :required="!draft.id" minlength="10" maxlength="200" /></label>
+        <label class="block text-sm">{{ tUi("角色") }}<select v-model="draft.role" class="input mt-1 w-full"><option value="viewer">{{ tUi("只读成员：状态与日志") }}</option><option value="operator">{{ tUi("运维成员：状态、日志与容器启停") }}</option><option value="admin">{{ tUi("管理员：全部项目与系统配置") }}</option></select></label>
+        <label class="flex items-center gap-2"><input v-model="draft.enabled" type="checkbox" />{{ tUi("启用账号") }}</label>
+        <fieldset v-if="draft.role !== 'admin'" :disabled="catalogLoading" class="rounded-xl border border-surface-700 p-3"><legend class="px-1 text-sm">{{ tUi("授权项目") }}</legend>
+          <p v-if="catalogLoading" role="status" class="text-muted text-sm">{{ tUi("正在读取项目目录…") }}</p>
+          <p v-if="catalogError" role="status" class="text-status-warn text-sm">{{ catalogError }} <button type="button" class="underline" :disabled="busy" @click="loadCatalog">{{ tUi("重试项目目录") }}</button></p>
+          <p class="mb-2 text-xs text-muted">{{ tUi("新项目默认不授权；离线节点已有授权会保留，可手动移除。") }}</p>
+          <div class="max-h-56 space-y-2 overflow-auto"><label v-for="project in options" :key="key(project)" class="flex gap-2 text-sm"><input v-model="selected" type="checkbox" :value="key(project)" /><span class="break-all">{{ tUi(project.label) }}</span></label></div>
         </fieldset>
         </fieldset>
         <p v-if="formError" role="alert" class="alert-error">{{ formError }}</p>
-        <div class="flex flex-wrap justify-end gap-2"><button type="button" class="btn-secondary" :disabled="busy" @click="closeEditor()">取消</button><button v-if="saveBlocked" type="button" class="btn-primary" @click="verifyMembers">关闭并核对成员</button><button v-else class="btn-primary" :disabled="busy || catalogLoading">{{ busy ? '保存中…' : '保存成员与权限' }}</button></div>
+        <div class="flex flex-wrap justify-end gap-2"><button type="button" class="btn-secondary" :disabled="busy" @click="closeEditor()">{{ tUi("取消") }}</button><button v-if="saveBlocked" type="button" class="btn-primary" @click="verifyMembers">{{ tUi("关闭并核对成员") }}</button><button v-else class="btn-primary" :disabled="busy || catalogLoading">{{ busy ? tUi("保存中…") : tUi("保存成员与权限") }}</button></div>
       </form>
     </BaseModal>
   </section>
 </template>
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue';
 import BaseModal from '../common/BaseModal.vue';
 import { api } from '../../api/client.js';

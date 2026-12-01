@@ -1,0 +1,30 @@
+{
+  "width": 1440,
+  "input": {
+    "x": 409,
+    "y": 368.15625,
+    "width": 622,
+    "height": 40,
+    "top": 368.15625,
+    "right": 1031,
+    "bottom": 408.15625,
+    "left": 409
+  },
+  "modal": {
+    "x": 384,
+    "y": 97.375,
+    "width": 672,
+    "height": 805.25,
+    "top": 97.375,
+    "right": 1056,
+    "bottom": 902.625,
+    "left": 384
+  },
+  "draftPreserved": true,
+  "languagePersisted": true,
+  "serviceContext": {
+    "serviceId": true,
+    "hostId": true,
+    "runtime": "process"
+  }
+}

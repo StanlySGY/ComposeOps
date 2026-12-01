@@ -1,0 +1,573 @@
+import { createHash, randomUUID } from "node:crypto";
+import db, {
+  getSetting,
+  setSetting,
+  listVolumeBackups,
+  addOperation,
+} from "../lib/db.js";
+import {
+  getHost,
+  getDockerForHost,
+  hostConnectionRevision,
+  withDockerHostScope,
+} from "./docker-hosts.js";
+import {
+  listDockerResources,
+  removeDockerResource,
+  normalizeImage,
+  normalizeVolumes,
+  normalizeNetwork,
+} from "./docker-resources.js";
+import { getSystemStorageDf } from "./docker-storage.js";
+import { readDockerDiskUsage } from "./docker-disk-usage.js";
+import { infrastructureStorage } from "./infrastructure.js";
+import { hostRequest } from "./service-platform/host-client.js";
+const fail = (message, statusCode = 400) =>
+  Object.assign(new Error(message), { statusCode });
+const hash = (value) =>
+  createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const prefix = "storage-center.";
+const locks = new Set();
+export function resourceIdentity(kind, resource) {
+  return hash({
+    kind,
+    id: resource.id || resource.name,
+    created: resource.created || resource.createdAt,
+    driver: resource.driver,
+    mountpoint: resource.mountpoint,
+    tags: resource.tags || [],
+  });
+}
+export function storageRisk(kind, resource) {
+  const name = resource.name || resource.id || "";
+  if (kind === "volume")
+    return {
+      level: "high",
+      automatic: false,
+      protected:
+        /opsdash|composeops.*data|database|postgres|mysql|mariadb|backup/i.test(
+          name,
+        ),
+      reason: "数据卷可能保存数据库或应用持久数据；未引用不代表可以删除。",
+    };
+  if (kind === "image")
+    return {
+      level: resource.dangling ? "safe" : "confirm",
+      automatic: false,
+      protected: resource.inUse || (resource.tags || []).some(tag => /rollback|backup/i.test(tag)),
+      reason: (resource.tags || []).some(tag => /rollback|backup/i.test(tag))
+        ? "包含回滚或备份标签，保留用于恢复。"
+        : resource.inUse
+        ? "仍被容器引用，包括停止的容器。"
+        : "删除后再次使用需要重新拉取；共享层释放量可能低于镜像大小。",
+    };
+  if (kind === "network")
+    return {
+      level: "confirm",
+      automatic: false,
+      protected: !resource.unused,
+      reason: "仅允许删除无容器引用且非 Docker 内置的网络。",
+    };
+  throw fail("不支持清理此类数据");
+}
+function refs(container) {
+  const labels = container.Labels || {};
+  return {
+    containerId: container.Id,
+    name: (container.Names?.[0] || "").replace(/^\//, ""),
+    state: container.State,
+    projectName: labels["com.docker.compose.project"] || "",
+    service: labels["com.docker.compose.service"] || "",
+    workingDir: labels["com.docker.compose.project.working_dir"] || "",
+  };
+}
+export async function storageOverview(hostId = "local") {
+  if (!getHost(hostId)) throw fail("节点不存在", 404);
+  const revision = hostConnectionRevision(hostId),
+    docker = getDockerForHost(hostId);
+  const containersRequest = docker.listContainers({
+    all: true,
+    abortSignal: AbortSignal.timeout(10000),
+  });
+  const [inventory, containers, native] = await Promise.all([
+    withDockerHostScope(hostId, () =>
+      listDockerResources({ containers: containersRequest }),
+    ),
+    containersRequest,
+    hostId === "local"
+      ? hostRequest("/storage/capacity").catch(() => ({
+          status: "unavailable",
+          reason: "宿主存储分析尚未接入；Docker 与已有宿主指标仍可使用。",
+        }))
+      : { status: "unavailable", reason: "远程宿主目录分析尚未接入。" },
+  ]);
+  if (revision !== hostConnectionRevision(hostId))
+    throw fail("节点连接已变化，请重新扫描", 409);
+  const decorate = (kind, row, associations) => ({
+    ...row,
+    kind,
+    identity: resourceIdentity(kind, row),
+    risk: storageRisk(kind, row),
+    associations,
+  });
+  const images = inventory.images.map((row) =>
+    decorate(
+      "image",
+      row,
+      containers.filter((c) => c.ImageID === row.id).map(refs),
+    ),
+  );
+  const volumes = inventory.volumes.map((row) =>
+    decorate(
+      "volume",
+      row,
+      containers
+        .filter((c) =>
+          c.Mounts?.some((m) => m.Type === "volume" && m.Name === row.name),
+        )
+        .map(refs),
+    ),
+  );
+  const networks = inventory.networks.map((row) =>
+    decorate(
+      "network",
+      row,
+      containers
+        .filter((c) =>
+          Object.values(c.NetworkSettings?.Networks || {}).some(
+            (n) => n.NetworkID === row.id,
+          ),
+        )
+        .map(refs),
+    ),
+  );
+  const paths = new Map();
+  for (const c of containers)
+    for (const m of c.Mounts || []) {
+      const key = `${m.Type}:${m.Name || m.Source}`;
+      if (!paths.has(key))
+        paths.set(key, {
+          type: m.Type,
+          name: m.Name || "",
+          path: m.Source,
+          bytes: null,
+          protected: true,
+          associations: [],
+        });
+      paths.get(key).associations.push({
+        ...refs(c),
+        target: m.Destination,
+        readOnly: !m.RW,
+      });
+    }
+  const backups = listVolumeBackups()
+    .filter((b) => (b.host || "local") === hostId)
+    .map((b) => ({
+      id: b.id,
+      projectId: b.projectId,
+      projectName: b.projectName,
+      volume: b.volume,
+      bytes: b.bytes,
+      createdAt: b.createdAt,
+      protected: true,
+    }));
+  const recommendations = [...images, ...networks, ...volumes]
+    .filter(
+      (row) =>
+        !(
+          row.inUse ||
+          row.refCount > 0 ||
+          row.attached > 0 ||
+          row.risk.protected
+        ),
+    )
+    .map((row) => ({
+      kind: row.kind,
+      id: row.id || row.name,
+      identity: row.identity,
+      name: row.tags?.join(", ") || row.name || row.id,
+      estimatedBytes: row.size ?? null,
+      risk: row.risk,
+      associations: row.associations,
+    }));
+  return {
+    hostId,
+    hostName: getHost(hostId).name,
+    revision,
+    scannedAt: Date.now(),
+    disks: infrastructureStorage(hostId),
+    usage: { status: "pending" },
+    native,
+    images,
+    volumes,
+    networks,
+    paths: [...paths.values()],
+    containers: containers.map((c) => ({
+      ...refs(c),
+      writableBytes: c.SizeRw ?? null,
+    })),
+    backups,
+    backupLimit: 500,
+    backupBytes: backups.reduce((n, b) => n + b.bytes, 0),
+    recommendations,
+    warnings: inventory.warnings,
+  };
+}
+const analyses = new Map();
+export function storageAnalysis(hostId = "local") {
+  if (!getHost(hostId)) throw fail("节点不存在", 404);
+  const revision = hostConnectionRevision(hostId),
+    key = hostId + ":" + revision;
+  if (analyses.has(key)) return analyses.get(key);
+  const task = (async () => {
+    const [usage, containers, native, volumes] = await Promise.all([
+      withDockerHostScope(hostId, () => getSystemStorageDf())
+        .then((value) => ({ status: "ready", value }))
+        .catch(() => ({ status: "unavailable" })),
+      getDockerForHost(hostId)
+        .listContainers({
+          all: true,
+          size: true,
+          abortSignal: AbortSignal.timeout(10000),
+        })
+        .then((rows) =>
+          rows.map((c) => ({ ...refs(c), writableBytes: c.SizeRw ?? null })),
+        )
+        .catch(() => null),
+      hostId === "local"
+        ? hostRequest("/storage").catch(() => ({
+            status: "unavailable",
+            reason: "宿主存储分析尚未接入；Docker 与已有宿主指标仍可使用。",
+          }))
+        : { status: "unavailable", reason: "远程宿主目录分析尚未接入。" },
+      readDockerDiskUsage(hostId).then(snapshot => (snapshot.Volumes || []).map(v => ({ name: v.Name, bytes: Number.isFinite(v.UsageData?.Size) && v.UsageData.Size >= 0 ? v.UsageData.Size : null }))).catch(() => []),
+    ]);
+    if (revision !== hostConnectionRevision(hostId))
+      throw fail("节点连接已变化，请重新扫描", 409);
+    return {
+      hostId,
+      revision,
+      usage,
+      containers,
+      native,
+      volumes,
+      analyzedAt: Date.now(),
+    };
+  })().finally(() => analyses.delete(key));
+  analyses.set(key, task);
+  return task;
+}
+const read = (key) => {
+  const value = getSetting(prefix + key);
+  return value ? JSON.parse(value) : null;
+};
+const save = (key, value) => setSetting(prefix + key, JSON.stringify(value));
+export const storageHistory = () =>
+  db
+    .prepare(
+      "SELECT value FROM settings WHERE key LIKE 'storage-center.run.%' ORDER BY rowid DESC LIMIT 100",
+    )
+    .all()
+    .map((row) => JSON.parse(row.value));
+async function inspectCleanupTarget(hostId, target) {
+  const revision = hostConnectionRevision(hostId),
+    docker = getDockerForHost(hostId);
+  const [containers, resource] = await Promise.all([
+    docker.listContainers({ all: true }),
+    target.kind === "image"
+      ? docker.getImage(target.id).inspect()
+      : target.kind === "volume"
+        ? docker.getVolume(target.id).inspect()
+        : docker.getNetwork(target.id).inspect(),
+  ]);
+  if (revision !== hostConnectionRevision(hostId))
+    throw fail("节点连接已变化", 409);
+  const row =
+    target.kind === "image"
+      ? normalizeImage(
+          {
+            ...resource,
+            Created: Math.floor(Date.parse(resource.Created) / 1000),
+          },
+          containers,
+        )
+      : target.kind === "volume"
+        ? normalizeVolumes({ Volumes: [resource] }, containers)[0]
+        : normalizeNetwork(resource, containers);
+  return {
+    revision,
+    row: {
+      ...row,
+      identity: resourceIdentity(target.kind, row),
+      risk: storageRisk(target.kind, row),
+    },
+  };
+}
+const defaults = {
+  inspectTarget: inspectCleanupTarget,
+  overview: storageOverview,
+  read,
+  save,
+  remove: (kind, id, hostId) =>
+    withDockerHostScope(hostId, () =>
+      removeDockerResource(kind, id, false, hostId),
+    ),
+  audit: addOperation,
+};
+export function createStorageManager(overrides = {}) {
+  const deps = { ...defaults, ...overrides };
+  if (overrides.overview && !overrides.inspectTarget)
+    deps.inspectTarget = async (hostId, target) => {
+      const snapshot = await deps.overview(hostId);
+      return { revision: snapshot.revision, row: selected(snapshot, target) };
+    };
+  function selected(snapshot, target) {
+    if (!["image", "volume", "network"].includes(target.kind))
+      throw fail("不支持清理此类数据");
+    const rows =
+      snapshot[
+        { image: "images", volume: "volumes", network: "networks" }[target.kind]
+      ] || [];
+    const row = rows.find((r) => (r.id || r.name) === target.id);
+    if (!row) throw fail("清理目标已消失，请重新扫描", 409);
+    if (row.risk.protected || row.inUse || row.refCount > 0 || row.attached > 0)
+      throw fail("资源仍被引用或属于受保护数据，拒绝清理", 409);
+    return row;
+  }
+  return {
+    async reconcile(input, actor = "admin") {
+      const record = deps.read("run." + input.requestId);
+      if (!record) throw fail("原清理回执不存在", 404);
+      if (
+        input.confirmation !== "REVIEWED_NO_REPLAY" ||
+        typeof input.reason !== "string" ||
+        input.reason.trim().length < 8 ||
+        input.reason.length > 500
+      )
+        throw fail("需要明确人工核对说明", 403);
+      if (locks.has(record.hostId)) throw fail("原清理仍在执行", 409);
+      if (!["outcome_unknown", "unverified"].includes(record.status))
+        return record;
+      const snapshot = await deps.overview(record.hostId);
+      const next = {
+        ...record,
+        status: "reconciled_unknown",
+        reconciledBy: actor,
+        reconciledAt: Date.now(),
+        reconciliation: input.reason.trim(),
+        observedRemaining: record.targets
+          .filter((t) =>
+            (
+              snapshot[
+                { image: "images", volume: "volumes", network: "networks" }[
+                  t.kind
+                ]
+              ] || []
+            ).some((r) => (r.id || r.name) === t.id),
+          )
+          .map((t) => ({ kind: t.kind, id: t.id })),
+        canReplay: false,
+      };
+      deps.save("run." + input.requestId, next);
+      if (deps.read("uncertain." + record.hostId) === input.requestId)
+        deps.save("uncertain." + record.hostId, null);
+      return next;
+    },
+    async preview(input) {
+      if (
+        !Array.isArray(input.targets) ||
+        input.targets.length < 1 ||
+        input.targets.length > 100 ||
+        new Set(input.targets.map((t) => t.kind + ":" + t.id)).size !==
+          input.targets.length
+      )
+        throw fail("请选择 1 至 100 个不同清理目标");
+      const snapshot = await deps.overview(input.hostId);
+      if (snapshot.revision !== input.revision)
+        throw fail("节点连接已变化，请重新扫描", 409);
+      const targets = input.targets.map((target) => {
+        const row = selected(snapshot, target);
+        if (row.identity !== target.identity)
+          throw fail("资源身份已变化，请重新审阅", 409);
+        return {
+          kind: target.kind,
+          id: target.id,
+          identity: row.identity,
+          estimatedBytes: row.size ?? null,
+          risk: row.risk,
+          name: row.tags?.join(", ") || row.name || row.id,
+        };
+      });
+      const plan = {
+        id: randomUUID(),
+        hostId: snapshot.hostId,
+        revision: snapshot.revision,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 300000,
+        targets,
+        estimatedBytes: targets.reduce(
+          (n, r) => n + (r.estimatedBytes || 0),
+          0,
+        ),
+        highRisk: targets.some((r) => r.risk.level === "high"),
+      };
+      plan.fingerprint = hash(plan);
+      deps.save("plan." + plan.id, plan);
+      return plan;
+    },
+    async execute(input, actor = "admin") {
+      if (!/^[a-f0-9-]{36}$/i.test(input.requestId || ""))
+        throw fail("需要唯一请求标识");
+      const fingerprint = hash({
+        planId: input.planId,
+        fingerprint: input.fingerprint,
+        requestId: input.requestId,
+      });
+      const existing = deps.read("run." + input.requestId);
+      if (existing) {
+        if (existing.fingerprint !== fingerprint)
+          throw fail("请求标识参数冲突", 409);
+        return existing;
+      }
+      const plan = deps.read("plan." + input.planId);
+      if (
+        !plan ||
+        plan.fingerprint !== input.fingerprint ||
+        plan.expiresAt < Date.now()
+      )
+        throw fail("清理预览已过期，请重新审阅", 409);
+      if (input.confirm !== "CLEAN_SELECTED_RESOURCES")
+        throw fail("请明确确认清理范围", 403);
+      if (
+        plan.highRisk &&
+        (typeof input.volumeConfirmation === 'string' ? input.volumeConfirmation.split(/\r?\n/).map(name => name.trim()).filter(Boolean).sort().join('\n') : '') !==
+          plan.targets
+            .filter((r) => r.kind === "volume")
+            .map((r) => r.id)
+            .sort()
+            .join("\n")
+      )
+        throw fail("高风险清理需要逐项输入数据卷名称", 403);
+      const claim = deps.read("claim." + plan.id);
+      if (claim) {
+        const run = deps.read("run." + claim);
+        if (run) return run;
+        throw fail("清理计划已有未确认执行，禁止重复派发", 409);
+      }
+      if (deps.read("uncertain." + plan.hostId))
+        throw fail("该节点存在结果未确认的清理，请先核对操作记录", 409);
+      if (locks.has(plan.hostId)) throw fail("该节点已有清理进行中", 409);
+      locks.add(plan.hostId);
+      let record;
+      try {
+        const before = await deps.overview(plan.hostId);
+        if (before.revision !== plan.revision)
+          throw fail("节点连接已变化", 409);
+        for (const target of plan.targets)
+          if (selected(before, target).identity !== target.identity)
+            throw fail("资源身份已变化，请重新审阅", 409);
+        record = {
+          requestId: input.requestId,
+          planId: plan.id,
+          fingerprint,
+          hostId: plan.hostId,
+          actor,
+          startedAt: Date.now(),
+          status: "outcome_unknown",
+          targets: plan.targets,
+          results: [],
+          canReplay: false,
+        };
+        deps.save("claim." + plan.id, input.requestId);
+        deps.save("run." + input.requestId, record);
+        deps.save("uncertain." + plan.hostId, input.requestId);
+        for (const target of plan.targets) {
+          const current = await deps.inspectTarget(plan.hostId, target);
+          if (
+            current.row.risk.protected ||
+            current.row.inUse ||
+            current.row.refCount > 0 ||
+            current.row.attached > 0
+          )
+            throw fail("资源仍被引用或属于受保护数据，拒绝清理", 409);
+          if (
+            current.revision !== plan.revision ||
+            current.row.identity !== target.identity
+          )
+            throw fail("资源或节点已变化，已停止后续清理", 409);
+          record.current = target;
+          deps.save("run." + input.requestId, record);
+          await deps.remove(target.kind, target.id, plan.hostId);
+          record.results.push({
+            kind: target.kind,
+            id: target.id,
+            removed: true,
+          });
+          record.current = null;
+          deps.save("run." + input.requestId, record);
+        }
+        const after = await deps.overview(plan.hostId);
+        if (after.revision !== plan.revision)
+          throw fail("验证时节点连接已变化", 409);
+        const absent = plan.targets.every(
+          (t) =>
+            !(
+              after[
+                { image: "images", volume: "volumes", network: "networks" }[
+                  t.kind
+                ]
+              ] || []
+            ).some((r) => (r.id || r.name) === t.id),
+        );
+        record.status = absent ? "succeeded" : "unverified";
+        record.verified = absent;
+        const beforeDisk = before.native?.rootDisk,
+          afterDisk = after.native?.rootDisk;
+        record.observedFreedBytes =
+          beforeDisk &&
+          afterDisk &&
+          after.native.scannedAt > before.native.scannedAt &&
+          Number.isFinite(beforeDisk.free) &&
+          Number.isFinite(afterDisk.free)
+            ? afterDisk.free - beforeDisk.free
+            : null;
+        record.measurementScope =
+          record.observedFreedBytes === null ? null : "host-root-filesystem";
+        record.measurementNote =
+          "空间差值来自宿主采样，可能受并发写入和共享层影响；未采样时不伪造释放量。";
+      } catch (error) {
+        if (!record) throw error;
+        record.status =
+          record.current || record.results.length
+            ? "outcome_unknown"
+            : "failed";
+        record.error = "清理未完整验收，请查询原记录并核对资源；不会自动重放。";
+      } finally {
+        if (!record) locks.delete(plan.hostId);
+      }
+      try {
+        record.finishedAt = Date.now();
+        deps.save("run." + input.requestId, record);
+        if (!["outcome_unknown", "unverified"].includes(record.status))
+          deps.save("uncertain." + plan.hostId, null);
+        try {
+          deps.audit({
+            action: "storage.cleanup",
+            status: record.status,
+            detail: JSON.stringify({
+              requestId: record.requestId,
+              hostId: record.hostId,
+              removed: record.results.length,
+            }),
+          });
+        } catch {
+          record.auditWarning = true;
+        }
+        return record;
+      } finally {
+        locks.delete(plan.hostId);
+      }
+    },
+  };
+}
+export const storageManager = createStorageManager();

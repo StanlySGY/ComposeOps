@@ -1,40 +1,44 @@
 <template>
-  <section class="session-browser" aria-label="会话记录" :aria-busy="loading">
+  <section class="session-browser" :aria-label='tUi("会话记录")' :aria-busy="loading">
     <header class="session-browser-head">
-      <div><h2>会话记录</h2><p>{{ sessions.length ? `最近 ${sessions.length} 个会话` : '继续之前的工作' }}</p></div>
+      <div><h2>{{ tUi("会话记录") }}</h2><p>{{ sessions.length ? tUi("最近 {0} 个会话", [sessions.length]) : tUi("继续之前的工作") }}</p></div>
       <div class="session-browser-tools">
-        <button class="icon-btn" aria-label="刷新会话列表" :disabled="loading || busy" @click="$emit('refresh')"><RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loading }" /></button>
-        <button class="icon-btn" aria-label="新建会话" :disabled="busy" @click="$emit('new')"><Plus class="h-4 w-4" /></button>
+        <button class="icon-btn" :aria-label='tUi("刷新会话列表")' :disabled="loading || busy" @click="$emit('refresh')"><RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loading }" /></button>
+        <button class="icon-btn" :aria-label='tUi("新建会话")' :disabled="busy" @click="$emit('new')"><Plus class="h-4 w-4" /></button>
         <slot name="close" />
       </div>
     </header>
-    <div class="session-browser-search"><label class="search-field"><Search class="h-3.5 w-3.5" /><input :value="query" aria-label="搜索已加载会话" placeholder="搜索标题或会话 ID" @input="$emit('update:query', $event.target.value)" /></label></div>
-    <div v-if="error" class="session-browser-error" role="alert"><p>{{ error }}<span v-if="sessions.length">，保留上次列表。</span></p><button :disabled="loading || busy" class="text-link" @click="$emit('refresh')">重试会话列表</button></div>
-    <div v-if="sessions.length" class="session-browser-selection"><label><input type="checkbox" :disabled="busy" :checked="allSelected" :indeterminate="someSelected" @change="$emit('toggle-all')" />全选当前列表</label><button v-if="selected.length" :disabled="busy" @click="$emit('delete-selected')">删除 {{ selected.length }} 个</button></div>
+    <div class="session-browser-search"><label class="search-field"><Search class="h-3.5 w-3.5" /><input :value="query" :aria-label='tUi("搜索已加载会话")' :placeholder='tUi("搜索标题或会话 ID")' @input="$emit('update:query', $event.target.value)" /></label></div>
+    <div v-if="error" class="session-browser-error" role="alert"><p>{{ tUi(error) }}<span v-if="sessions.length">{{ tUi("，保留上次列表。") }}</span></p><button :disabled="loading || busy" class="text-link" @click="$emit('refresh')">{{ tUi("重试会话列表") }}</button></div>
+    <div v-if="sessions.length" class="session-browser-selection"><label><input type="checkbox" :disabled="busy" :checked="allSelected" :indeterminate="someSelected" @change="$emit('toggle-all')" />{{ tUi("全选当前列表") }}</label><button v-if="selected.length" :disabled="busy" @click="$emit('delete-selected')">{{ tUi("删除 {0} 个", [selected.length]) }}</button></div>
     <div class="session-browser-list">
-      <p v-if="loading && !sessions.length" class="session-browser-empty" role="status">正在读取会话…</p>
-      <p v-else-if="!error && !sessions.length" class="session-browser-empty">发送第一条消息后，会话会自动保存。</p>
-      <div v-else-if="!error && !filtered.length" class="session-browser-empty"><p>没有匹配的会话</p><button class="text-link" @click="$emit('update:query', '')">清除搜索</button></div>
+      <p v-if="loading && !sessions.length" class="session-browser-empty" role="status">{{ tUi("正在读取会话…") }}</p>
+      <p v-else-if="!error && !sessions.length" class="session-browser-empty">{{ tUi("发送第一条消息后，会话会自动保存。") }}</p>
+      <div v-else-if="!error && !filtered.length" class="session-browser-empty"><p>{{ tUi("没有匹配的会话") }}</p><button class="text-link" @click="$emit('update:query', '')">{{ tUi("清除搜索") }}</button></div>
       <div v-for="session in filtered" :key="session.sessionId" class="session-browser-row" :class="{ active: session.sessionId === activeId, selected: selected.includes(session.sessionId) }">
         <template v-if="renamingId === session.sessionId">
           <form class="session-rename-form" @submit.prevent="$emit('save-rename', session)">
-            <label><span>会话标题</span><input ref="renameInputs" :value="renameTitle" :disabled="renameBusy" maxlength="80" aria-label="会话标题" @input="$emit('update:renameTitle', $event.target.value)" @keydown.esc.stop.prevent="!renameBusy && $emit('cancel-rename')" /></label>
+            <label><span>{{ tUi("会话标题") }}</span><input ref="renameInputs" :value="renameTitle" :disabled="renameBusy" maxlength="80" :aria-label='tUi("会话标题")' @input="$emit('update:renameTitle', $event.target.value)" @keydown.esc.stop.prevent="!renameBusy && $emit('cancel-rename')" /></label>
             <p v-if="renameError" role="alert">{{ renameError }}</p>
-            <div><button type="button" :disabled="renameBusy" @click="$emit('cancel-rename')">取消</button><button type="submit" :disabled="renameBusy || !renameTitle.trim()">{{ renameBusy ? '保存中…' : '保存标题' }}</button></div>
+            <div><button type="button" :disabled="renameBusy" @click="$emit('cancel-rename')">{{ tUi("取消") }}</button><button type="submit" :disabled="renameBusy || !renameTitle.trim()">{{ renameBusy ? tUi("保存中…") : tUi("保存标题") }}</button></div>
           </form>
         </template>
         <template v-else>
-          <input class="session-browser-check" type="checkbox" :disabled="busy" :checked="selected.includes(session.sessionId)" :aria-label="`选择会话 ${session.title || session.sessionId}`" @change="$emit('toggle', session.sessionId)" />
-          <button class="session-browser-open" :disabled="busy" :aria-current="session.sessionId === activeId ? 'true' : undefined" :title="session.title || `会话 #${session.sessionId}`" @click="$emit('select', session.sessionId)"><span class="session-browser-title">{{ session.title || '未命名会话' }}</span><span class="session-browser-meta">{{ formatDate(session.createdAt) }}<i>·</i>{{ session.messageCount }} 条消息</span></button>
-          <div class="session-browser-row-actions"><button :disabled="busy" :aria-label="`重命名会话 ${session.title || session.sessionId}`" @click="$emit('rename', session)"><Pencil class="h-3.5 w-3.5" /></button><button :disabled="busy" :aria-label="`删除会话 ${session.title || session.sessionId}`" @click="$emit('delete', session.sessionId)"><Trash2 class="h-3.5 w-3.5" /></button></div>
+          <input class="session-browser-check" type="checkbox" :disabled="busy" :checked="selected.includes(session.sessionId)" :aria-label="tUi(&quot;选择会话 {0}&quot;, [tUi(session.title || session.sessionId)])" @change="$emit('toggle', session.sessionId)" />
+          <button class="session-browser-open" :disabled="busy" :aria-current="session.sessionId === activeId ? 'true' : undefined" :title="session.title || tUi(&quot;会话 #{0}&quot;, [session.sessionId])" @click="$emit('select', session.sessionId)"><span class="session-browser-title">{{ session.title || tUi("未命名会话") }}</span><span class="session-browser-meta">{{ formatDate(session.createdAt) }}<i>·</i>{{ tUi("{0} 条消息", [session.messageCount]) }}</span></button>
+          <div class="session-browser-row-actions"><button :disabled="busy" :aria-label="tUi(&quot;重命名会话 {0}&quot;, [tUi(session.title || session.sessionId)])" @click="$emit('rename', session)"><Pencil class="h-3.5 w-3.5" /></button><button :disabled="busy" :aria-label="tUi(&quot;删除会话 {0}&quot;, [tUi(session.title || session.sessionId)])" @click="$emit('delete', session.sessionId)"><Trash2 class="h-3.5 w-3.5" /></button></div>
         </template>
       </div>
     </div>
-    <p v-if="sessions.length >= 50" class="session-browser-limit">仅搜索最近加载的 50 个会话；可从执行历史直达更早会话。</p>
+    <p v-if="sessions.length >= 50" class="session-browser-limit">{{ tUi("仅搜索最近加载的 50 个会话；可从执行历史直达更早会话。") }}</p>
   </section>
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../../i18n/index.js';
+
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed, nextTick, ref, watch } from 'vue';
 import { Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-vue-next';
 const props = defineProps({
@@ -62,7 +66,7 @@ function formatDate(value) {
   if (!value) return '';
   const normalized = /(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value.replace(' ', 'T')}Z`;
   const date = new Date(normalized);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  return Number.isFinite(date.getTime()) ? date.toLocaleString(uiLocale(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 }
 </script>
 

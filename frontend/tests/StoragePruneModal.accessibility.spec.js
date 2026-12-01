@@ -23,6 +23,7 @@ beforeEach(() => {
 afterEach(() => { wrapper?.unmount(); wrapper = null; document.body.innerHTML = ''; });
 function mountModal() {
   return mount(StoragePruneModal, { props: { open: true }, global: { stubs: {
+    RouterLink: { props:['to'], template:'<a :href="to"><slot /></a>' },
     ConfirmDialog: { props: ['show', 'message'], emits: ['confirm', 'cancel'], template: '<div v-if="show" data-test="confirmation">{{message}}<button data-test="approve" @click="$emit(\'confirm\')">确认清理</button><button data-test="cancel" @click="$emit(\'cancel\')">取消</button></div>' },
     BaseModal: { template: '<div><slot/><slot name="footer"/></div>', props: ['show', 'title', 'sizeClass', 'bodyClass'] },
   } } });
@@ -101,19 +102,21 @@ describe('Docker 清理目标与缓存页生命周期', () => {
     expect(toast.success).not.toHaveBeenCalled(); expect(wrapper.text()).toContain('清理结果不完整');
   });
 
-  it('双选深度清理仅发送卷和缓存模式，重复点击确认只请求一次', async () => {
+  it('深度清理只发送缓存模式，数据卷必须转到逐项核对入口', async () => {
     wrapper = mountModal(); await flushPromises();
     for (const box of wrapper.findAll('input[type=checkbox]')) await box.setValue(true);
     await wrapper.get('button.btn-danger').trigger('click');
     const approve = wrapper.get('[data-test=approve]');
     await approve.trigger('click'); await approve.trigger('click'); await flushPromises();
-    expect(api.pruneStorage).toHaveBeenCalledExactlyOnceWith('all', 'PRUNE', 'node-a', 'revision-a');
+    expect(api.pruneStorage).toHaveBeenCalledExactlyOnceWith('builder', 'PRUNE', 'node-a', 'revision-a');
+    expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(1);
+    expect(wrapper.get('a[href="/resources?tab=volumes"]').text()).toContain('逐项核对数据卷');
   });
 
   it('KeepAlive首次只读取一次；失活清掉确认，恢复重新读取', async () => {
     const visible = ref(true);
     const Shell = defineComponent({ setup: () => () => h(KeepAlive, null, { default: () => visible.value ? h(StoragePruneModal, { open: true }) : h('div', 'other') }) });
-    wrapper = mount(Shell, { global: { stubs: { BaseModal: { props: ['show'], template: '<div v-if="show"><slot/><slot name="footer"/></div>' }, ConfirmDialog: true } } });
+    wrapper = mount(Shell, { global: { stubs: { RouterLink: true, BaseModal: { props: ['show'], template: '<div v-if="show"><slot/><slot name="footer"/></div>' }, ConfirmDialog: true } } });
     await flushPromises(); expect(api.getStorageDf).toHaveBeenCalledTimes(1);
     await wrapper.get('button.btn-primary').trigger('click');
     expect(wrapper.findComponent({ name: 'ConfirmDialog' }).props('show')).toBe(true);

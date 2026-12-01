@@ -2,14 +2,14 @@
   <div class="page-shell">
     <div class="page-header">
       <div>
-        <h1 class="page-title">变更与回滚</h1>
-        <p class="page-subtitle">部署前检查 Compose 变更,出问题后统一回滚配置、数据卷与镜像</p>
+        <h1 class="page-title">{{ tUi("变更与回滚") }}</h1>
+        <p class="page-subtitle">{{ tUi("部署前检查 Compose 变更,出问题后统一回滚配置、数据卷与镜像") }}</p>
       </div>
-      <router-link :to="returnLocation" class="btn-secondary">返回服务</router-link>
+      <router-link :to="returnLocation" class="btn-secondary">{{ tUi("返回服务") }}</router-link>
     </div>
-    <div class="tabs-segment" role="tablist" aria-label="变更与回滚视图" @keydown="handleTabKeydown">
-      <button id="release-tab-review" data-tab="review" :class="{ active: tab === 'review' }" :disabled="busy" role="tab" aria-controls="release-panel" :aria-selected="tab === 'review'" :tabindex="tab === 'review' ? 0 : -1" @click="setTab('review')"><FileSearch class="h-4 w-4" />变更评审</button>
-      <button id="release-tab-rollback" data-tab="rollback" :class="{ active: tab === 'rollback' }" :disabled="busy" role="tab" aria-controls="release-panel" :aria-selected="tab === 'rollback'" :tabindex="tab === 'rollback' ? 0 : -1" @click="setTab('rollback')"><RotateCcw class="h-4 w-4" />自动回滚</button>
+    <div class="tabs-segment" role="tablist" :aria-label='tUi("变更与回滚视图")' @keydown="handleTabKeydown">
+      <button id="release-tab-review" data-tab="review" :class="{ active: tab === 'review' }" :disabled="busy" role="tab" aria-controls="release-panel" :aria-selected="tab === 'review'" :tabindex="tab === 'review' ? 0 : -1" @click="setTab('review')"><FileSearch class="h-4 w-4" />{{ tUi("变更评审") }}</button>
+      <button id="release-tab-rollback" data-tab="rollback" :class="{ active: tab === 'rollback' }" :disabled="busy" role="tab" aria-controls="release-panel" :aria-selected="tab === 'rollback'" :tabindex="tab === 'rollback' ? 0 : -1" @click="setTab('rollback')"><RotateCcw class="h-4 w-4" />{{ tUi("自动回滚") }}</button>
     </div>
     <section id="release-panel" role="tabpanel" :aria-labelledby="`release-tab-${tab}`" tabindex="0">
       <KeepAlive>
@@ -19,6 +19,8 @@
   </div>
 </template>
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { FileSearch, RotateCcw } from 'lucide-vue-next';

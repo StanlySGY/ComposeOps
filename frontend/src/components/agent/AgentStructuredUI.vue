@@ -1,26 +1,26 @@
 <template>
-  <div class="agent-structured-ui" aria-label="结构化结果">
+  <div class="agent-structured-ui" :aria-label='tUi("结构化结果")'>
     <section v-for="(block, index) in blocks" :key="index" class="agent-ui-card">
       <template v-if="block.type === 'notice'">
         <div class="agent-ui-notice" :class="toneClass(block.tone)" role="status">
-          <strong v-if="block.title">{{ block.title }}</strong>
+          <strong v-if="block.title">{{ tUi(block.title) }}</strong>
           <p>{{ block.text }}</p>
         </div>
       </template>
 
       <template v-else-if="block.type === 'status'">
         <div class="agent-ui-heading">
-          <strong>{{ block.title || '状态' }}</strong>
-          <span class="agent-ui-status" :class="statusClass(block.status)">{{ statusLabel(block.status) }}</span>
+          <strong>{{ block.title || tUi("状态") }}</strong>
+          <span class="agent-ui-status" :class="statusClass(block.status)">{{ tUi(statusLabel(block.status)) }}</span>
         </div>
         <p v-if="block.detail" class="agent-ui-detail">{{ block.detail }}</p>
       </template>
 
       <template v-else-if="block.type === 'metrics'">
-        <strong v-if="block.title" class="agent-ui-title">{{ block.title }}</strong>
+        <strong v-if="block.title" class="agent-ui-title">{{ tUi(block.title) }}</strong>
         <div class="agent-ui-metrics">
           <div v-for="(item, itemIndex) in block.items || []" :key="itemIndex" class="agent-ui-metric">
-            <span>{{ item.label }}</span>
+            <span>{{ tUi(item.label) }}</span>
             <strong>{{ item.value }}<small v-if="item.unit">{{ item.unit }}</small></strong>
             <em v-if="item.detail">{{ item.detail }}</em>
           </div>
@@ -28,7 +28,7 @@
       </template>
 
       <template v-else-if="block.type === 'table'">
-        <strong v-if="block.title" class="agent-ui-title">{{ block.title }}</strong>
+        <strong v-if="block.title" class="agent-ui-title">{{ tUi(block.title) }}</strong>
         <div class="agent-ui-table-wrap">
           <table class="agent-ui-table">
             <thead><tr><th v-for="(column, columnIndex) in block.columns || []" :key="columnIndex">{{ column }}</th></tr></thead>
@@ -42,12 +42,12 @@
       </template>
 
       <template v-else-if="block.type === 'steps'">
-        <strong v-if="block.title" class="agent-ui-title">{{ block.title }}</strong>
+        <strong v-if="block.title" class="agent-ui-title">{{ tUi(block.title) }}</strong>
         <ol class="agent-ui-steps">
           <li v-for="(item, itemIndex) in block.items || []" :key="itemIndex" :class="statusClass(item.status)">
-            <span class="agent-ui-step-marker">{{ item.status === 'done' ? '✓' : item.status === 'error' ? '!' : itemIndex + 1 }}</span>
-            <span class="min-w-0"><strong>{{ item.title }}</strong><small v-if="item.detail">{{ item.detail }}</small></span>
-            <span class="agent-ui-step-state">{{ statusLabel(item.status) }}</span>
+            <span class="agent-ui-step-marker">{{ tUi(item.status === 'done' ? '✓' : item.status === 'error' ? '!' : itemIndex + 1) }}</span>
+            <span class="min-w-0"><strong>{{ tUi(item.title) }}</strong><small v-if="item.detail">{{ item.detail }}</small></span>
+            <span class="agent-ui-step-state">{{ tUi(statusLabel(item.status)) }}</span>
           </li>
         </ol>
       </template>
@@ -56,6 +56,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 defineProps({
   blocks: { type: Array, default: () => [] },
 });

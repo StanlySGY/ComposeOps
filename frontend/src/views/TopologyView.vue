@@ -2,54 +2,52 @@
   <div class="page-shell">
     <div class="page-header">
       <div>
-        <h1 class="page-title">服务拓扑中心</h1>
-        <p class="page-subtitle">架构流向与依赖关系图 · 自动解析 depends_on、共享网络与数据卷</p>
+        <h1 class="page-title">{{ tUi("服务拓扑中心") }}</h1>
+        <p class="page-subtitle">{{ tUi("架构流向与依赖关系图 · 自动解析 depends_on、共享网络与数据卷") }}</p>
       </div>
       <div class="page-actions">
-        <select v-model="selectedProjectId" class="input sm:w-56" aria-label="选择项目" @change="loadProject">
-          <option value="">选择项目</option>
+        <select v-model="selectedProjectId" class="input sm:w-56" :aria-label='tUi("选择项目")' @change="loadProject">
+          <option value="">{{ tUi("选择项目") }}</option>
           <option v-for="p in composeProjects" :key="p.id" :value="p.id">{{ p.projectName }}</option>
         </select>
-        <label class="toggle-label whitespace-nowrap" title="同时展示所有项目的服务,支持跨项目依赖">
-          <input v-model="crossProject" type="checkbox" @change="loadProject" />跨项目
-        </label>
+        <label class="toggle-label whitespace-nowrap" :title='tUi("同时展示所有项目的服务,支持跨项目依赖")'>
+          <input v-model="crossProject" type="checkbox" @change="loadProject" />{{ tUi("跨项目") }} </label>
         <button class="btn-secondary" :disabled="loading" @click="loadProject">
-          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />刷新
-        </button>
+          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }} </button>
       </div>
     </div>
 
-    <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
+    <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}</p>
 
-    <EmptyState v-if="!selectedProjectId && !crossProject" icon="Network" title="选择项目查看拓扑" description="从上方下拉框选择一个 Compose 项目,或开启跨项目模式查看全局依赖" class="flex-1" />
+    <EmptyState v-if="!selectedProjectId && !crossProject" icon="Network" :title='tUi("选择项目查看拓扑")' :description='tUi("从上方下拉框选择一个 Compose 项目,或开启跨项目模式查看全局依赖")' class="flex-1" />
 
     <template v-else>
       <!-- 项目概览指标卡片 -->
       <div class="metric-grid">
-        <MetricTile title="服务节点" :value="services.length" :sub="project?.projectName" :icon="Boxes" tone="text-blue-300" />
-        <MetricTile title="依赖关系" :value="edgeCount" sub="depends_on 链路" :icon="GitBranch" tone="text-status-ok" />
-        <MetricTile title="网络" :value="networkCount" sub="共享网络" :icon="Network" tone="text-violet-300" />
-        <MetricTile title="数据卷" :value="volumeCount" sub="持久化存储" :icon="HardDrive" tone="text-status-warn" />
-        <MetricTile title="运行容器" :value="`${runningContainers} / ${containerCount}`" sub="实时健康度" :icon="Container" tone="text-status-error" />
+        <MetricTile :title='tUi("服务节点")' :value="services.length" :sub="project?.projectName" :icon="Boxes" tone="text-blue-300" />
+        <MetricTile :title='tUi("依赖关系")' :value="edgeCount" :sub='tUi("depends_on 链路")' :icon="GitBranch" tone="text-status-ok" />
+        <MetricTile :title='tUi("网络")' :value="networkCount" :sub='tUi("共享网络")' :icon="Network" tone="text-violet-300" />
+        <MetricTile :title='tUi("数据卷")' :value="volumeCount" :sub='tUi("持久化存储")' :icon="HardDrive" tone="text-status-warn" />
+        <MetricTile :title='tUi("运行容器")' :value="`${runningContainers} / ${containerCount}`" :sub='tUi("实时健康度")' :icon="Container" tone="text-status-error" />
       </div>
 
       <!-- iOS 拓扑架构图 -->
       <section class="section-panel flex-1 relative">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 class="section-title">服务架构图谱</h2>
-            <p class="mt-1 text-muted">卡片展示服务状态与规格，贝塞尔曲线标明依赖流向；点击卡片可高亮上下游链路</p>
+            <h2 class="section-title">{{ tUi("服务架构图谱") }}</h2>
+            <p class="mt-1 text-muted">{{ tUi("卡片展示服务状态与规格，贝塞尔曲线标明依赖流向；点击卡片可高亮上下游链路") }}</p>
           </div>
           <div class="flex flex-wrap items-center gap-3 text-xs text-surface-400">
-            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-status-ok"></span>运行正常</span>
-            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-status-error"></span>停止/异常</span>
-            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-status-warn"></span>健康度告警</span>
-            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-surface-500"></span>静态声明</span>
+            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-status-ok"></span>{{ tUi("运行正常") }}</span>
+            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-status-error"></span>{{ tUi("停止/异常") }}</span>
+            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-status-warn"></span>{{ tUi("健康度告警") }}</span>
+            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-surface-500"></span>{{ tUi("静态声明") }}</span>
           </div>
         </div>
 
-        <Skeleton v-if="loading" variant="table" :rows="4" label="拓扑加载中" />
-        <EmptyState v-else-if="!services.length" icon="Network" title="该项目没有可解析的服务" description="项目可能没有 Compose 配置,或配置中未定义 services" />
+        <Skeleton v-if="loading" variant="table" :rows="4" :label='tUi("拓扑加载中")' />
+        <EmptyState v-else-if="!services.length" icon="Network" :title='tUi("该项目没有可解析的服务")' :description='tUi("项目可能没有 Compose 配置,或配置中未定义 services")' />
         
         <div v-else class="relative">
           <ForceGraph
@@ -59,7 +57,7 @@
             :selected-key="selectedService"
             height="580"
             default-layout="dag"
-            aria-label="服务拓扑架构图"
+            :aria-label='tUi("服务拓扑架构图")'
             @node-click="toggleService"
           />
 
@@ -72,9 +70,9 @@
                     <span class="w-2.5 h-2.5 rounded-full" :class="svcStateClassDot(selectedSvcData)"></span>
                     <h3 class="text-sm font-semibold text-surface-100 truncate font-mono">{{ selectedSvcData.name }}</h3>
                   </div>
-                  <p class="text-xs text-surface-400 mt-1 truncate">{{ selectedSvcData.image || '本地镜像构建' }}</p>
+                  <p class="text-xs text-surface-400 mt-1 truncate">{{ selectedSvcData.image || tUi("本地镜像构建") }}</p>
                 </div>
-                <button class="icon-btn text-surface-400 hover:text-surface-100" title="取消选中" aria-label="取消选中服务" @click="selectedService = ''">
+                <button class="icon-btn text-surface-400 hover:text-surface-100" :title='tUi("取消选中")' :aria-label='tUi("取消选中服务")' @click="selectedService = ''">
                   <X class="w-4 h-4" />
                 </button>
               </div>
@@ -82,7 +80,7 @@
               <!-- 上下游依赖链路 -->
               <div class="mt-3 space-y-2 text-xs">
                 <div>
-                  <span class="text-surface-400">依赖项 (Upstream)：</span>
+                  <span class="text-surface-400">{{ tUi("依赖项 (Upstream)：") }}</span>
                   <div v-if="upstreamDeps.length" class="mt-1 flex flex-wrap gap-1.5">
                     <button
                       v-for="dep in upstreamDeps"
@@ -94,11 +92,11 @@
                       {{ dep }}
                     </button>
                   </div>
-                  <span v-else class="text-surface-400 ml-1">无直接依赖 (基础服务)</span>
+                  <span v-else class="text-surface-400 ml-1">{{ tUi("无直接依赖 (基础服务)") }}</span>
                 </div>
 
                 <div>
-                  <span class="text-surface-400">被依赖 (Downstream)：</span>
+                  <span class="text-surface-400">{{ tUi("被依赖 (Downstream)：") }}</span>
                   <div v-if="downstreamDeps.length" class="mt-1 flex flex-wrap gap-1.5">
                     <button
                       v-for="down in downstreamDeps"
@@ -110,16 +108,16 @@
                       {{ down }}
                     </button>
                   </div>
-                  <span v-else class="text-surface-400 ml-1">无下游服务依赖</span>
+                  <span v-else class="text-surface-400 ml-1">{{ tUi("无下游服务依赖") }}</span>
                 </div>
 
                 <div v-if="selectedSvcData.ports.length" class="pt-1">
-                  <span class="text-surface-400">暴露端口：</span>
+                  <span class="text-surface-400">{{ tUi("暴露端口：") }}</span>
                   <span class="font-mono text-status-ok ml-1">{{ selectedSvcData.ports.join(', ') }}</span>
                 </div>
                 <div v-if="selectedSvcData.volumes.length">
-                  <span class="text-surface-400">挂载卷：</span>
-                  <span class="font-mono text-status-warn ml-1">{{ selectedSvcData.volumes.length }} 个存储绑定</span>
+                  <span class="text-surface-400">{{ tUi("挂载卷：") }}</span>
+                  <span class="font-mono text-status-warn ml-1">{{ tUi("{0} 个存储绑定", [selectedSvcData.volumes.length]) }}</span>
                 </div>
               </div>
 
@@ -129,43 +127,37 @@
                   :to="deepLink('/logs', { projectId: selectedSvcData.projectId || selectedProjectId, from: 'topology' })"
                   class="btn-secondary btn-sm"
                 >
-                  <ScrollText class="w-3.5 h-3.5" />
-                  实时日志
-                </router-link>
+                  <ScrollText class="w-3.5 h-3.5" /> {{ tUi("实时日志") }} </router-link>
                 <router-link
                   :to="deepLink('/services', { focus: selectedSvcData.projectId || selectedProjectId, from: 'topology' })"
                   class="btn-secondary btn-sm"
                 >
-                  <Sliders class="w-3.5 h-3.5" />
-                  服务管理
-                </router-link>
+                  <Sliders class="w-3.5 h-3.5" /> {{ tUi("服务管理") }} </router-link>
               </div>
             </div>
           </transition>
         </div>
 
-        <p v-if="!selectedService" class="mt-3 text-xs text-surface-400">
-          💡 提示：点击任意服务卡片可聚焦高亮其完整依赖链路；支持滚轮无级缩放与画布拖拽平移。
-        </p>
+        <p v-if="!selectedService" class="mt-3 text-xs text-surface-400"> {{ tUi("💡 提示：点击任意服务卡片可聚焦高亮其完整依赖链路；支持滚轮无级缩放与画布拖拽平移。") }} </p>
       </section>
 
       <!-- 服务明细表格 -->
       <section class="section-panel">
         <div class="mb-4">
-          <h2 class="section-title">服务清单明细</h2>
-          <p class="mt-1 text-muted">服务依赖、端口映射、数据卷配置与容器健康状态</p>
+          <h2 class="section-title">{{ tUi("服务清单明细") }}</h2>
+          <p class="mt-1 text-muted">{{ tUi("服务依赖、端口映射、数据卷配置与容器健康状态") }}</p>
         </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
-                <th>服务名称</th>
-                <th>状态</th>
-                <th>依赖服务</th>
-                <th>端口暴露</th>
-                <th>挂载卷</th>
-                <th>镜像</th>
-                <th>操作</th>
+                <th>{{ tUi("服务名称") }}</th>
+                <th>{{ tUi("状态") }}</th>
+                <th>{{ tUi("依赖服务") }}</th>
+                <th>{{ tUi("端口暴露") }}</th>
+                <th>{{ tUi("挂载卷") }}</th>
+                <th>{{ tUi("镜像") }}</th>
+                <th>{{ tUi("操作") }}</th>
               </tr>
             </thead>
             <tbody>
@@ -179,7 +171,7 @@
                   <span class="w-2 h-2 rounded-full shrink-0" :class="svcStateClassDot(svc)"></span>
                   {{ svc.name }}
                 </td>
-                <td><span class="status-badge" :class="svcStateClass(svc)">{{ svcStateLabel(svc) }}</span></td>
+                <td><span class="status-badge" :class="svcStateClass(svc)">{{ tUi(svcStateLabel(svc)) }}</span></td>
                 <td class="text-surface-300">
                   <span v-if="!svc.dependsOn.length" class="text-surface-400">—</span>
                   <span v-else class="inline-flex flex-wrap gap-1">
@@ -187,11 +179,11 @@
                   </span>
                 </td>
                 <td class="font-mono text-xs text-status-ok">{{ svc.ports.length ? svc.ports.join(', ') : '—' }}</td>
-                <td class="font-mono text-xs text-status-warn">{{ svc.volumes.length ? svc.volumes.length + ' 个' : '—' }}</td>
+                <td class="font-mono text-xs text-status-warn">{{ svc.volumes.length ? svc.volumes.length + tUi(" 个") : '—' }}</td>
                 <td class="max-w-56 truncate text-muted" :title="svc.image">{{ svc.image || '—' }}</td>
                 <td>
                   <button class="btn-ghost btn-sm" @click="toggleService(svc.name)">
-                    {{ selectedService === svc.name ? '取消聚焦' : '图谱聚焦' }}
+                    {{ selectedService === svc.name ? tUi("取消聚焦") : tUi("图谱聚焦") }}
                   </button>
                 </td>
               </tr>
@@ -204,6 +196,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import MetricTile from '../components/common/MetricTile.vue';
 import { deepLink } from '../lib/deep-links.js';
 import { computed, onMounted, ref } from 'vue';

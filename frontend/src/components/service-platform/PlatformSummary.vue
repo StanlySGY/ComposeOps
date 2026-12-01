@@ -2,29 +2,29 @@
   <section class="platform-overview section-panel">
     <header>
       <div>
-        <h2>统一服务运行</h2>
-        <p>Docker、系统服务与主机进程</p>
+        <h2>{{ tUi("统一服务运行") }}</h2>
+        <p>{{ tUi("Docker、系统服务与主机进程") }}</p>
       </div>
-      <router-link to="/service-platform" class="text-link">全部服务 →</router-link>
+      <router-link to="/service-platform" class="text-link">{{ tUi("全部服务 →") }}</router-link>
     </header>
-    <div v-if="error" class="alert-error">{{ error }}</div>
+    <div v-if="error" class="alert-error">{{ tUi(error) }}</div>
     <div class="summary-grid">
       <router-link v-for="item in items" :key="item.key" to="/service-platform"
-        ><span>{{ item.label }}</span
+        ><span>{{ tUi(item.label) }}</span
         ><strong>{{ data?.summary?.[item.key] ?? '—' }}</strong></router-link
       >
     </div>
     <div class="overview-lists">
       <div>
-        <h3>最近异常 / 待确认</h3>
+        <h3>{{ tUi("最近异常 / 待确认") }}</h3>
         <router-link v-for="s in attention" :key="s.id" :to="serviceLink(s)"
           ><span>{{ s.displayName }}</span
-          ><small>{{ runtimeLabels[s.runtime] }} · {{ statusLabels[s.status] }}</small></router-link
+          ><small>{{ tUi(runtimeLabels[s.runtime]) }} · {{ tUi(statusLabels[s.status]) }}</small></router-link
         >
-        <p v-if="!attention.length">当前可见服务未发现异常</p>
+        <p v-if="!attention.length">{{ tUi("当前可见服务未发现异常") }}</p>
       </div>
       <div>
-        <h3>内存占用较高</h3>
+        <h3>{{ tUi("内存占用较高") }}</h3>
         <router-link v-for="s in resourceLeaders" :key="s.id" :to="serviceLink(s)"
           ><span>{{ s.displayName }}</span
           ><small>{{ bytes(s.resources.memoryBytes) }}</small></router-link
@@ -33,13 +33,15 @@
     </div>
     <footer>
       <span v-for="(r, i) in data?.runtimes || []" :key="i" :class="{ ready: r.status === 'ready' }"
-        >● {{ runtimeLabels[r.runtime] }} {{ r.scope === 'user' ? '用户' : r.scope === 'system' ? '系统' : '' }} ·
-        {{ r.status === 'ready' ? '已连接' : r.status === 'partial' ? '部分可见' : '未接入' }}</span
+        >● {{ tUi(runtimeLabels[r.runtime]) }} {{ r.scope === 'user' ? tUi("用户") : r.scope === 'system' ? tUi("系统") : '' }} ·
+        {{ r.status === 'ready' ? tUi("已连接") : r.status === 'partial' ? tUi("部分可见") : tUi("未接入") }}</span
       >
     </footer>
   </section>
 </template>
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed } from 'vue';
 import { useServicePlatform } from '../../composables/useServicePlatform.js';
 import { runtimeLabels, statusLabels, bytes } from '../../lib/service-platform.js';

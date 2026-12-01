@@ -2,62 +2,62 @@
   <div :class="embedded ? '' : 'page-shell'" :aria-busy="loading || busy">
     <div v-if="!embedded" class="page-header">
       <div>
-        <h1 class="page-title">自动回滚中心</h1>
-        <p class="page-subtitle">统一管理 Compose 配置、数据卷、镜像升级与 GitOps 的回滚恢复</p>
+        <h1 class="page-title">{{ tUi("自动回滚中心") }}</h1>
+        <p class="page-subtitle">{{ tUi("统一管理 Compose 配置、数据卷、镜像升级与 GitOps 的回滚恢复") }}</p>
       </div>
       <div class="page-actions">
-        <select v-model="selectedProjectId" class="input sm:w-56" aria-label="选择项目" :disabled="busy" @change="loadProject">
-          <option value="">全部项目</option>
+        <select v-model="selectedProjectId" class="input sm:w-56" :aria-label='tUi("选择项目")' :disabled="busy" @change="loadProject">
+          <option value="">{{ tUi("全部项目") }}</option>
           <option v-for="p in store.projects" :key="p.id" :value="p.id">{{ p.projectName }}</option>
         </select>
-        <button class="btn-secondary" :disabled="loading || busy" @click="load"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />刷新</button>
+        <button class="btn-secondary" :disabled="loading || busy" @click="load"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }}</button>
       </div>
     </div>
     <!-- embedded 模式(变更与回滚页 tab)没有页头,单独保留选择项目的工具条 -->
     <div v-else class="mb-3 flex flex-wrap items-center justify-end gap-2">
-      <select v-model="selectedProjectId" class="input sm:w-56" aria-label="选择项目" :disabled="busy" @change="loadProject">
-        <option value="">全部项目</option>
+      <select v-model="selectedProjectId" class="input sm:w-56" :aria-label='tUi("选择项目")' :disabled="busy" @change="loadProject">
+        <option value="">{{ tUi("全部项目") }}</option>
         <option v-for="p in store.projects" :key="p.id" :value="p.id">{{ p.projectName }}</option>
       </select>
-      <button class="btn-secondary" :disabled="loading || busy" @click="load"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />刷新</button>
+      <button class="btn-secondary" :disabled="loading || busy" @click="load"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }}</button>
     </div>
 
-    <p v-if="loading" class="sr-only" role="status" aria-live="polite" aria-atomic="true">正在加载回滚中心数据</p>
-    <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
+    <p v-if="loading" class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ tUi("正在加载回滚中心数据") }}</p>
+    <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}</p>
     <div v-if="feedback" ref="feedbackEl" class="section-panel space-y-3 text-sm" role="status" tabindex="-1">
       <p>{{ feedback.text }}</p>
       <p v-if="feedback.notificationWarning" class="mt-2 text-sm text-status-warn">{{ feedback.notificationWarning }}</p>
-      <router-link v-if="feedback.projectId" class="btn-primary btn-sm inline-flex" :to="{ path: '/services', query: { focus: feedback.projectId, from: 'review' } }">检查并应用配置</router-link>
+      <router-link v-if="feedback.projectId" class="btn-primary btn-sm inline-flex" :to="{ path: '/services', query: { focus: feedback.projectId, from: 'review' } }">{{ tUi("检查并应用配置") }}</router-link>
     </div>
 
     <div v-if="selectedProject" class="section-panel mb-4 space-y-2 text-sm">
-      <p>目标节点：{{ selectedProject.hostName || selectedProject.hostId || 'local' }} · 项目：{{ selectedProject.projectName }}</p>
+      <p>{{ tUi("目标节点：{0} · 项目：{1}", [selectedProject.hostName || selectedProject.hostId || 'local', selectedProject.projectName]) }}</p>
       <ol class="list-decimal pl-5 text-xs text-muted"><li v-for="file in selectedProject.composeFiles" :key="file" class="break-all">{{ file }}</li></ol>
     </div>
     <!-- 摘要统计 -->
     <div class="metric-grid">
-      <MetricTile title="Compose 备份" :value="composeBackups.length" sub="配置版本" :icon="FileCode2" tone="text-blue-300" />
-      <MetricTile title="数据卷备份" :value="volumeBackups.length" sub="持久化数据" :icon="HardDrive" tone="text-violet-300" />
-      <MetricTile title="GitOps 仓库" :value="gitopsRepos.length" sub="代码版本" :icon="GitBranch" tone="text-status-ok" />
-      <MetricTile title="可回滚项目" :value="rollbackableProjectCount" sub="有升级备份" :icon="RotateCcw" tone="text-status-warn" />
+      <MetricTile :title='tUi("Compose 备份")' :value="composeBackups.length" :sub='tUi("配置版本")' :icon="FileCode2" tone="text-blue-300" />
+      <MetricTile :title='tUi("数据卷备份")' :value="volumeBackups.length" :sub='tUi("持久化数据")' :icon="HardDrive" tone="text-violet-300" />
+      <MetricTile :title='tUi("GitOps 仓库")' :value="gitopsRepos.length" :sub='tUi("代码版本")' :icon="GitBranch" tone="text-status-ok" />
+      <MetricTile :title='tUi("可回滚项目")' :value="rollbackableProjectCount" :sub='tUi("有升级备份")' :icon="RotateCcw" tone="text-status-warn" />
     </div>
 
     <!-- Compose 配置备份 -->
     <section class="section-panel">
-      <div class="mb-4"><h2 class="section-title">Compose 配置备份</h2><p class="mt-1 text-muted">选择一个历史文件版本恢复；要让运行中的服务使用它，请随后评审并发布</p></div>
+      <div class="mb-4"><h2 class="section-title">{{ tUi("Compose 配置备份") }}</h2><p class="mt-1 text-muted">{{ tUi("选择一个历史文件版本恢复；要让运行中的服务使用它，请随后评审并发布") }}</p></div>
       <p v-if="loadErrors.compose" class="alert-error" role="alert">{{ loadErrors.compose }}</p>
-      <EmptyState v-else-if="!loading && !composeBackups.length" compact title="暂无 Compose 配置备份" description="保存配置时会自动保留旧版本。"><router-link to="/compose?from=review" class="btn-secondary btn-sm">查看配置</router-link></EmptyState>
+      <EmptyState v-else-if="!loading && !composeBackups.length" compact :title='tUi("暂无 Compose 配置备份")' :description='tUi("保存配置时会自动保留旧版本。")'><router-link to="/compose?from=review" class="btn-secondary btn-sm">{{ tUi("查看配置") }}</router-link></EmptyState>
       <div v-else class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>项目</th><th>原因</th><th>文件</th><th>时间</th><th class="text-right">操作</th></tr></thead>
+          <thead><tr><th>{{ tUi("项目") }}</th><th>{{ tUi("原因") }}</th><th>{{ tUi("文件") }}</th><th>{{ tUi("时间") }}</th><th class="text-right">{{ tUi("操作") }}</th></tr></thead>
           <tbody>
             <tr v-for="backup in composeBackups" :key="backup.id" class="hover:bg-surface-800/25">
               <td class="font-medium text-surface-100">{{ backup.projectName || backup.projectId }}</td>
-              <td><span class="count-badge" :class="backup.reason === 'upgrade' || backup.reason?.startsWith('upgrade:') ? 'text-status-warn' : 'text-sky-300'">{{ reasonLabel(backup.reason) }}</span></td>
+              <td><span class="count-badge" :class="backup.reason === 'upgrade' || backup.reason?.startsWith('upgrade:') ? 'text-status-warn' : 'text-sky-300'">{{ tUi(reasonLabel(backup.reason)) }}</span></td>
               <td class="max-w-56 truncate font-mono text-xs text-surface-400" :title="backup.filePath">{{ backup.filePath }}</td>
               <td class="whitespace-nowrap font-mono text-xs text-surface-400">{{ formatTime(backup.createdAt) }}</td>
               <td class="text-right">
-                <button class="btn-secondary btn-sm" :disabled="busy" @click="restoreCompose(backup)"><RotateCcw class="h-3.5 w-3.5" />恢复</button>
+                <button class="btn-secondary btn-sm" :disabled="busy" @click="restoreCompose(backup)"><RotateCcw class="h-3.5 w-3.5" />{{ tUi("恢复") }}</button>
               </td>
             </tr>
           </tbody>
@@ -67,12 +67,12 @@
 
     <!-- 数据卷备份 -->
     <section class="section-panel">
-      <div class="mb-4"><h2 class="section-title">数据卷备份</h2><p class="mt-1 text-muted">命名卷的 tar 备份,可恢复到指定时间点</p></div>
+      <div class="mb-4"><h2 class="section-title">{{ tUi("数据卷备份") }}</h2><p class="mt-1 text-muted">{{ tUi("命名卷的 tar 备份,可恢复到指定时间点") }}</p></div>
       <p v-if="loadErrors.volume" class="alert-error" role="alert">{{ loadErrors.volume }}</p>
-      <EmptyState v-else-if="!loading && !volumeBackups.length" compact title="暂无数据卷备份" description="先为命名卷创建备份，再进行恢复或演练。"><router-link to="/resources?tab=backups&from=review" class="btn-secondary btn-sm">创建卷备份</router-link></EmptyState>
+      <EmptyState v-else-if="!loading && !volumeBackups.length" compact :title='tUi("暂无数据卷备份")' :description='tUi("先为命名卷创建备份，再进行恢复或演练。")'><router-link to="/resources?tab=backups&from=review" class="btn-secondary btn-sm">{{ tUi("创建卷备份") }}</router-link></EmptyState>
       <div v-else class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>项目</th><th>卷</th><th>大小</th><th>时间</th><th class="text-right">操作</th></tr></thead>
+          <thead><tr><th>{{ tUi("项目") }}</th><th>{{ tUi("卷") }}</th><th>{{ tUi("大小") }}</th><th>{{ tUi("时间") }}</th><th class="text-right">{{ tUi("操作") }}</th></tr></thead>
           <tbody>
             <tr v-for="backup in volumeBackups" :key="backup.id" class="hover:bg-surface-800/25">
               <td class="font-medium text-surface-100">{{ backup.projectName }}</td>
@@ -80,7 +80,7 @@
               <td class="font-mono text-xs text-surface-400">{{ formatBytes(backup.bytes) }}</td>
               <td class="whitespace-nowrap font-mono text-xs text-surface-400">{{ formatTime(backup.createdAt) }}</td>
               <td class="text-right">
-                <button class="btn-secondary btn-sm" :disabled="busy" @click="restoreVolume(backup)"><RotateCcw class="h-3.5 w-3.5" />恢复</button>
+                <button class="btn-secondary btn-sm" :disabled="busy" @click="restoreVolume(backup)"><RotateCcw class="h-3.5 w-3.5" />{{ tUi("恢复") }}</button>
               </td>
             </tr>
           </tbody>
@@ -90,19 +90,19 @@
 
     <!-- GitOps 回滚 -->
     <section class="section-panel">
-      <div class="mb-4"><h2 class="section-title">GitOps 回滚</h2><p class="mt-1 text-muted">将 GitOps 仓库工作区回滚到指定提交</p></div>
+      <div class="mb-4"><h2 class="section-title">{{ tUi("GitOps 回滚") }}</h2><p class="mt-1 text-muted">{{ tUi("将 GitOps 仓库工作区回滚到指定提交") }}</p></div>
       <p v-if="loadErrors.gitops" class="alert-error" role="alert">{{ loadErrors.gitops }}</p>
-      <EmptyState v-else-if="!loading && !gitopsRepos.length" compact title="暂无 GitOps 仓库" description="连接仓库后即可查看提交和恢复历史。"><router-link to="/gitops?from=review" class="btn-secondary btn-sm">添加仓库</router-link></EmptyState>
+      <EmptyState v-else-if="!loading && !gitopsRepos.length" compact :title='tUi("暂无 GitOps 仓库")' :description='tUi("连接仓库后即可查看提交和恢复历史。")'><router-link to="/gitops?from=review" class="btn-secondary btn-sm">{{ tUi("添加仓库") }}</router-link></EmptyState>
       <div v-else class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>仓库</th><th>分支</th><th>最后同步</th><th class="text-right">操作</th></tr></thead>
+          <thead><tr><th>{{ tUi("仓库") }}</th><th>{{ tUi("分支") }}</th><th>{{ tUi("最后同步") }}</th><th class="text-right">{{ tUi("操作") }}</th></tr></thead>
           <tbody>
             <tr v-for="repo in gitopsRepos" :key="repo.id" class="hover:bg-surface-800/25">
               <td class="font-medium text-surface-100">{{ repo.name }}</td>
               <td class="font-mono text-xs text-surface-400">{{ repo.branch || 'main' }}</td>
               <td class="whitespace-nowrap font-mono text-xs text-surface-400">{{ repo.lastSync ? formatTime(repo.lastSync) : '—' }}</td>
               <td class="text-right">
-                <button class="btn-secondary btn-sm" :disabled="busy" @click="openGitopsHistory(repo)"><History class="h-3.5 w-3.5" />历史</button>
+                <button class="btn-secondary btn-sm" :disabled="busy" @click="openGitopsHistory(repo)"><History class="h-3.5 w-3.5" />{{ tUi("历史") }}</button>
               </td>
             </tr>
           </tbody>
@@ -112,17 +112,17 @@
 
     <!-- 镜像升级回滚 -->
     <section class="section-panel">
-      <div class="mb-4"><h2 class="section-title">升级配置恢复</h2><p class="mt-1 text-muted">仅展示有升级前 Compose 备份且当前非运行状态的项目；恢复配置并重建容器，不保证回退已拉取的镜像版本</p></div>
-      <EmptyState v-if="!rollbackableProjectCount" compact title="当前没有可恢复的升级配置" description="完成升级并生成备份后，异常项目会出现在这里。"><router-link to="/services?from=review" class="btn-secondary btn-sm">查看服务</router-link></EmptyState>
+      <div class="mb-4"><h2 class="section-title">{{ tUi("升级配置恢复") }}</h2><p class="mt-1 text-muted">{{ tUi("仅展示有升级前 Compose 备份且当前非运行状态的项目；恢复配置并重建容器，不保证回退已拉取的镜像版本") }}</p></div>
+      <EmptyState v-if="!rollbackableProjectCount" compact :title='tUi("当前没有可恢复的升级配置")' :description='tUi("完成升级并生成备份后，异常项目会出现在这里。")'><router-link to="/services?from=review" class="btn-secondary btn-sm">{{ tUi("查看服务") }}</router-link></EmptyState>
       <div v-else class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>项目</th><th>状态</th><th class="text-right">操作</th></tr></thead>
+          <thead><tr><th>{{ tUi("项目") }}</th><th>{{ tUi("状态") }}</th><th class="text-right">{{ tUi("操作") }}</th></tr></thead>
           <tbody>
             <tr v-for="project in rollbackableProjects" :key="project.id" class="hover:bg-surface-800/25">
               <td class="font-medium text-surface-100">{{ project.projectName }}</td>
-              <td><span class="status-badge" :class="project.status === 'running' ? 'bg-status-ok/10 text-status-ok' : project.status === 'stopped' ? 'bg-surface-800/40 text-surface-400' : project.status === 'partial' ? 'bg-status-warn/10 text-status-warn' : 'bg-status-error/10 text-status-error'">{{ project.status === 'running' ? '运行中' : project.status === 'stopped' ? '已停止' : project.status === 'partial' ? '部分异常' : '异常' }}</span></td>
+              <td><span class="status-badge" :class="project.status === 'running' ? 'bg-status-ok/10 text-status-ok' : project.status === 'stopped' ? 'bg-surface-800/40 text-surface-400' : project.status === 'partial' ? 'bg-status-warn/10 text-status-warn' : 'bg-status-error/10 text-status-error'">{{ project.status === 'running' ? tUi("运行中") : project.status === 'stopped' ? tUi("已停止") : project.status === 'partial' ? tUi("部分异常") : tUi("异常") }}</span></td>
               <td class="text-right">
-                <button class="btn-secondary btn-sm" :disabled="busy" @click="rollbackUpgrade(project)"><RotateCcw class="h-3.5 w-3.5" />恢复升级前配置</button>
+                <button class="btn-secondary btn-sm" :disabled="busy" @click="rollbackUpgrade(project)"><RotateCcw class="h-3.5 w-3.5" />{{ tUi("恢复升级前配置") }}</button>
               </td>
             </tr>
           </tbody>
@@ -131,41 +131,45 @@
     </section>
 
     <!-- GitOps 历史弹窗 -->
-    <BaseModal :show="showGitopsHistory" :title="`提交历史 · ${currentGitopsRepo?.name || ''}`" size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl flex max-h-[80vh] flex-col" body-class="flex-1 overflow-auto p-4 space-y-2" :close-disabled="busy" @close="closeGitopsHistory">
-      <p v-if="historyLoading" role="status" aria-live="polite" class="text-sm text-surface-400">正在读取提交历史…</p>
-      <p v-if="historyError" class="alert-error" role="alert">{{ historyError }}<button class="text-link ml-2" @click="openGitopsHistory(currentGitopsRepo)">重试</button></p>
-      <EmptyState v-if="!historyLoading && !historyError && !gitopsCommits.length" compact title="暂无提交历史" description="关闭弹窗后检查仓库连接与同步状态。" action-label="关闭历史" @action="closeGitopsHistory" />
+    <BaseModal :show="showGitopsHistory" :title="tUi(&quot;提交历史 · {0}&quot;, [currentGitopsRepo?.name || ''])" size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl flex max-h-[80vh] flex-col" body-class="flex-1 overflow-auto p-4 space-y-2" :close-disabled="busy" @close="closeGitopsHistory">
+      <p v-if="historyLoading" role="status" aria-live="polite" class="text-sm text-surface-400">{{ tUi("正在读取提交历史…") }}</p>
+      <p v-if="historyError" class="alert-error" role="alert">{{ historyError }}<button class="text-link ml-2" @click="openGitopsHistory(currentGitopsRepo)">{{ tUi("重试") }}</button></p>
+      <EmptyState v-if="!historyLoading && !historyError && !gitopsCommits.length" compact :title='tUi("暂无提交历史")' :description='tUi("关闭弹窗后检查仓库连接与同步状态。")' :action-label='tUi("关闭历史")' @action="closeGitopsHistory" />
       <div v-for="commit in gitopsCommits" :key="commit.hash" class="flex items-start gap-3 rounded-xl border border-surface-800 bg-surface-950/40 p-3">
         <code class="shrink-0 rounded-sm bg-surface-800 px-2 py-0.5 font-mono text-xs text-sky-300">{{ commit.hash.substring(0, 7) }}</code>
         <div class="min-w-0 flex-1">
-          <p class="text-sm text-surface-200 break-words">{{ commit.message }}</p>
+          <p class="text-sm text-surface-200 break-words">{{ tUi(commit.message) }}</p>
           <p class="mt-0.5 text-xs text-surface-400">{{ commit.author }} · {{ commit.date }}</p>
         </div>
-        <button v-if="commit.hash !== currentGitopsRepo?.lastCommit" class="btn-secondary btn-sm" :disabled="busy" @click="rollbackGitops(commit.hash)"><RotateCcw class="h-3.5 w-3.5" />回滚</button>
-        <span v-else class="count-badge text-status-ok">当前</span>
+        <button v-if="commit.hash !== currentGitopsRepo?.lastCommit" class="btn-secondary btn-sm" :disabled="busy" @click="rollbackGitops(commit.hash)"><RotateCcw class="h-3.5 w-3.5" />{{ tUi("回滚") }}</button>
+        <span v-else class="count-badge text-status-ok">{{ tUi("当前") }}</span>
       </div>
       <template #footer>
-        <button class="btn-secondary" :disabled="busy" @click="closeGitopsHistory">关闭</button>
+        <button class="btn-secondary" :disabled="busy" @click="closeGitopsHistory">{{ tUi("关闭") }}</button>
       </template>
     </BaseModal>
 
     <!-- 回滚输出抽屉 -->
-    <BaseModal :show="output.open" :title="output.title" size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl flex max-h-[80vh] flex-col" body-class="flex min-h-0 flex-1 flex-col p-0" @close="output.open = false">
+    <BaseModal :show="output.open" :title="tUi(output.title)" size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl flex max-h-[80vh] flex-col" body-class="flex min-h-0 flex-1 flex-col p-0" @close="output.open = false">
       <template #header-actions>
-        <span v-if="output.open" role="status" aria-live="polite" aria-atomic="true" class="count-badge" :class="output.running ? 'text-sky-300' : output.status === 'failed' ? 'text-status-error' : output.status === 'cancelled' || output.status === 'unknown' ? 'text-status-warn' : 'text-status-ok'">{{ output.running ? '回滚执行中' : output.status === 'failed' ? '回滚失败' : output.status === 'cancelled' ? '回滚已中断' : output.status === 'unknown' ? '回滚结果未确认' : output.reviewLocation ? '配置已恢复，待发布' : '回滚完成' }}</span>
+        <span v-if="output.open" role="status" aria-live="polite" aria-atomic="true" class="count-badge" :class="output.running ? 'text-sky-300' : output.status === 'failed' ? 'text-status-error' : output.status === 'cancelled' || output.status === 'unknown' ? 'text-status-warn' : 'text-status-ok'">{{ output.running ? tUi("回滚执行中") : output.status === 'failed' ? tUi("回滚失败") : output.status === 'cancelled' ? tUi("回滚已中断") : output.status === 'unknown' ? tUi("回滚结果未确认") : output.reviewLocation ? tUi("配置已恢复，待发布") : tUi("回滚完成") }}</span>
       </template>
-      <pre class="terminal-output max-h-[70vh] min-h-48 flex-1 overflow-auto p-4" role="region" aria-label="回滚执行输出" tabindex="0" aria-live="off" :aria-busy="output.running">{{ output.text || '等待输出...' }}</pre>
+      <pre class="terminal-output max-h-[70vh] min-h-48 flex-1 overflow-auto p-4" role="region" :aria-label='tUi("回滚执行输出")' tabindex="0" aria-live="off" :aria-busy="output.running">{{ output.text || '等待输出...' }}</pre>
       <template #footer>
-        <router-link v-if="output.reviewLocation && output.status === 'completed'" :to="output.reviewLocation" class="btn-primary" @click="output.open = false">评审并发布此配置</router-link>
-        <button class="btn-secondary" @click="output.open = false">关闭</button>
+        <router-link v-if="output.reviewLocation && output.status === 'completed'" :to="output.reviewLocation" class="btn-primary" @click="output.open = false">{{ tUi("评审并发布此配置") }}</router-link>
+        <button class="btn-secondary" @click="output.open = false">{{ tUi("关闭") }}</button>
       </template>
     </BaseModal>
 
-    <ConfirmDialog :show="!!confirmTarget" :title="confirmTarget?.title" :message="confirmTarget?.message" :tone="confirmTarget?.tone || 'warning'" :busy="busy" :confirm-text="busy ? '执行中…' : confirmTarget?.confirmText || '确认'" @confirm="confirmAction" @cancel="!busy && cancelConfirmation()"><p v-if="confirmError" class="text-status-error text-xs" role="alert">{{ confirmError }}。目标已保留，请核对实际状态后重试。</p></ConfirmDialog>
+    <ConfirmDialog :show="!!confirmTarget" :title="tUi(confirmTarget?.title)" :message="tUi(confirmTarget?.message)" :tone="confirmTarget?.tone || 'warning'" :busy="busy" :confirm-text="busy ? tUi(&quot;执行中…&quot;) : confirmTarget?.confirmText || tUi(&quot;确认&quot;)" @confirm="confirmAction" @cancel="!busy && cancelConfirmation()"><p v-if="confirmError" class="text-status-error text-xs" role="alert">{{ tUi("{0}。目标已保留，请核对实际状态后重试。", [confirmError]) }}</p></ConfirmDialog>
   </div>
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../i18n/index.js';
+
+import { msg as tUi } from '../i18n/index.js';
+
 import MetricTile from '../components/common/MetricTile.vue';
 import EmptyState from '../components/common/EmptyState.vue';
 // embedded 模式供 ReleaseView 的 tab 复用,隐藏独立页头
@@ -225,7 +229,7 @@ function formatTime(value) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  return d.toLocaleString(uiLocale(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 }
 function formatBytes(value = 0) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];

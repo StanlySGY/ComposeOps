@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 export const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 export const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+export const SERVICE_ACTIONS = ['start', 'stop', 'restart', 'pause', 'resume', 'reload', 'enable', 'disable'];
 export const identityFingerprint = (s) =>
   digest({
     id: s.id,
     pid: s.pid,
     startedAt: s.startedAt,
     status: s.status,
+    ...(s.runtime === 'systemd' ? { autostart: s.metadata?.enabled } : {}),
     ...(s.runtime === 'docker' ? { targets: s.metadata.containerIds, connection: s.metadata.hostRevision } : {}),
   });
 export function normalizeService(s) {
@@ -23,10 +25,16 @@ export function normalizeService(s) {
       start: false,
       stop: false,
       restart: false,
+      pause: false,
+      resume: false,
+      reload: false,
+      enable: false,
+      disable: false,
       configure: false,
       register: false,
       ...s.capabilities,
     },
+    autostart: s.autostart ?? (s.metadata?.enabled ? { enabled: ['enabled', 'enabled-runtime'].includes(s.metadata.enabled), source: 'systemd', policy: s.metadata.enabled } : null),
     fingerprint: identityFingerprint(s),
     health: s.health || {
       status: s.status === 'failed' || s.status === 'degraded' ? 'unhealthy' : 'unknown',

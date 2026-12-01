@@ -1,51 +1,53 @@
 <template>
   <div class="page-shell node-workspace">
     <div class="page-header">
-      <div><h1 class="page-title">节点组管理</h1><p class="page-subtitle">从节点状态出发，查看指标、进入服务，再回到当前分组。</p></div>
+      <div><h1 class="page-title">{{ tUi("节点组管理") }}</h1><p class="page-subtitle">{{ tUi("从节点状态出发，查看指标、进入服务，再回到当前分组。") }}</p></div>
       <div class="page-actions">
-        <router-link :to="deepLink('/monitor', { hostId: 'all', from: 'node-groups' })" class="btn-secondary"><Activity class="h-4 w-4" />全部节点监控</router-link>
-        <router-link to="/settings?tab=hosts&from=node-groups" class="btn-primary"><Plus class="h-4 w-4" />添加节点</router-link>
-        <button class="btn-secondary" :disabled="loading || batchBusy" @click="load"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />刷新</button>
+        <router-link :to="deepLink('/monitor', { hostId: 'all', from: 'node-groups' })" class="btn-secondary"><Activity class="h-4 w-4" />{{ tUi("全部节点监控") }}</router-link>
+        <router-link to="/settings?tab=hosts&from=node-groups" class="btn-primary"><Plus class="h-4 w-4" />{{ tUi("添加节点") }}</router-link>
+        <button class="btn-secondary" :disabled="loading || batchBusy" @click="load"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }}</button>
       </div>
     </div>
-    <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
+    <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}</p>
     <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <MetricTile title="已连接节点" :value="String(hosts.length)" sub="按生产、测试与边缘环境分组" />
-      <MetricTile title="在线节点" :value="String(onlineCount)" :sub="`${offlineCount} 离线 · ${unknownCount} 待确认`" tone="text-status-ok" />
-      <MetricTile title="运行容器" :value="knownHosts.length ? String(totalRunning) : '—'" :sub="knownHosts.length ? `共 ${totalContainers} 个 · ${knownHosts.length}/${hosts.length} 节点已统计` : '等待节点探测'" />
-      <MetricTile title="最近巡检" :value="inspectionScore ?? '—'" :sub="inspectionSummary" tone="text-status-info" />
+      <MetricTile :title='tUi("已连接节点")' :value="String(hosts.length)" :sub='tUi("按生产、测试与边缘环境分组")' />
+      <MetricTile :title='tUi("在线节点")' :value="String(onlineCount)" :sub="tUi(&quot;{0} 离线 · {1} 待确认&quot;, [offlineCount, unknownCount])" tone="text-status-ok" />
+      <MetricTile :title='tUi("运行容器")' :value="knownHosts.length ? String(totalRunning) : '—'" :sub="knownHosts.length ? tUi(&quot;共 {0} 个 · {1}/{2} 节点已统计&quot;, [totalContainers, knownHosts.length, hosts.length]) : tUi(&quot;等待节点探测&quot;)" />
+      <MetricTile :title='tUi("最近巡检")' :value="inspectionScore ?? '—'" :sub="tUi(inspectionSummary)" tone="text-status-info" />
     </div>
-    <section class="section-panel node-toolbar" aria-label="节点筛选与操作">
-      <label class="search-field"><Search class="h-4 w-4" /><input :value="searchQuery" type="search" aria-label="搜索节点" placeholder="搜索节点名称或地址" @input="setFilter('q', $event.target.value)" /></label>
-      <select class="input w-auto" aria-label="节点状态筛选" :value="statusFilter" @change="setFilter('status', $event.target.value)"><option value="">全部状态</option><option value="online">在线</option><option value="offline">离线</option><option value="unknown">待确认</option></select>
-      <button v-if="searchQuery || statusFilter" class="btn-secondary btn-sm" @click="clearFilters">清除筛选</button>
+    <section class="section-panel node-toolbar" :aria-label='tUi("节点筛选与操作")'>
+      <label class="search-field"><Search class="h-4 w-4" /><input :value="searchQuery" type="search" :aria-label='tUi("搜索节点")' :placeholder='tUi("搜索节点名称或地址")' @input="setFilter('q', $event.target.value)" /></label>
+      <select class="input w-auto" :aria-label='tUi("节点状态筛选")' :value="statusFilter" @change="setFilter('status', $event.target.value)"><option value="">{{ tUi("全部状态") }}</option><option value="online">{{ tUi("在线") }}</option><option value="offline">{{ tUi("离线") }}</option><option value="unknown">{{ tUi("待确认") }}</option></select>
+      <button v-if="searchQuery || statusFilter" class="btn-secondary btn-sm" @click="clearFilters">{{ tUi("清除筛选") }}</button>
       <span class="node-toolbar-spacer"></span>
-      <button class="btn-secondary btn-sm" :disabled="!!batchBusy || loading || !hosts.length" @click="pingAll"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': batchBusy === 'ping' }" />探测全部节点</button>
+      <button class="btn-secondary btn-sm" :disabled="!!batchBusy || loading || !hosts.length" @click="pingAll"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': batchBusy === 'ping' }" />{{ tUi("探测全部节点") }}</button>
     </section>
-    <Skeleton v-if="loading && !hosts.length" variant="cards" :rows="3" label="正在加载节点" />
-    <EmptyState v-else-if="!hosts.length && !error" icon="Server" title="连接你的第一个节点" description="添加 Docker 节点后，在这里查看状态并进入服务工作区。"><router-link to="/settings?tab=hosts&from=node-groups" class="btn-primary">添加节点</router-link></EmptyState>
-    <EmptyState v-else-if="hosts.length && !filteredHosts.length" icon="Search" title="没有匹配的节点" description="试试其他名称、地址，或清除状态筛选。"><button class="btn-secondary" @click="clearFilters">清除筛选</button></EmptyState>
-    <section v-for="group in visibleGroups" :key="group.id" class="node-group" :aria-label="group.label">
-      <header class="node-group-heading"><span class="node-group-icon" :class="group.tone"><component :is="group.icon" class="h-4 w-4" /></span><h2>{{ group.label }}</h2><span class="count-badge">{{ group.hosts.length }}</span><span class="text-muted">{{ group.description }}</span></header>
+    <Skeleton v-if="loading && !hosts.length" variant="cards" :rows="3" :label='tUi("正在加载节点")' />
+    <EmptyState v-else-if="!hosts.length && !error" icon="Server" :title='tUi("连接你的第一个节点")' :description='tUi("添加 Docker 节点后，在这里查看状态并进入服务工作区。")'><router-link to="/settings?tab=hosts&from=node-groups" class="btn-primary">{{ tUi("添加节点") }}</router-link></EmptyState>
+    <EmptyState v-else-if="hosts.length && !filteredHosts.length" icon="Search" :title='tUi("没有匹配的节点")' :description='tUi("试试其他名称、地址，或清除状态筛选。")'><button class="btn-secondary" @click="clearFilters">{{ tUi("清除筛选") }}</button></EmptyState>
+    <section v-for="group in visibleGroups" :key="group.id" class="node-group" :aria-label="tUi(group.label)">
+      <header class="node-group-heading"><span class="node-group-icon" :class="group.tone"><component :is="group.icon" class="h-4 w-4" /></span><h2>{{ tUi(group.label) }}</h2><span class="count-badge">{{ group.hosts.length }}</span><span class="text-muted">{{ group.description }}</span></header>
       <div class="node-card-grid">
-        <article v-for="host in group.hosts" :key="host.id" class="node-card" :class="{ 'node-card-active': host.id === hostsStore.activeHostId }" :aria-label="`节点 ${host.name}`">
-          <div class="node-card-heading"><span class="node-card-mark"><Server class="h-5 w-5" /></span><div class="min-w-0 flex-1"><h3 class="truncate" :title="host.name">{{ host.name }}</h3><p class="truncate text-muted" :title="hostAddress(host)">{{ hostAddress(host) }}</p></div><span class="status-badge" :class="statusTone(host)"><span class="status-dot bg-current"></span>{{ statusLabel(host) }}</span></div>
-          <div class="node-card-stats"><div><span>运行 / 总容器</span><strong>{{ hasCounts(host) ? `${host.runningCount} / ${host.containerCount}` : '—' }}</strong></div><div><span>响应延迟</span><strong>{{ host.status === 'online' && host.latencyMs != null ? `${host.latencyMs} ms` : '—' }}</strong></div></div>
-          <p v-if="host.status === 'offline'" class="node-card-notice">节点暂不可达，可以重新探测或检查连接配置。</p>
-          <p v-else-if="!hasCounts(host)" class="node-card-notice">{{ probing.has(host.id) ? '正在读取节点状态…' : '尚无容器统计，点击探测获取。' }}</p>
-          <div class="node-card-context"><span v-if="host.id === hostsStore.activeHostId" class="text-status-ok"><CircleCheck class="h-3.5 w-3.5" />当前工作节点</span><button v-else class="text-link" :disabled="!!switchingHost || batchBusy === 'inspection'" @click="switchHost(host)">{{ switchingHost === host.id ? '正在切换…' : '设为工作节点' }}</button><button class="icon-btn icon-btn-sm" :aria-label="`探测节点 ${host.name}`" :disabled="probing.has(host.id)" @click="probe(host)"><RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': probing.has(host.id) }" /></button></div>
-          <footer class="node-card-footer"><router-link :to="deepLink('/monitor', { hostId: host.id, from: 'node-groups' })" class="btn-secondary btn-sm"><Activity class="h-3.5 w-3.5" />监控<ArrowUpRight class="node-action-arrow h-3.5 w-3.5" /></router-link><router-link :to="deepLink('/services', { hostId: host.id, from: 'node-groups' })" class="btn-secondary btn-sm"><Boxes class="h-3.5 w-3.5" />服务<ArrowUpRight class="node-action-arrow h-3.5 w-3.5" /></router-link><select class="input input-sm" :value="host.group || 'production'" :disabled="assigning.has(host.id)" :aria-label="`设置节点 ${host.name} 的分组`" @change="assignGroup(host, $event.target)"><option value="production">生产组</option><option value="staging">测试组</option><option value="edge">边缘组</option></select></footer>
+        <article v-for="host in group.hosts" :key="host.id" class="node-card" :class="{ 'node-card-active': host.id === hostsStore.activeHostId }" :aria-label="tUi(&quot;节点 {0}&quot;, [host.name])">
+          <div class="node-card-heading"><span class="node-card-mark"><Server class="h-5 w-5" /></span><div class="min-w-0 flex-1"><h3 class="truncate" :title="host.name">{{ host.name }}</h3><p class="truncate text-muted" :title="hostAddress(host)">{{ hostAddress(host) }}</p></div><span class="status-badge" :class="statusTone(host)"><span class="status-dot bg-current"></span>{{ tUi(statusLabel(host)) }}</span></div>
+          <div class="node-card-stats"><div><span>{{ tUi("运行 / 总容器") }}</span><strong>{{ hasCounts(host) ? `${host.runningCount} / ${host.containerCount}` : '—' }}</strong></div><div><span>{{ tUi("响应延迟") }}</span><strong>{{ host.status === 'online' && host.latencyMs != null ? `${host.latencyMs} ms` : '—' }}</strong></div></div>
+          <p v-if="host.status === 'offline'" class="node-card-notice">{{ tUi("节点暂不可达，可以重新探测或检查连接配置。") }}</p>
+          <p v-else-if="!hasCounts(host)" class="node-card-notice">{{ probing.has(host.id) ? tUi("正在读取节点状态…") : tUi("尚无容器统计，点击探测获取。") }}</p>
+          <div class="node-card-context"><span v-if="host.id === hostsStore.activeHostId" class="text-status-ok"><CircleCheck class="h-3.5 w-3.5" />{{ tUi("当前工作节点") }}</span><button v-else class="text-link" :disabled="!!switchingHost || batchBusy === 'inspection'" @click="switchHost(host)">{{ switchingHost === host.id ? tUi("正在切换…") : tUi("设为工作节点") }}</button><button class="icon-btn icon-btn-sm" :aria-label="tUi(&quot;探测节点 {0}&quot;, [host.name])" :disabled="probing.has(host.id)" @click="probe(host)"><RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': probing.has(host.id) }" /></button></div>
+          <footer class="node-card-footer"><router-link :to="deepLink('/monitor', { hostId: host.id, from: 'node-groups' })" class="btn-secondary btn-sm"><Activity class="h-3.5 w-3.5" />{{ tUi("监控") }}<ArrowUpRight class="node-action-arrow h-3.5 w-3.5" /></router-link><router-link :to="deepLink('/services', { hostId: host.id, from: 'node-groups' })" class="btn-secondary btn-sm"><Boxes class="h-3.5 w-3.5" />{{ tUi("服务") }}<ArrowUpRight class="node-action-arrow h-3.5 w-3.5" /></router-link><select class="input input-sm" :value="host.group || 'production'" :disabled="assigning.has(host.id)" :aria-label="tUi(&quot;设置节点 {0} 的分组&quot;, [host.name])" @change="assignGroup(host, $event.target)"><option value="production">{{ tUi("生产组") }}</option><option value="staging">{{ tUi("测试组") }}</option><option value="edge">{{ tUi("边缘组") }}</option></select></footer>
         </article>
       </div>
     </section>
-    <section v-if="hosts.length" class="section-panel node-current-actions" aria-label="维护与检查">
-      <div><h2 class="section-title">维护与检查</h2><p class="text-muted mt-1">巡检：{{ activeHost?.name || '当前节点' }}；缺少宿主采样时显示未知 · 镜像检查：全部可编辑项目</p></div>
-      <button class="btn-secondary btn-sm" :disabled="!!batchBusy || !!switchingHost" @click="runBatchInspection"><ShieldCheck class="h-4 w-4" />{{ batchBusy === 'inspection' ? '巡检中…' : '运行巡检' }}</button><ImageUpdatePanel />
-      <router-link to="/inspection?from=node-groups" class="text-link">查看巡检报告<ArrowUpRight class="h-3.5 w-3.5" /></router-link>
+    <section v-if="hosts.length" class="section-panel node-current-actions" :aria-label='tUi("维护与检查")'>
+      <div><h2 class="section-title">{{ tUi("维护与检查") }}</h2><p class="text-muted mt-1">{{ tUi("巡检：{0}；缺少宿主采样时显示未知 · 镜像检查：全部可编辑项目", [activeHost?.name || tUi("当前节点")]) }}</p></div>
+      <button class="btn-secondary btn-sm" :disabled="!!batchBusy || !!switchingHost" @click="runBatchInspection"><ShieldCheck class="h-4 w-4" />{{ batchBusy === 'inspection' ? tUi("巡检中…") : tUi("运行巡检") }}</button><ImageUpdatePanel />
+      <router-link to="/inspection?from=node-groups" class="text-link">{{ tUi("查看巡检报告") }}<ArrowUpRight class="h-3.5 w-3.5" /></router-link>
     </section>
   </div>
 </template>
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Activity, ArrowUpRight, Boxes, CircleCheck, FlaskConical, Globe, Plus, RefreshCw, Search, Server, ShieldCheck } from 'lucide-vue-next';

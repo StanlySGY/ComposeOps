@@ -22,7 +22,7 @@ export function groupDockerServices(containers, hostId, revision, portsById = {}
         /openvpn|tailscale|wireguard/i.test(x.image || ''),
     );
     const managed = compose ? !!getProjectPreference(first.projectId).managed : false;
-    const status = rows.some((x) => x.health === 'unhealthy')
+    const status = rows.every(x => x.state === 'paused') ? 'paused' : rows.some((x) => x.health === 'unhealthy')
       ? 'degraded'
       : running === rows.length
         ? 'running'
@@ -61,6 +61,8 @@ export function groupDockerServices(containers, hostId, revision, portsById = {}
         start: managed && !protectedService && running < rows.length,
         stop: managed && !protectedService && running > 0,
         restart: managed && !protectedService,
+        pause: managed && !protectedService && running === rows.length,
+        resume: managed && !protectedService && rows.every(x => x.state === 'paused'),
         configure: compose && managed,
         register: !compose,
       },
@@ -139,10 +141,12 @@ export class DockerAdapter {
         mounts: (d.Mounts || []).map((m) => ({
           type: m.Type,
           source: m.Source,
+          name: m.Name || null,
           target: m.Destination,
           readOnly: !m.RW,
         })),
         environmentKeys: (d.Config.Env || []).map((e) => e.split('=')[0]),
+        restartPolicy: d.HostConfig?.RestartPolicy?.Name || 'no',
       });
       for (const dep of (d.Config.Labels?.['com.docker.compose.depends_on'] || '').split(',').filter(Boolean))
         s.dependencies.push({
@@ -152,10 +156,12 @@ export class DockerAdapter {
         });
     }
     s.metadata.details = details;
+    s.autostart = { enabled: details.every(d => ['always', 'unless-stopped'].includes(d.restartPolicy)), source: 'docker', policy: [...new Set(details.map(d => d.restartPolicy))].join(', ') };
     s.startedAt = details[0]?.startedAt || s.startedAt;
     return s;
   }
   async action(s, action) {
+    if (!['start', 'stop', 'restart', 'pause', 'resume'].includes(action) || !s.capabilities?.[action]) throw fail('服务不支持此操作', 403);
     if (s.metadata.protected) throw fail('不能从通用服务入口操作面板自身', 403);
     if (hostConnectionRevision(s.hostId) !== s.metadata.hostRevision) throw fail('节点连接已变化', 409);
     const docker = getDockerForHost(s.hostId);
@@ -174,6 +180,12 @@ export class DockerAdapter {
         } else if (action === 'restart') {
           dispatched = true;
           await c.restart({ t: 10, abortSignal: AbortSignal.timeout(30000) });
+        } else if (action === 'pause' && state.Running && !state.Paused) {
+          dispatched = true;
+          await c.pause({ abortSignal: AbortSignal.timeout(30000) });
+        } else if (action === 'resume' && state.Paused) {
+          dispatched = true;
+          await c.unpause({ abortSignal: AbortSignal.timeout(30000) });
         }
       }
       const states = await Promise.all(
@@ -182,11 +194,12 @@ export class DockerAdapter {
         ),
       );
       const verified = states.every((x) =>
-        action === 'stop' ? !x.State.Running : x.State.Running && x.State.Health?.Status !== 'unhealthy',
+        action === 'stop' ? !x.State.Running : action === 'pause' ? x.State.Paused : x.State.Running && !x.State.Paused && x.State.Health?.Status !== 'unhealthy',
       );
       return {
         status: verified ? 'succeeded' : 'unverified',
         verified,
+        states: states.map(x => ({ id: x.Id, running: x.State.Running, paused: x.State.Paused, health: x.State.Health?.Status || 'unknown' })),
         message: '已核对容器运行状态；业务健康需以应用检查为准',
       };
     } catch (error) {

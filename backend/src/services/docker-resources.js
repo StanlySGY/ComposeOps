@@ -9,7 +9,7 @@ import { getActiveHost, getActivityDocker } from './docker-hosts.js';
 const NONE_TAG = '<none>:<none>';
 
 /** dockerode listImages -> 规范化镜像条目。 */
-function normalizeImage(image = {}, containers = []) {
+export function normalizeImage(image = {}, containers = []) {
   const repoTags = Array.isArray(image.RepoTags) ? image.RepoTags : [];
   const tags = repoTags.filter((tag) => tag && tag !== NONE_TAG);
   const size = Number(image.Size) || 0;
@@ -45,7 +45,7 @@ export function countVolumeReferences(containers = []) {
 }
 
 /** dockerode listVolumes -> 规范化卷条目；引用状态以 Docker 容器 Mounts 为准。 */
-function normalizeVolumes(listResult = {}, containers = []) {
+export function normalizeVolumes(listResult = {}, containers = []) {
   const volumes = Array.isArray(listResult.Volumes) ? listResult.Volumes : [];
   const referenceCounts = countVolumeReferences(containers);
   return volumes.map((volume) => {
@@ -68,7 +68,7 @@ function normalizeVolumes(listResult = {}, containers = []) {
 }
 
 /** dockerode listNetworks -> 规范化网络条目。 */
-function normalizeNetwork(network = {}, allContainers = []) {
+export function normalizeNetwork(network = {}, allContainers = []) {
   const driver = String(network.Driver || '');
   const containers = network.Containers && typeof network.Containers === 'object' ? network.Containers : {};
   const references = new Set(Object.keys(containers));
@@ -95,7 +95,7 @@ function normalizeNetwork(network = {}, allContainers = []) {
 }
 
 /** GET /ops/storage/resources:一次性返回镜像 / 卷 / 网络清单及逐项状态。 */
-export async function listDockerResources() {
+export async function listDockerResources({ containers } = {}) {
   const host = getActiveHost();
   const docker = getActivityDocker();
   const [imagesRaw, volumesRaw, networksRaw, containersRaw] = await Promise.all([
@@ -103,7 +103,7 @@ export async function listDockerResources() {
     docker.listVolumes().catch((error) => { throw wrap(error); }),
     docker.listNetworks().catch((error) => { throw wrap(error); }),
     // 引用关系不完整时整个清单失败关闭，绝不能把未知卷降级标记为可删除。
-    docker.listContainers({ all: true }).catch((error) => { throw wrap(error); }),
+    containers || docker.listContainers({ all: true }).catch((error) => { throw wrap(error); }),
   ]);
   const images = imagesRaw.map((image) => normalizeImage(image, containersRaw));
   const volumes = normalizeVolumes(volumesRaw, containersRaw);

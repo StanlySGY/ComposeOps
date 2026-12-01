@@ -1,0 +1,182 @@
+[
+  {
+    "variant": "before",
+    "route": "dashboard",
+    "fcpMs": 476,
+    "encodedJsCssBytes": 1078163,
+    "assetRequests": 74,
+    "apiRequests": 22,
+    "maxApiMs": 4227.300000000745,
+    "overflow": false
+  },
+  {
+    "variant": "before",
+    "route": "services",
+    "fcpMs": 464,
+    "encodedJsCssBytes": 1078163,
+    "assetRequests": 74,
+    "apiRequests": 28,
+    "maxApiMs": 6019.10000000149,
+    "overflow": false
+  },
+  {
+    "variant": "before",
+    "route": "service-platform",
+    "fcpMs": 632,
+    "encodedJsCssBytes": 1078163,
+    "assetRequests": 74,
+    "apiRequests": 12,
+    "maxApiMs": 1919.699999999255,
+    "overflow": false
+  },
+  {
+    "variant": "before",
+    "route": "compose",
+    "fcpMs": 544,
+    "encodedJsCssBytes": 1102086,
+    "assetRequests": 76,
+    "apiRequests": 14,
+    "maxApiMs": 804,
+    "overflow": false
+  },
+  {
+    "variant": "before",
+    "route": "resources?tab=images",
+    "fcpMs": 360,
+    "encodedJsCssBytes": 1078163,
+    "assetRequests": 74,
+    "apiRequests": 12,
+    "maxApiMs": 2312.699999999255,
+    "overflow": false
+  },
+  {
+    "variant": "before",
+    "route": "logs",
+    "fcpMs": 648,
+    "encodedJsCssBytes": 1078163,
+    "assetRequests": 74,
+    "apiRequests": 13,
+    "maxApiMs": 694.6999999992549,
+    "overflow": false
+  },
+  {
+    "variant": "before",
+    "route": "monitor",
+    "fcpMs": 424,
+    "encodedJsCssBytes": 1078163,
+    "assetRequests": 74,
+    "apiRequests": 16,
+    "maxApiMs": 6463.699999999255,
+    "overflow": false
+  },
+  {
+    "variant": "before",
+    "route": "settings",
+    "fcpMs": 600,
+    "encodedJsCssBytes": 1078163,
+    "assetRequests": 74,
+    "apiRequests": 20,
+    "maxApiMs": 513.4000000022352,
+    "overflow": false
+  },
+  {
+    "variant": "before",
+    "route": "agent",
+    "fcpMs": 508,
+    "encodedJsCssBytes": 1110301,
+    "assetRequests": 77,
+    "apiRequests": 18,
+    "maxApiMs": 141.10000000149012,
+    "overflow": false
+  },
+  {
+    "variant": "after",
+    "route": "dashboard",
+    "fcpMs": 240,
+    "encodedJsCssBytes": 241227,
+    "assetRequests": 33,
+    "apiRequests": 21,
+    "maxApiMs": 5372.599999997765,
+    "overflow": false
+  },
+  {
+    "variant": "after",
+    "route": "services",
+    "fcpMs": 396,
+    "encodedJsCssBytes": 278917,
+    "assetRequests": 42,
+    "apiRequests": 15,
+    "maxApiMs": 1361.6000000014901,
+    "overflow": false
+  },
+  {
+    "variant": "after",
+    "route": "service-platform",
+    "fcpMs": 236,
+    "encodedJsCssBytes": 240205,
+    "assetRequests": 34,
+    "apiRequests": 11,
+    "maxApiMs": 32.70000000298023,
+    "overflow": false
+  },
+  {
+    "variant": "after",
+    "route": "compose",
+    "fcpMs": 192,
+    "encodedJsCssBytes": 744885,
+    "assetRequests": 39,
+    "apiRequests": 13,
+    "maxApiMs": 706.3000000007451,
+    "overflow": false
+  },
+  {
+    "variant": "after",
+    "route": "resources?tab=images",
+    "fcpMs": 384,
+    "encodedJsCssBytes": 239528,
+    "assetRequests": 35,
+    "apiRequests": 10,
+    "maxApiMs": 5724.900000002235,
+    "overflow": false
+  },
+  {
+    "variant": "after",
+    "route": "logs",
+    "fcpMs": 532,
+    "encodedJsCssBytes": 236093,
+    "assetRequests": 36,
+    "apiRequests": 12,
+    "maxApiMs": 2060.7000000029802,
+    "overflow": false
+  },
+  {
+    "variant": "after",
+    "route": "monitor",
+    "fcpMs": 456,
+    "encodedJsCssBytes": 242741,
+    "assetRequests": 33,
+    "apiRequests": 13,
+    "maxApiMs": 2325.2000000029802,
+    "overflow": false
+  },
+  {
+    "variant": "after",
+    "route": "settings",
+    "fcpMs": 324,
+    "encodedJsCssBytes": 255977,
+    "assetRequests": 35,
+    "apiRequests": 19,
+    "maxApiMs": 1742,
+    "overflow": false
+  },
+  {
+    "variant": "after",
+    "route": "agent",
+    "fcpMs": 464,
+    "encodedJsCssBytes": 249046,
+    "assetRequests": 31,
+    "apiRequests": 14,
+    "maxApiMs": 15.399999998509884,
+    "overflow": false
+  }
+]

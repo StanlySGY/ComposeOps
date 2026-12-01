@@ -1,3 +1,5 @@
+import { getActiveHostId } from '../services/docker-hosts.js';
+import { storageOverview, storageAnalysis, storageManager, storageHistory } from '../services/storage-center.js';
 import { getSystemStorageDf, pruneStorage } from '../services/docker-storage.js';
 import { listDockerResources, removeDockerResource } from '../services/docker-resources.js';
 import { listBlueprints, deployBlueprint } from '../services/app-blueprints.js';
@@ -49,6 +51,15 @@ export default async function opsRoutes(fastify, { blueprintDeployer = deployBlu
       return reply.code(502).send({ error: 'updates_radar_failed', message: error.message });
     } finally { reply.raw.off('close', disconnect); }
   });
+
+  const storageHost = { type: 'string', minLength: 1, maxLength: 128 };
+  const target = { type: 'object', additionalProperties: false, required: ['kind', 'id', 'identity'], properties: { kind: { enum: ['image', 'volume', 'network'] }, id: { type: 'string', minLength: 1, maxLength: 256 }, identity: { type: 'string', pattern: '^[a-f0-9]{64}$' } } };
+  fastify.get('/storage/overview', { schema: { querystring: { type: 'object', required: ['hostId'], properties: { hostId: storageHost } } } }, async request => storageOverview(request.query.hostId));
+  fastify.get('/storage/analysis', { schema: { querystring: { type: 'object', required: ['hostId'], properties: { hostId: storageHost } } } }, async request => storageAnalysis(request.query.hostId));
+  fastify.post('/storage/cleanup/reconcile', { schema: { body: { type: 'object', additionalProperties: false, required: ['requestId', 'confirmation', 'reason'], properties: { requestId: { type: 'string', format: 'uuid' }, confirmation: { const: 'REVIEWED_NO_REPLAY' }, reason: { type: 'string', minLength: 8, maxLength: 500 } } } } }, async request => storageManager.reconcile(request.body, request.principal?.id || 'admin'));
+  fastify.get('/storage/cleanup/history', async () => ({ operations: storageHistory() }));
+  fastify.post('/storage/cleanup/preview', { schema: { body: { type: 'object', additionalProperties: false, required: ['hostId', 'revision', 'targets'], properties: { hostId: storageHost, revision: { type: 'string', maxLength: 128 }, targets: { type: 'array', minItems: 1, maxItems: 100, items: target } } } } }, async request => storageManager.preview(request.body));
+  fastify.post('/storage/cleanup/execute', { schema: { body: { type: 'object', additionalProperties: false, required: ['planId', 'fingerprint', 'requestId', 'confirm'], properties: { planId: { type: 'string', format: 'uuid' }, fingerprint: { type: 'string', pattern: '^[a-f0-9]{64}$' }, requestId: { type: 'string', format: 'uuid' }, confirm: { const: 'CLEAN_SELECTED_RESOURCES' }, volumeConfirmation: { type: 'string', maxLength: 20000 } } } } }, async request => storageManager.execute(request.body, request.principal?.id || 'admin'));
 
   // ---- Docker 磁盘空间可视化与安全清理 ----
   fastify.get('/storage/df', async (request, reply) => {
@@ -109,6 +120,8 @@ export default async function opsRoutes(fastify, { blueprintDeployer = deployBlu
     },
   }, async (request, reply) => {
     const { kind, id } = request.params;
+    if (request.query.expectedHostId && request.query.expectedHostId !== getActiveHostId()) return reply.code(409).send({ error: 'resource_host_changed', message: 'Docker 节点已切换，请刷新资源清单后重新确认' });
+    if (kind === 'volume') return reply.code(409).send({error:'storage_review_required',message:'数据卷删除必须先预览并逐项确认名称，请使用存储中心清理流程。'});
     if (!['image', 'volume', 'network'].includes(kind)) {
       return reply.code(400).send({ error: 'unknown_resource_kind', message: `未知资源类型:${kind}` });
     }

@@ -1,38 +1,40 @@
 <template>
-  <BaseModal :show="open" title="日志查询语法" size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl flex max-h-[85vh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4" @close="close">
+  <BaseModal :show="open" :title='tUi("日志查询语法")' size-class="max-w-[calc(100vw-2rem)] sm:max-w-2xl flex max-h-[85vh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4" @close="close">
     <template #header-actions>
       <Braces class="w-4 h-4 text-status-info" />
     </template>
-    <p class="text-sm text-surface-300">搜索框支持字段谓词、短语、正则与布尔组合。空格即“与”,`|` 即“或”;写错时只提示,不会清空已有日志。</p>
+    <p class="text-sm text-surface-300">{{ tUi("搜索框支持字段谓词、短语、正则与布尔组合。空格即“与”,`|` 即“或”;写错时只提示,不会清空已有日志。") }}</p>
     <div class="mt-3 table-wrap">
       <table class="data-table">
         <thead>
-          <tr><th>写法</th><th>含义</th></tr>
+          <tr><th>{{ tUi("写法") }}</th><th>{{ tUi("含义") }}</th></tr>
         </thead>
         <tbody>
           <tr v-for="row in rows" :key="row.token">
             <td><code class="query-token">{{ row.token }}</code></td>
-            <td class="text-surface-300">{{ row.note }}</td>
+            <td class="text-surface-300">{{ tUi(row.note) }}</td>
           </tr>
         </tbody>
       </table>
     </div>
     <div class="mt-4 border-t border-surface-800 pt-3">
-      <p class="section-eyebrow">组合示例</p>
+      <p class="section-eyebrow">{{ tUi("组合示例") }}</p>
       <ul class="mt-2 space-y-1.5">
         <li v-for="example in examples" :key="example.query" class="flex flex-wrap items-baseline gap-2 text-sm">
           <code class="query-token">{{ example.query }}</code>
-          <span class="text-muted">{{ example.note }}</span>
+          <span class="text-muted">{{ tUi(example.note) }}</span>
         </li>
       </ul>
     </div>
     <template #footer>
-      <button class="btn-secondary" @click="close">关闭</button>
+      <button class="btn-secondary" @click="close">{{ tUi("关闭") }}</button>
     </template>
   </BaseModal>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { Braces } from 'lucide-vue-next';
 import BaseModal from '../common/BaseModal.vue';
 import { QUERY_SYNTAX } from '../../lib/log-query.js';

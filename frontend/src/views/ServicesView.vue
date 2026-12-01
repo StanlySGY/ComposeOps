@@ -1,46 +1,46 @@
 <template>
   <div class="page-shell services-view">
     <div class="page-header">
-      <div><h1 class="page-title">服务总览</h1><p v-if="store.error && !store.projects.length" class="page-subtitle">项目清单暂不可用，请检查节点连接后刷新。</p><p v-else class="page-subtitle">自动发现 {{ store.projects.length }} 个项目 · 已纳管 {{ managedCount }} 个 · {{ containerCount }} 个容器</p></div>
+      <div><h1 class="page-title">{{ tUi("服务总览") }}</h1><p v-if="store.error && !store.projects.length" class="page-subtitle">{{ tUi("项目清单暂不可用，请检查节点连接后刷新。") }}</p><p v-else class="page-subtitle">{{ tUi("自动发现 {0} 个项目 · 已纳管 {1} 个 · {2} 个容器", [store.projects.length, managedCount, containerCount]) }}</p></div>
       <div class="page-actions service-page-actions">
-        <router-link to="/settings?tab=mounts" class="btn-secondary">纳管与分组</router-link>
-        <button class="btn-secondary compose-create-button" :disabled="busy" @click="createComposeOpen = true"><Plus class="h-4 w-4" />新建 Compose</button>
+        <router-link to="/settings?tab=mounts" class="btn-secondary">{{ tUi("纳管与分组") }}</router-link>
+        <button class="btn-secondary compose-create-button" :disabled="busy" @click="createComposeOpen = true"><Plus class="h-4 w-4" />{{ tUi("新建 Compose") }}</button>
       </div>
     </div>
-    <div class="service-refresh-toolbar"><span v-if="lastUpdated" class="text-xs text-muted">更新于 {{ lastUpdated }}</span><label class="toggle-label"><input v-model="autoRefresh" type="checkbox" />自动刷新</label><button class="btn-secondary btn-sm" :disabled="manualRefreshing || store.loading" :aria-busy="manualRefreshing" @click="manualRefresh"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': manualRefreshing || store.loading }" />{{ manualRefreshing ? '刷新中' : '刷新' }}</button><button class="icon-btn hidden md:inline-grid" title="快捷键速查表(?)" aria-label="快捷键速查表" @click="openCheatSheet"><Keyboard class="w-4 h-4" /></button></div>
-    <p v-if="focusNotice" class="scope-callout" role="status">{{ focusNotice }}</p>
-    <p v-if="store.error" class="alert-error" role="alert">{{ store.error }}<span v-if="store.projects.length"> · 保留上次读取的项目，当前状态待刷新确认。</span></p>
-    <section v-if="pendingReceipt" class="batch-receipt-notice alert-warning" role="status" :aria-label="pendingSource ? '源码部署请求接收状态' : '批量请求接收状态'">
-      <strong>{{ pendingSource ? (sourceSubmitting ? '正在提交源码部署请求' : '源码部署接收状态未知') : (batchSubmitting ? '正在提交批量请求' : '批量请求接收状态未知') }}</strong>
-      <p>{{ batchReceiptMessage }}</p><code>{{ pendingReceipt.id }}</code>
-      <div class="flex flex-wrap gap-2 mt-2"><button class="btn-secondary btn-sm" :disabled="batchSubmitting || sourceSubmitting || jobQuerying || receiptClosing" @click="retryJobRead">{{ jobQuerying ? '查询中…' : '重新查询任务' }}</button><button v-if="canCloseReceipt" class="btn-ghost btn-sm" :disabled="batchSubmitting || sourceSubmitting || jobQuerying || receiptClosing" @click="closeReceiptConfirmation = true">关闭未接收请求</button><router-link class="btn-ghost btn-sm" :to="{ path: '/events', query: { tab: 'operations', job: pendingReceipt.id } }">查看后台任务</router-link></div>
+    <div class="service-refresh-toolbar"><span v-if="lastUpdated" class="text-xs text-muted">{{ tUi("更新于 {0}", [lastUpdated]) }}</span><label class="toggle-label"><input v-model="autoRefresh" type="checkbox" />{{ tUi("自动刷新") }}</label><button class="btn-secondary btn-sm" :disabled="manualRefreshing || store.loading" :aria-busy="manualRefreshing" @click="manualRefresh"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': manualRefreshing || store.loading }" />{{ manualRefreshing ? tUi("刷新中") : tUi("刷新") }}</button><button class="icon-btn hidden md:inline-grid" :title='tUi("快捷键速查表(?)")' :aria-label='tUi("快捷键速查表")' @click="openCheatSheet"><Keyboard class="w-4 h-4" /></button></div>
+    <p v-if="focusNotice" class="scope-callout" role="status">{{ tUi(focusNotice) }}</p>
+    <p v-if="store.error" class="alert-error" role="alert">{{ tUi(store.error) }}<span v-if="store.projects.length"> {{ tUi("· 保留上次读取的项目，当前状态待刷新确认。") }}</span></p>
+    <section v-if="pendingReceipt" class="batch-receipt-notice alert-warning" role="status" :aria-label="pendingSource ? tUi(&quot;源码部署请求接收状态&quot;) : tUi(&quot;批量请求接收状态&quot;)">
+      <strong>{{ pendingSource ? (sourceSubmitting ? tUi("正在提交源码部署请求") : tUi("源码部署接收状态未知")) : (batchSubmitting ? tUi("正在提交批量请求") : tUi("批量请求接收状态未知")) }}</strong>
+      <p>{{ tUi(batchReceiptMessage) }}</p><code>{{ pendingReceipt.id }}</code>
+      <div class="flex flex-wrap gap-2 mt-2"><button class="btn-secondary btn-sm" :disabled="batchSubmitting || sourceSubmitting || jobQuerying || receiptClosing" @click="retryJobRead">{{ jobQuerying ? tUi("查询中…") : tUi("重新查询任务") }}</button><button v-if="canCloseReceipt" class="btn-ghost btn-sm" :disabled="batchSubmitting || sourceSubmitting || jobQuerying || receiptClosing" @click="closeReceiptConfirmation = true">{{ tUi("关闭未接收请求") }}</button><router-link class="btn-ghost btn-sm" :to="{ path: '/events', query: { tab: 'operations', job: pendingReceipt.id } }">{{ tUi("查看后台任务") }}</router-link></div>
     </section>
     <button v-if="output.action && !output.open" class="operation-receipt" :data-state="output.running ? 'running' : output.failureReason || (output.exitCode != null && output.exitCode !== 0) ? 'failed' : 'done'" @click="output.open = true">
       <RefreshCw v-if="output.running" class="h-4 w-4 animate-spin" /><History v-else class="h-4 w-4" />
-      <span><strong>{{ actionLabel(output.action) }} · {{ output.name }}</strong><small>{{ output.running ? '操作进行中，可重新打开查看输出' : '上次操作记录 · 查看结果与状态核对' }}</small></span><span class="receipt-open">查看输出<ChevronRight :size="14" /></span>
+      <span><strong>{{ tUi(actionLabel(output.action)) }} · {{ output.name }}</strong><small>{{ output.running ? tUi("操作进行中，可重新打开查看输出") : tUi("上次操作记录 · 查看结果与状态核对") }}</small></span><span class="receipt-open">{{ tUi("查看输出") }}<ChevronRight :size="14" /></span>
     </button>
     <div v-if="store.projects.length" class="service-overview-strip">
-      <span class="service-live-count"><span class="status-dot bg-status-ok"></span>{{ runningContainerCount }} / {{ containerCount }} 容器运行中</span>
-      <button :aria-expanded="!metricsCollapsed" @click="toggleMetricsCollapsed"><Gauge :size="14" />项目指标<ChevronDown :size="13" :class="{ 'rotate-180': !metricsCollapsed }" /></button>
-      <button v-if="inspection?.latest" :aria-expanded="!inspectionCollapsed" :title="`最近巡检发现 ${inspectionIssueTotal} 项异常`" @click="toggleInspectionCollapsed"><ShieldCheck :size="14" />AI 巡检结论<span :class="inspectionGradeBadge">{{ inspection.latest.score ?? '—' }} · {{ inspectionGradeLabel }}</span><ChevronDown :size="13" :class="{ 'rotate-180': !inspectionCollapsed }" /></button>
+      <span class="service-live-count"><span class="status-dot bg-status-ok"></span>{{ tUi("{0} / {1} 容器运行中", [runningContainerCount, containerCount]) }}</span>
+      <button :aria-expanded="!metricsCollapsed" @click="toggleMetricsCollapsed"><Gauge :size="14" />{{ tUi("项目指标") }}<ChevronDown :size="13" :class="{ 'rotate-180': !metricsCollapsed }" /></button>
+      <button v-if="inspection?.latest" :aria-expanded="!inspectionCollapsed" :title="tUi(&quot;最近巡检发现 {0} 项异常&quot;, [inspectionIssueTotal])" @click="toggleInspectionCollapsed"><ShieldCheck :size="14" />{{ tUi("AI 巡检结论") }}<span :class="inspectionGradeBadge">{{ inspection.latest.score ?? '—' }} · {{ tUi(inspectionGradeLabel) }}</span><ChevronDown :size="13" :class="{ 'rotate-180': !inspectionCollapsed }" /></button>
     </div>
     <!-- AI 巡检结论卡:可折叠;折叠时保留一行概要(分数 + 异常项计数) -->
     <section v-if="inspection?.latest && !inspectionCollapsed" class="card p-4">
       <div class="flex items-center gap-3">
-        <h2 class="min-w-0 flex-1 text-sm font-medium">最近一次巡检 · {{ inspection.latest.hostName || '历史报告未记录节点' }}</h2>
+        <h2 class="min-w-0 flex-1 text-sm font-medium">{{ tUi("最近一次巡检 · {0}", [inspection.latest.hostName || tUi("历史报告未记录节点")]) }}</h2>
         <template v-if="!inspectionCollapsed">
-          <button class="btn-secondary shrink-0 btn-sm" @click="askAgentReviewInspection"><Bot class="h-3.5 w-3.5" />让 Agent 分析</button>
-          <button class="btn-primary shrink-0 btn-sm" @click="router.push('/inspection')">查看巡检</button>
+          <button class="btn-secondary shrink-0 btn-sm" @click="askAgentReviewInspection"><Bot class="h-3.5 w-3.5" />{{ tUi("让 Agent 分析") }}</button>
+          <button class="btn-primary shrink-0 btn-sm" @click="router.push('/inspection')">{{ tUi("查看巡检") }}</button>
         </template>
       </div>
-      <button v-if="!inspectionCollapsed" class="mt-3 flex w-full min-w-0 items-start gap-3 text-left" @click="router.push('/inspection')" title="查看完整巡检报告">
+      <button v-if="!inspectionCollapsed" class="mt-3 flex w-full min-w-0 items-start gap-3 text-left" @click="router.push('/inspection')" :title='tUi("查看完整巡检报告")'>
         <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl border font-mono text-lg font-semibold" :class="inspectionTileClass">{{ inspection.latest.score ?? '—' }}</span>
         <span class="min-w-0 flex-1">
           <span class="flex flex-wrap items-center gap-2">
-            <span class="text-sm font-medium text-surface-100">AI 巡检:{{ inspectionGradeLabel }}</span>
-            <span class="count-badge" :class="inspectionGradeBadge">{{ inspection.latest.grade === 'healthy' ? '无需处理' : inspectionGradeLabel }}</span>
+            <span class="text-sm font-medium text-surface-100">{{ tUi("AI 巡检:{0}", [tUi(inspectionGradeLabel)]) }}</span>
+            <span class="count-badge" :class="inspectionGradeBadge">{{ inspection.latest.grade === 'healthy' ? tUi("无需处理") : inspectionGradeLabel }}</span>
           </span>
-          <span class="mt-1 block truncate text-sm text-surface-300">{{ inspection.latest.summary || '最近一次巡检' }}</span>
+          <span class="mt-1 block truncate text-sm text-surface-300">{{ inspection.latest.summary || tUi("最近一次巡检") }}</span>
           <span class="mt-0.5 block text-xs text-muted">{{ inspection.latest.createdAt ? formatInspectionTime(inspection.latest.createdAt) : '' }}</span>
         </span>
       </button>
@@ -48,42 +48,42 @@
     <!-- 指标条:可折叠;折叠时保留一行概要 -->
     <section v-if="store.projects.length && !metricsCollapsed" class="card p-3">
       <div v-if="!metricsCollapsed" class="metric-grid service-metrics mt-3">
-        <MetricTile interactive title="已纳管项目" :value="managedCount" :sub="`共 ${store.projects.length} 个项目`" :icon="Boxes" :active="filter === 'managed'" :aria-pressed="filter === 'managed'" @click="filter = filter === 'managed' ? 'all' : 'managed'" />
-        <MetricTile interactive title="健康运行" :value="healthyCount" sub="项目状态正常" :icon="CircleCheckBig" tone="text-status-ok" :active="filter === 'running'" :aria-pressed="filter === 'running'" @click="filter = filter === 'running' ? 'all' : 'running'" />
-        <MetricTile interactive title="需要关注" :value="attentionCount" sub="故障或与运行意图不符" :icon="AlertTriangle" tone="text-status-warn" :active="filter === 'attention'" :aria-pressed="filter === 'attention'" @click="filter = filter === 'attention' ? 'all' : 'attention'" />
-        <MetricTile interactive title="运行中容器" :value="`${runningContainerCount} / ${containerCount}`" :sub="`${stoppedContainerCount} 个未运行`" :icon="Container" :active="filter === 'stopped'" :aria-pressed="filter === 'stopped'" @click="filter = filter === 'stopped' ? 'all' : 'stopped'" />
-        <MetricTile title="健康分数" :value="healthScore" sub="停机与维护不计入评分" :icon="Gauge" :tone="healthTone" />
+        <MetricTile interactive :title='tUi("已纳管项目")' :value="managedCount" :sub="tUi(&quot;共 {0} 个项目&quot;, [store.projects.length])" :icon="Boxes" :active="filter === 'managed'" :aria-pressed="filter === 'managed'" @click="filter = filter === 'managed' ? 'all' : 'managed'" />
+        <MetricTile interactive :title='tUi("健康运行")' :value="healthyCount" :sub='tUi("项目状态正常")' :icon="CircleCheckBig" tone="text-status-ok" :active="filter === 'running'" :aria-pressed="filter === 'running'" @click="filter = filter === 'running' ? 'all' : 'running'" />
+        <MetricTile interactive :title='tUi("需要关注")' :value="attentionCount" :sub='tUi("故障或与运行意图不符")' :icon="AlertTriangle" tone="text-status-warn" :active="filter === 'attention'" :aria-pressed="filter === 'attention'" @click="filter = filter === 'attention' ? 'all' : 'attention'" />
+        <MetricTile interactive :title='tUi("运行中容器")' :value="`${runningContainerCount} / ${containerCount}`" :sub="tUi(&quot;{0} 个未运行&quot;, [stoppedContainerCount])" :icon="Container" :active="filter === 'stopped'" :aria-pressed="filter === 'stopped'" @click="filter = filter === 'stopped' ? 'all' : 'stopped'" />
+        <MetricTile :title='tUi("健康分数")' :value="healthScore" :sub='tUi("停机与维护不计入评分")' :icon="Gauge" :tone="healthTone" />
       </div>
     </section>
-    <div v-if="store.projects.length" class="service-filter-views" role="group" aria-label="常用服务筛选">
-      <button v-for="view in quickFilters" :key="view.value" :aria-pressed="filter === view.value" @click="filter = view.value"><component :is="view.icon" class="h-3.5 w-3.5" />{{ view.label }}<span>{{ view.count }}</span></button>
+    <div v-if="store.projects.length" class="service-filter-views" role="group" :aria-label='tUi("常用服务筛选")'>
+      <button v-for="view in quickFilters" :key="view.value" :aria-pressed="filter === view.value" @click="filter = view.value"><component :is="view.icon" class="h-3.5 w-3.5" />{{ tUi(view.label) }}<span>{{ view.count }}</span></button>
     </div>
     <div v-if="store.projects.length" class="toolbar-panel service-toolbar">
-      <label class="search-field"><Search class="h-4 w-4" /><input v-model="searchQuery" type="search" aria-label="搜索服务项目" placeholder="搜索项目、容器、镜像或路径" /></label>
-      <select v-model="filter" class="input sm:w-40" aria-label="状态筛选"><option value="all">全部项目</option><option value="attention">需要关注</option><option value="running">健康运行</option><option value="stopped">已停止</option><option value="managed">已纳管</option><option value="unmanaged">未纳管</option><option value="favorites">仅收藏</option></select>
-      <select v-model="groupFilter" class="input sm:w-40" aria-label="项目分组筛选"><option value="">全部分组</option><option value="ungrouped">未分组</option><option v-for="group in projectGroups.groups" :key="group.id" :value="group.id">{{ group.name }}</option></select><button class="btn-ghost btn-sm" @click="groupsOpen = true">管理分组</button>
-      <select v-model="sort" class="input sm:w-40" aria-label="项目排序"><option value="priority">异常与收藏优先</option><option value="name">按项目名称</option><option value="owner">按项目归属</option></select>
-      <button class="btn-ghost btn-sm" :disabled="!expandedIds.size" @click="collapseAll">全部收起</button>
-      <label class="service-select-all"><input type="checkbox" :checked="allVisibleSelected" :indeterminate="someVisibleSelected && !allVisibleSelected" :disabled="busy || !visibleManagedProjects.length" @change="toggleAllVisible" />选择当前</label>
-      <span class="ml-auto whitespace-nowrap text-muted" role="status" aria-live="polite">显示 {{ visibleProjects.length }} / {{ store.projects.length }}</span>
+      <label class="search-field"><Search class="h-4 w-4" /><input v-model="searchQuery" type="search" :aria-label='tUi("搜索服务项目")' :placeholder='tUi("搜索项目、容器、镜像或路径")' /></label>
+      <select v-model="filter" class="input sm:w-40" :aria-label='tUi("状态筛选")'><option value="all">{{ tUi("全部项目") }}</option><option value="attention">{{ tUi("需要关注") }}</option><option value="running">{{ tUi("健康运行") }}</option><option value="stopped">{{ tUi("已停止") }}</option><option value="managed">{{ tUi("已纳管") }}</option><option value="unmanaged">{{ tUi("未纳管") }}</option><option value="favorites">{{ tUi("仅收藏") }}</option></select>
+      <select v-model="groupFilter" class="input sm:w-40" :aria-label='tUi("项目分组筛选")'><option value="">{{ tUi("全部分组") }}</option><option value="ungrouped">{{ tUi("未分组") }}</option><option v-for="group in projectGroups.groups" :key="group.id" :value="group.id">{{ group.name }}</option></select><button class="btn-ghost btn-sm" @click="groupsOpen = true">{{ tUi("管理分组") }}</button>
+      <select v-model="sort" class="input sm:w-40" :aria-label='tUi("项目排序")'><option value="priority">{{ tUi("异常与收藏优先") }}</option><option value="name">{{ tUi("按项目名称") }}</option><option value="owner">{{ tUi("按项目归属") }}</option></select>
+      <button class="btn-ghost btn-sm" :disabled="!expandedIds.size" @click="collapseAll">{{ tUi("全部收起") }}</button>
+      <label class="service-select-all"><input type="checkbox" :checked="allVisibleSelected" :indeterminate="someVisibleSelected && !allVisibleSelected" :disabled="busy || !visibleManagedProjects.length" @change="toggleAllVisible" />{{ tUi("选择当前") }}</label>
+      <span class="ml-auto whitespace-nowrap text-muted" role="status" aria-live="polite">{{ tUi("显示 {0} / {1}", [visibleProjects.length, store.projects.length]) }}</span>
     </div>
-    <div v-if="searchQuery || filter !== 'all' || groupFilter" class="filter-summary" role="group" aria-label="当前服务筛选">
-      <span>正在筛选</span><button v-if="groupFilter" class="filter-chip" @click="groupFilter = ''">{{ projectGroups.groups.find(g => g.id === groupFilter)?.name || '未分组' }} ×</button>
-      <button v-if="searchQuery" class="filter-chip" aria-label="清除搜索关键词" @click="searchQuery = ''"><Search class="h-3 w-3 shrink-0" /><span>{{ searchQuery }}</span><X class="h-3 w-3 shrink-0" /></button>
-      <button v-if="filter !== 'all'" class="filter-chip" aria-label="清除状态筛选" @click="filter = 'all'"><span>{{ filterLabels[filter] }}</span><X class="h-3 w-3" /></button>
-      <button class="filter-reset" @click="resetFilters">重置筛选</button>
+    <div v-if="searchQuery || filter !== 'all' || groupFilter" class="filter-summary" role="group" :aria-label='tUi("当前服务筛选")'>
+      <span>{{ tUi("正在筛选") }}</span><button v-if="groupFilter" class="filter-chip" @click="groupFilter = ''">{{ projectGroups.groups.find(g => g.id === groupFilter)?.name || tUi("未分组") }} ×</button>
+      <button v-if="searchQuery" class="filter-chip" :aria-label='tUi("清除搜索关键词")' @click="searchQuery = ''"><Search class="h-3 w-3 shrink-0" /><span>{{ searchQuery }}</span><X class="h-3 w-3 shrink-0" /></button>
+      <button v-if="filter !== 'all'" class="filter-chip" :aria-label='tUi("清除状态筛选")' @click="filter = 'all'"><span>{{ tUi(filterLabels[filter]) }}</span><X class="h-3 w-3" /></button>
+      <button class="filter-reset" @click="resetFilters">{{ tUi("重置筛选") }}</button>
     </div>
-    <p v-if="focusedOutsideFilter" class="text-xs text-muted" role="status">定位项目不在当前筛选中，已临时显示在列表首位；原筛选条件仍然保留。</p>
+    <p v-if="focusedOutsideFilter" class="text-xs text-muted" role="status">{{ tUi("定位项目不在当前筛选中，已临时显示在列表首位；原筛选条件仍然保留。") }}</p>
     <BatchOperationsBar v-if="selectedProjects.length" :selected-count="selectedProjects.length" :hidden-count="hiddenSelectedCount" :can-pull="selectedProjects.every(project => project.editable)" :busy="operationLocked" @run="runBatch" @clear="selectedIds = []" />
-    <ConfirmDialog :show="batchConfirmation.show" :title="'批量' + actionLabel(batchConfirmation.action)" :message="batchConfirmationMessage" tone="warning" :confirm-text="'确认' + actionLabel(batchConfirmation.action)" :busy="batchSubmitting" @confirm="confirmBatch" @cancel="batchConfirmation.show = false" />
-    <ConfirmDialog :show="closeReceiptConfirmation" :title="pendingSource ? '关闭未接收的源码部署请求' : '关闭未接收的批量请求'" message="服务器会先查询原任务。已经接收的任务只返回原记录；尚未接收时会保存关闭记录，阻止迟到请求再执行。这不会取消已经接收或正在运行的任务。" tone="warning" confirm-text="核查并关闭未接收请求" :busy="receiptClosing" @confirm="closeBatchReceipt" @cancel="closeReceiptConfirmation = false" />
-    <ConfirmDialog :show="!!restartTarget" title="重启项目" :message="`确认重启 ${restartTarget?.projectName || ''}?`" tone="warning" confirm-text="重启" @confirm="confirmKeyboardRestart" @cancel="restartTarget = null" />
-    <Skeleton v-if="store.loading && !store.projects.length" variant="cards" :rows="4" label="服务列表加载中" class="flex-1" />
-    <EmptyState v-else-if="!store.projects.length && !store.error" icon="Boxes" title="暂未发现 Compose 项目" description="可重新扫描当前节点，或从应用市场部署第一个应用。" action-label="重新扫描" @action="refresh" />
-    <EmptyState v-else-if="store.projects.length && !visibleProjects.length" icon="Search" title="没有匹配当前条件的项目" description="调整搜索关键词或筛选条件后重试" action-label="清除筛选" class="flex-1" @action="resetFilters" />
+    <ConfirmDialog :show="batchConfirmation.show" :title="tUi('批量' + actionLabel(batchConfirmation.action))" :message="tUi(batchConfirmationMessage)" tone="warning" :confirm-text="tUi('确认' + actionLabel(batchConfirmation.action))" :busy="batchSubmitting" @confirm="confirmBatch" @cancel="batchConfirmation.show = false" />
+    <ConfirmDialog :show="closeReceiptConfirmation" :title="pendingSource ? tUi(&quot;关闭未接收的源码部署请求&quot;) : tUi(&quot;关闭未接收的批量请求&quot;)" :message='tUi("服务器会先查询原任务。已经接收的任务只返回原记录；尚未接收时会保存关闭记录，阻止迟到请求再执行。这不会取消已经接收或正在运行的任务。")' tone="warning" :confirm-text='tUi("核查并关闭未接收请求")' :busy="receiptClosing" @confirm="closeBatchReceipt" @cancel="closeReceiptConfirmation = false" />
+    <ConfirmDialog :show="!!restartTarget" :title='tUi("重启项目")' :message="tUi(&quot;确认重启 {0}?&quot;, [restartTarget?.projectName || ''])" tone="warning" :confirm-text='tUi("重启")' @confirm="confirmKeyboardRestart" @cancel="restartTarget = null" />
+    <Skeleton v-if="store.loading && !store.projects.length" variant="cards" :rows="4" :label='tUi("服务列表加载中")' class="flex-1" />
+    <EmptyState v-else-if="!store.projects.length && !store.error" icon="Boxes" :title='tUi("暂未发现 Compose 项目")' :description='tUi("可重新扫描当前节点，或从应用市场部署第一个应用。")' :action-label='tUi("重新扫描")' @action="refresh" />
+    <EmptyState v-else-if="store.projects.length && !visibleProjects.length" icon="Search" :title='tUi("没有匹配当前条件的项目")' :description='tUi("调整搜索关键词或筛选条件后重试")' :action-label='tUi("清除筛选")' class="flex-1" @action="resetFilters" />
     <div v-else class="flex-1 space-y-4">
       <section v-for="group in groupedProjects" :key="group.id" class="service-project-group">
-        <header class="service-group-heading"><button class="service-group-toggle" :aria-expanded="groupOpen(group)" @click="toggleGroup(group.id)"><ChevronDown :size="16" :class="{ '-rotate-90': !groupOpen(group) }" /><strong>{{ group.name }}</strong><span>{{ group.projects.length }} 个项目</span></button><button v-if="group.projects.some(hasAttention)" class="text-status-warn text-xs" @click="filter = 'attention'; groupFilter = group.id || 'ungrouped'">{{ group.projects.filter(hasAttention).length }} 项需关注</button></header>
+        <header class="service-group-heading"><button class="service-group-toggle" :aria-expanded="groupOpen(group)" @click="toggleGroup(group.id)"><ChevronDown :size="16" :class="{ '-rotate-90': !groupOpen(group) }" /><strong>{{ group.id ? group.name : tUi("未分组") }}</strong><span>{{ tUi("{0} 个项目", [group.projects.length]) }}</span></button><button v-if="group.projects.some(hasAttention)" class="text-status-warn text-xs" @click="filter = 'attention'; groupFilter = group.id || 'ungrouped'">{{ tUi("{0} 项需关注", [group.projects.filter(hasAttention).length]) }}</button></header>
         <div v-if="groupOpen(group)" class="service-group-content space-y-3">
       <ServiceProjectCard
         v-for="project in group.projects" :key="project.id" :project="project"
@@ -96,7 +96,7 @@
     </div>
     <ProjectGroupsModal :show="groupsOpen" :projects="store.projects" :selected-ids="selectedIds" :host-id="hosts.activeHostId" @close="groupsOpen = false" @changed="refresh" />
     <StandaloneContainersPanel :host-id="hosts.activeHostId" @refresh="refresh(true)" />
-    <OperationOutputDrawer v-if="output.open" :label="actionLabel(output.action)" :action="output.action" :context-valid="output.hostId === hosts.activeHostId" :name="output.name" :text="output.text" :project-id="output.projectId" :exit-code="output.exitCode" :failure-reason="output.failureReason" :running="output.running" :batch-tasks="batchTasks" :batch-progress="batchProgress" :completed-count="completedBatchTasks" :receipt-message="batchReceiptMessage" :querying="jobQuerying || batchSubmitting || sourceSubmitting || receiptClosing" :can-close-receipt="canCloseReceipt" @close-receipt="closeReceiptConfirmation = true" @query="retryJobRead" @close="closeOutput" @diagnose="openDiagnosisForOutput" @inspect="inspectOutputProject" @logs="openOutputTool('logs')" @review="openOutputTool('compose')" />
+    <OperationOutputDrawer v-if="output.open" :label="tUi(actionLabel(output.action))" :action="output.action" :context-valid="output.hostId === hosts.activeHostId" :name="output.name" :text="output.text" :project-id="output.projectId" :exit-code="output.exitCode" :failure-reason="output.failureReason" :running="output.running" :batch-tasks="batchTasks" :batch-progress="batchProgress" :completed-count="completedBatchTasks" :receipt-message="batchReceiptMessage" :querying="jobQuerying || batchSubmitting || sourceSubmitting || receiptClosing" :can-close-receipt="canCloseReceipt" @close-receipt="closeReceiptConfirmation = true" @query="retryJobRead" @close="closeOutput" @diagnose="openDiagnosisForOutput" @inspect="inspectOutputProject" @logs="openOutputTool('logs')" @review="openOutputTool('compose')" />
     <ProjectEnvModal v-if="envProject" :project="envProject" @close="closeEnv" @refresh="refresh" @apply="handleEnvApply" />
     <AIDiagnosisModal v-if="diagnosis" :open="!!diagnosis" :project-id="diagnosis.projectId" :project-name="diagnosis.projectName" :container-id="diagnosis.containerId" :raw-logs="diagnosis.rawLogs" :env-keys="diagnosis.envKeys" :failed-command="diagnosis.failedCommand" :exit-code="diagnosis.exitCode" :env-editable="diagnosis.envEditable" @close="diagnosis = null" />
     <ProjectActivityDrawer v-if="activityProject" :project="activityProject" @close="activityProject = null" @restored="handleRestored" />
@@ -107,6 +107,10 @@
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../i18n/index.js';
+
+import { msg as tUi } from '../i18n/index.js';
+
 import { useProjectGroupsStore } from '../stores/project-groups.js';
 import ProjectGroupsModal from '../components/services/ProjectGroupsModal.vue';
 import { useResourceTree } from '../composables/useResourceTree.js';
@@ -192,7 +196,7 @@ watch(metricsCollapsed, (value) => {
 });
 function toggleInspectionCollapsed() { inspectionCollapsed.value = !inspectionCollapsed.value; }
 function toggleMetricsCollapsed() { metricsCollapsed.value = !metricsCollapsed.value; }
-const lastUpdated = computed(() => store.lastLoadedAt ? new Date(store.lastLoadedAt).toLocaleTimeString('zh-CN', { hour12: false }) : '');
+const lastUpdated = computed(() => store.lastLoadedAt ? new Date(store.lastLoadedAt).toLocaleTimeString(uiLocale(), { hour12: false }) : '');
 const inspectionGradeBadge = computed(() => {
   const grade = inspection.value?.latest?.grade;
   return { healthy: 'text-status-ok', attention: 'text-status-warn', degraded: 'text-status-warn', critical: 'text-status-error' }[grade] || 'text-surface-400';
@@ -209,7 +213,7 @@ function formatInspectionTime(value) {
   if (!value) return '';
   const time = value.includes('T') ? new Date(value) : new Date(`${value.replace(' ', 'T')}Z`);
   if (Number.isNaN(time.getTime())) return value;
-  return `上次巡检 ${time.toLocaleString('zh-CN', { hour12: false })}`;
+  return `上次巡检 ${time.toLocaleString(uiLocale(), { hour12: false })}`;
 }
 async function loadInspection() {
   if (inspectionLoading.value) return;

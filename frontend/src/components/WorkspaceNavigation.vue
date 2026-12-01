@@ -1,36 +1,38 @@
 <template>
-  <nav class="workspace-navigation" aria-label="页面导航" :aria-busy="loading">
-    <div class="navigation-controls" role="group" aria-label="浏览历史">
-      <button class="navigation-back" :disabled="!backTarget || loading" :aria-label="backLabel" :title="backLabel" @click="goBack">
-        <ArrowLeft class="h-4 w-4" /><span>返回</span><span v-if="backTarget" class="navigation-back-name">{{ pageDetails(backTarget).label }}</span>
+  <nav class="workspace-navigation" :aria-label='tUi("页面导航")' :aria-busy="loading">
+    <div class="navigation-controls" role="group" :aria-label='tUi("浏览历史")'>
+      <button class="navigation-back" :disabled="!backTarget || loading" :aria-label="tUi(backLabel)" :title="tUi(backLabel)" @click="goBack">
+        <ArrowLeft class="h-4 w-4" /><span>{{ tUi("返回") }}</span><span v-if="backTarget" class="navigation-back-name">{{ tUi(pageDetails(backTarget).label) }}</span>
       </button>
-      <button class="navigation-forward" :disabled="!forwardTarget || loading" :aria-label="forwardLabel" :title="forwardLabel" @click="router.forward()"><ArrowRight class="h-4 w-4" /></button>
+      <button class="navigation-forward" :disabled="!forwardTarget || loading" :aria-label="tUi(forwardLabel)" :title="tUi(forwardLabel)" @click="router.forward()"><ArrowRight class="h-4 w-4" /></button>
     </div>
     <span class="navigation-divider" aria-hidden="true"></span>
     <ol class="navigation-breadcrumbs">
-      <li class="navigation-home"><router-link to="/dashboard" aria-label="返回运维总览" title="运维总览"><House class="h-3.5 w-3.5" /></router-link><ChevronRight class="h-3 w-3" aria-hidden="true" /></li>
-      <li v-if="parent && route.name !== 'dashboard'" class="navigation-parent"><router-link :to="parent.fullPath">{{ pageDetails(parent).label }}</router-link><ChevronRight class="h-3 w-3" aria-hidden="true" /></li>
-      <li v-else-if="route.name !== 'dashboard'" class="navigation-parent"><span>{{ page.group }}</span><ChevronRight class="h-3 w-3" aria-hidden="true" /></li>
-      <li class="navigation-current" aria-current="page" :title="page.label">{{ page.label }}</li>
+      <li class="navigation-home"><router-link to="/dashboard" :aria-label='tUi("返回运维总览")' :title='tUi("运维总览")'><House class="h-3.5 w-3.5" /></router-link><ChevronRight class="h-3 w-3" aria-hidden="true" /></li>
+      <li v-if="parent && route.name !== 'dashboard'" class="navigation-parent"><router-link :to="parent.fullPath">{{ tUi(pageDetails(parent).label) }}</router-link><ChevronRight class="h-3 w-3" aria-hidden="true" /></li>
+      <li v-else-if="route.name !== 'dashboard'" class="navigation-parent"><span>{{ tUi(page.group) }}</span><ChevronRight class="h-3 w-3" aria-hidden="true" /></li>
+      <li class="navigation-current" aria-current="page" :title="tUi(page.label)">{{ tUi(page.label) }}</li>
     </ol>
     <ReturnLink :exclude-path="backTarget?.path" class="ml-auto hidden lg:block" />
-    <span class="sr-only" role="status" aria-live="polite">{{ loading ? '正在打开页面' : page.label }}</span>
+    <span class="sr-only" role="status" aria-live="polite">{{ loading ? tUi("正在打开页面") : tUi(page.label) }}</span>
     <span v-if="loading" class="navigation-progress" aria-hidden="true"></span>
   </nav>
   <div v-if="navigationError" class="navigation-error" role="alert">
     <div class="min-w-0 flex-1">
-      <p class="font-medium">未能打开「{{ navigationError.label }}」</p>
-      <p class="mt-1 text-xs leading-5">页面加载失败。可重试打开，或在新标签页打开目标；未保存内容仍留在当前页面。</p>
+      <p class="font-medium">{{ tUi("未能打开「{0}」", [tUi(navigationError.label)]) }}</p>
+      <p class="mt-1 text-xs leading-5">{{ tUi("页面加载失败。可重试打开，或在新标签页打开目标；未保存内容仍留在当前页面。") }}</p>
     </div>
     <div class="navigation-error-actions">
-      <button class="btn-secondary" :disabled="retrying || loading" @click="retryNavigation">{{ retrying ? '正在重试…' : '重试打开' }}</button>
-      <a class="btn-ghost" :href="router.resolve(navigationError.fullPath).href" target="_blank" rel="noopener noreferrer">新标签页打开</a>
-      <button class="btn-ghost" :disabled="retrying" @click="navigationError = null">关闭提示</button>
+      <button class="btn-secondary" :disabled="retrying || loading" @click="retryNavigation">{{ retrying ? tUi("正在重试…") : tUi("重试打开") }}</button>
+      <a class="btn-ghost" :href="router.resolve(navigationError.fullPath).href" target="_blank" rel="noopener noreferrer">{{ tUi("新标签页打开") }}</a>
+      <button class="btn-ghost" :disabled="retrying" @click="navigationError = null">{{ tUi("关闭提示") }}</button>
     </div>
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import ReturnLink from './common/ReturnLink.vue';
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -78,8 +80,8 @@ const removeError = router.onError((_error, to) => {
   if (latestDestination && to !== latestDestination) return;
   finishNavigation();
 });
-watch(() => route.fullPath, () => {
-  document.title = `${page.value.label} · ComposeOps`;
+watch(() => [route.fullPath, tUi(page.value.label)], () => {
+  document.title = `${tUi(page.value.label)} · ComposeOps`;
 }, { immediate: true });
 onBeforeUnmount(() => {
   recovery.reset();

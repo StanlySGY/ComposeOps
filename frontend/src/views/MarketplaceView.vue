@@ -2,74 +2,71 @@
   <div class="marketplace-view" :aria-busy="loading || (statsLoading && !statsLoaded)">
     <header class="page-header market-intro">
       <div class="market-intro-copy">
-        <h1>应用市场</h1>
-        <p class="page-subtitle">让好的应用，成为你的下一项服务。</p>
-        <p class="market-intro-note">浏览模板 · 按需配置 · 确认部署</p>
+        <h1>{{ tUi("应用市场") }}</h1>
+        <p class="page-subtitle">{{ tUi("让好的应用，成为你的下一项服务。") }}</p>
+        <p class="market-intro-note">{{ tUi("浏览模板 · 按需配置 · 确认部署") }}</p>
 <div class="page-actions page-actions-market">
-        <button @click="openAgentRecommend" class="btn-secondary"><Bot class="w-4 h-4" />让 Agent 推荐</button>
-        <button @click="openAiDiscover" class="btn-secondary" :disabled="aiDiscovering"><Sparkles class="w-4 h-4" :class="{ 'animate-pulse': aiDiscovering }" />{{ aiDiscovering ? 'AI 查找中...' : 'AI 找应用' }}</button>
+        <button @click="openAgentRecommend" class="btn-secondary"><Bot class="w-4 h-4" />{{ tUi("让 Agent 推荐") }}</button>
+        <button @click="openAiDiscover" class="btn-secondary" :disabled="aiDiscovering"><Sparkles class="w-4 h-4" :class="{ 'animate-pulse': aiDiscovering }" />{{ aiDiscovering ? tUi("AI 查找中...") : tUi("AI 找应用") }}</button>
         <button @click="openCreate" class="btn-primary" :disabled="savingTemplate">
-          <span class="icon">+</span>
-          创建模板
-          <span v-if="hasCreateDraft" class="market-draft-dot" aria-label="有未保存草稿" />
+          <span class="icon">+</span> {{ tUi("创建模板") }} <span v-if="hasCreateDraft" class="market-draft-dot" :aria-label='tUi("有未保存草稿")' />
         </button>
       </div>
       </div>
       <SceneIllustration kind="applications" class="market-intro-art" :min-width="768" sizes="240px" eager />
     </header>
 
-    <button v-if="lastDeployment" class="market-last-deploy" @click="restoreDeployment"><Rocket :size="16" /><span>查看上次部署 · {{ lastDeployment.template.name }}<small>{{ lastDeployment.record.context.hostName }} · {{ lastDeployment.record.context.projectName }}</small></span><span aria-hidden="true">→</span></button>
+    <button v-if="lastDeployment" class="market-last-deploy" @click="restoreDeployment"><Rocket :size="16" /><span>{{ tUi("查看上次部署 · {0}", [lastDeployment.template.name]) }}<small>{{ lastDeployment.record.context.hostName }} · {{ lastDeployment.record.context.projectName }}</small></span><span aria-hidden="true">→</span></button>
 
-    <p v-if="saveNotice" class="market-write-notice" :data-state="saveNotice.state" :role="saveNotice.state === 'error' ? 'alert' : 'status'"><LoaderCircle v-if="saveNotice.state === 'pending'" :size="15" class="animate-spin" /><span>{{ saveNotice.message }}</span><button v-if="saveNotice.state !== 'pending'" class="icon-btn" aria-label="关闭模板保存提示" @click="saveNotice = null"><X :size="14" /></button></p>
+    <p v-if="saveNotice" class="market-write-notice" :data-state="saveNotice.state" :role="saveNotice.state === 'error' ? 'alert' : 'status'"><LoaderCircle v-if="saveNotice.state === 'pending'" :size="15" class="animate-spin" /><span>{{ tUi(saveNotice.message) }}</span><button v-if="saveNotice.state !== 'pending'" class="icon-btn" :aria-label='tUi("关闭模板保存提示")' @click="saveNotice = null"><X :size="14" /></button></p>
 
-    <p v-if="deleteNotice" class="market-write-notice" :data-state="deleteNotice.state" :role="deleteNotice.state === 'error' ? 'alert' : 'status'"><LoaderCircle v-if="deleteNotice.state === 'pending'" :size="15" class="animate-spin" /><span>{{ deleteNotice.message }}</span><button v-if="deleteNotice.state !== 'pending'" class="icon-btn" aria-label="关闭模板删除提示" @click="deleteNotice = null"><X :size="14" /></button></p>
+    <p v-if="deleteNotice" class="market-write-notice" :data-state="deleteNotice.state" :role="deleteNotice.state === 'error' ? 'alert' : 'status'"><LoaderCircle v-if="deleteNotice.state === 'pending'" :size="15" class="animate-spin" /><span>{{ tUi(deleteNotice.message) }}</span><button v-if="deleteNotice.state !== 'pending'" class="icon-btn" :aria-label='tUi("关闭模板删除提示")' @click="deleteNotice = null"><X :size="14" /></button></p>
 
-    <section class="market-browser" aria-label="查找应用模板">
+    <section class="market-browser" :aria-label='tUi("查找应用模板")'>
       <div class="filter-bar">
         <div class="search-box">
           <Search class="search-icon" aria-hidden="true" />
-          <input v-model="searchQuery" type="text" aria-label="搜索应用模板" placeholder="搜索应用名称或用途…" maxlength="200" class="input search-input" @input="handleSearch" />
-          <button v-if="searchQuery" class="search-clear" aria-label="清空模板搜索" @click="clearSearch"><X class="h-4 w-4" /></button>
+          <input v-model="searchQuery" type="text" :aria-label='tUi("搜索应用模板")' :placeholder='tUi("搜索应用名称或用途…")' maxlength="200" class="input search-input" @input="handleSearch" />
+          <button v-if="searchQuery" class="search-clear" :aria-label='tUi("清空模板搜索")' @click="clearSearch"><X class="h-4 w-4" /></button>
         </div>
-        <select v-model="selectedCategory" @change="changeFilters" class="input filter-select" aria-label="筛选模板分类">
-          <option value="all">全部分类</option><option v-if="selectedCategory !== 'all' && !stats.categories.includes(selectedCategory)" :value="selectedCategory">{{ categoryLabel(selectedCategory) }}</option>
-          <option v-for="cat in stats.categories" :key="cat" :value="cat">{{ categoryLabel(cat) }}</option>
+        <select v-model="selectedCategory" @change="changeFilters" class="input filter-select" :aria-label='tUi("筛选模板分类")'>
+          <option value="all">{{ tUi("全部分类") }}</option><option v-if="selectedCategory !== 'all' && !stats.categories.includes(selectedCategory)" :value="selectedCategory">{{ tUi(categoryLabel(selectedCategory)) }}</option>
+          <option v-for="cat in stats.categories" :key="cat" :value="cat">{{ tUi(categoryLabel(cat)) }}</option>
         </select>
       </div>
       <div class="market-scope-row">
-        <div class="source-filters" role="group" aria-label="筛选模板来源">
-          <button class="scope-chip" :aria-pressed="selectedSource === 'all'" @click="filterBySource('all')">全部模板</button>
-          <button class="scope-chip" :aria-pressed="selectedSource === 'builtin'" @click="filterBySource('builtin')">内置模板 <span v-if="statsLoaded">{{ stats.totalBuiltin }}</span></button>
-          <button v-if="stats.communityAvailable || selectedSource === 'community'" class="scope-chip" :aria-pressed="selectedSource === 'community'" @click="filterBySource('community')">社区模板 <span v-if="statsLoaded">{{ stats.totalCommunity }}</span></button>
-          <button class="scope-chip" :aria-pressed="selectedSource === 'custom'" @click="filterBySource('custom')">自定义模板 <span v-if="statsLoaded">{{ stats.totalCustom }}</span></button>
+        <div class="source-filters" role="group" :aria-label='tUi("筛选模板来源")'>
+          <button class="scope-chip" :aria-pressed="selectedSource === 'all'" @click="filterBySource('all')">{{ tUi("全部模板") }}</button>
+          <button class="scope-chip" :aria-pressed="selectedSource === 'builtin'" @click="filterBySource('builtin')">{{ tUi("内置模板") }} <span v-if="statsLoaded">{{ stats.totalBuiltin }}</span></button>
+          <button v-if="stats.communityAvailable || selectedSource === 'community'" class="scope-chip" :aria-pressed="selectedSource === 'community'" @click="filterBySource('community')">{{ tUi("社区模板") }} <span v-if="statsLoaded">{{ stats.totalCommunity }}</span></button>
+          <button class="scope-chip" :aria-pressed="selectedSource === 'custom'" @click="filterBySource('custom')">{{ tUi("自定义模板") }} <span v-if="statsLoaded">{{ stats.totalCustom }}</span></button>
         </div>
-        <button class="scope-chip favorites-filter" :aria-pressed="onlyFavorites" @click="filterFavorites"><Star class="h-3.5 w-3.5" :fill="onlyFavorites ? 'currentColor' : 'none'" />我的收藏 <span v-if="statsLoaded">{{ stats.totalFavorites }}</span></button>
+        <button class="scope-chip favorites-filter" :aria-pressed="onlyFavorites" @click="filterFavorites"><Star class="h-3.5 w-3.5" :fill="onlyFavorites ? 'currentColor' : 'none'" />{{ tUi("我的收藏") }} <span v-if="statsLoaded">{{ stats.totalFavorites }}</span></button>
       </div>
     </section>
-    <p v-if="statsLoading && !statsLoaded" class="sr-only" role="status">正在加载应用市场统计</p>
-    <p v-if="statsError" class="alert-error" role="alert">
-      应用市场统计加载失败：{{ statsError }}<span v-if="statsLoaded">，以下显示的是上次成功读取的数据。</span><span v-else>，统计数据暂不可用。</span>
-      <button type="button" class="ml-2 underline underline-offset-2" @click="loadStats">重试统计</button>
+    <p v-if="statsLoading && !statsLoaded" class="sr-only" role="status">{{ tUi("正在加载应用市场统计") }}</p>
+    <p v-if="statsError" class="alert-error" role="alert"> {{ tUi("应用市场统计加载失败：{0}", [statsError]) }}<span v-if="statsLoaded">{{ tUi("，以下显示的是上次成功读取的数据。") }}</span><span v-else>{{ tUi("，统计数据暂不可用。") }}</span>
+      <button type="button" class="ml-2 underline underline-offset-2" @click="loadStats">{{ tUi("重试统计") }}</button>
     </p>
     <div class="market-results" role="status" aria-live="polite">
-      <span>{{ loading ? '正在查找模板…' : error ? '模板列表暂不可用' : `找到 ${filteredTemplates.length} 个模板` }}<span v-if="selectedCategory !== 'all'"> · {{ categoryLabel(selectedCategory) }}</span></span>
-      <button v-if="hasFilters" class="btn-ghost" @click="clearFilters">重置筛选</button>
-      <span v-else-if="statsLoaded && !stats.communityAvailable" class="market-source-note">内置与自定义模板</span>
+      <span>{{ loading ? tUi("正在查找模板…") : error ? tUi("模板列表暂不可用") : tUi("找到 {0} 个模板", [filteredTemplates.length]) }}<span v-if="selectedCategory !== 'all'"> · {{ tUi(categoryLabel(selectedCategory)) }}</span></span>
+      <button v-if="hasFilters" class="btn-ghost" @click="clearFilters">{{ tUi("重置筛选") }}</button>
+      <span v-else-if="statsLoaded && !stats.communityAvailable" class="market-source-note">{{ tUi("内置与自定义模板") }}</span>
     </div>
-    <Skeleton v-if="loading && !filteredTemplates.length" variant="cards" :rows="4" label="正在加载应用模板" />
+    <Skeleton v-if="loading && !filteredTemplates.length" variant="cards" :rows="4" :label='tUi("正在加载应用模板")' />
 
     <div v-else-if="error" class="error-state" role="alert">
-      <p>{{ error }}</p>
-      <button @click="loadTemplates" class="btn-secondary btn-retry">重试</button>
+      <p>{{ tUi(error) }}</p>
+      <button @click="loadTemplates" class="btn-secondary btn-retry">{{ tUi("重试") }}</button>
     </div>
 
     <EmptyState
       v-else-if="!filteredTemplates.length"
       icon="Search"
-      title="没有匹配的模板"
-      description="调整搜索关键字或分类筛选,或通过 AI 找应用创建自定义模板。"
+      :title='tUi("没有匹配的模板")'
+      :description='tUi("调整搜索关键字或分类筛选,或通过 AI 找应用创建自定义模板。")'
     >
-      <button class="btn-secondary" @click="clearFilters">清除筛选条件</button>
+      <button class="btn-secondary" @click="clearFilters">{{ tUi("清除筛选条件") }}</button>
     </EmptyState>
 
     <!-- 模板列表 -->
@@ -82,127 +79,122 @@
       >
         <div class="card-header">
           <span class="template-avatar" :data-category="template.category"><component :is="categoryIcon(template.category)" class="h-6 w-6" aria-hidden="true" /></span>
-          <div class="template-heading"><h2>{{ template.name }}</h2><span class="template-kind">{{ categoryLabel(template.category) }} · {{ getSourceLabel(template.id) }}</span></div>
+          <div class="template-heading"><h2>{{ template.name }}</h2><span class="template-kind">{{ tUi(categoryLabel(template.category)) }} · {{ tUi(getSourceLabel(template.id)) }}</span></div>
           <button
             @click="toggleFavorite(template.id)"
             :disabled="favoritePending.has(template.id)"
             :aria-busy="favoritePending.has(template.id)"
             class="favorite-btn"
             :class="{ active: template.favorited }"
-            :aria-label="template.favorited ? `取消收藏：${template.name}` : `收藏：${template.name}`"
+            :aria-label="template.favorited ? tUi(&quot;取消收藏：{0}&quot;, [template.name]) : tUi(&quot;收藏：{0}&quot;, [template.name])"
             :aria-pressed="Boolean(template.favorited)"
           >
             <Star class="h-5 w-5" :fill="template.favorited ? 'currentColor' : 'none'" />
           </button>
         </div>
         <div class="card-body">
-          <span v-if="template.featured" class="featured-badge">精选模板</span>
-          <p class="description">{{ template.description || '暂无描述' }}</p>
-          <div v-if="template.author" class="author">作者: {{ template.author }}</div>
+          <span v-if="template.featured" class="featured-badge">{{ tUi("精选模板") }}</span>
+          <p class="description">{{ (template.id.startsWith('custom') ? template.description : tUi(template.description)) || tUi("暂无描述") }}</p>
+          <div v-if="template.author" class="author">{{ tUi("作者: {0}", [template.author]) }}</div>
           <div v-if="template.downloads" class="stats-row">
-            <span>下载: {{ template.downloads }}</span>
-            <span v-if="template.rating">评分: {{ template.rating }}/5</span>
+            <span>{{ tUi("下载: {0}", [template.downloads]) }}</span>
+            <span v-if="template.rating">{{ tUi("评分: {0}/5", [template.rating]) }}</span>
           </div>
         </div>
         <div class="card-actions">
-          <button @click="viewTemplate(template)" class="btn-secondary btn-view">查看</button>
+          <button @click="viewTemplate(template)" class="btn-secondary btn-view">{{ tUi("查看") }}</button>
           <button v-if="isDeployableTemplate(template)" @click="openDeploy(template)" class="btn-secondary btn-deploy">
-            <Rocket class="w-4 h-4" />部署
-          </button>
+            <Rocket class="w-4 h-4" />{{ tUi("部署") }} </button>
           <button
             v-if="isCustomTemplate(template)"
             @click="editTemplate(template)"
             class="btn-secondary btn-edit" :disabled="savingTemplate"
-          >
-            编辑
-          </button>
+          > {{ tUi("编辑") }} </button>
           <button
             v-if="isCustomTemplate(template)"
             @click="deleteTemplate(template)"
             class="btn-ghost btn-delete" :disabled="deletingTemplate"
-          >
-            删除
-          </button>
+          > {{ tUi("删除") }} </button>
         </div>
       </div>
     </section>
 
     <!-- 创建/编辑模态框 -->
-    <BaseModal :show="showCreateModal || !!editingTemplate" :close-disabled="savingTemplate" :title="editingTemplate ? '编辑模板' : '创建模板'" @close="closeModal" size-class="max-w-3xl max-h-[88dvh] flex flex-col" body-class="min-h-0 overflow-y-auto p-5 space-y-4">
-          <div class="market-form-intro"><span><FileCode2 :size="21" /></span><div><h3>{{ editingTemplate ? '让配置继续完善' : '留一份可复用的配置' }}</h3><p>保存会校验 Compose，不会启动服务。关闭或切页会保留草稿，刷新后清除。</p></div></div>
-          <p v-if="draftRestored" class="market-draft-note" role="status">已恢复上次未保存的内容。</p>
-          <div class="market-form-toolbar"><span>{{ formData.envSchema?.length ? `${formData.envSchema.length} 个配置项随模板保留` : '草稿仅在本次页面会话内保留' }}</span><button class="btn-ghost" :disabled="savingTemplate" @click="resetDraft">{{ editingTemplate ? '恢复原内容' : '清空表单' }}</button></div>
-          <p v-if="resetMessage" class="market-draft-note" role="status">{{ resetMessage }}<button v-if="resetBackup" class="ml-2 underline underline-offset-2" :disabled="savingTemplate" @click="undoReset">撤销</button></p>
+    <BaseModal :show="showCreateModal || !!editingTemplate" :close-disabled="savingTemplate" :title="editingTemplate ? tUi(&quot;编辑模板&quot;) : tUi(&quot;创建模板&quot;)" @close="closeModal" size-class="max-w-3xl max-h-[88dvh] flex flex-col" body-class="min-h-0 overflow-y-auto p-5 space-y-4">
+          <div class="market-form-intro"><span><FileCode2 :size="21" /></span><div><h3>{{ editingTemplate ? tUi("让配置继续完善") : tUi("留一份可复用的配置") }}</h3><p>{{ tUi("保存会校验 Compose，不会启动服务。关闭或切页会保留草稿，刷新后清除。") }}</p></div></div>
+          <p v-if="draftRestored" class="market-draft-note" role="status">{{ tUi("已恢复上次未保存的内容。") }}</p>
+          <div class="market-form-toolbar"><span>{{ formData.envSchema?.length ? tUi("{0} 个配置项随模板保留", [formData.envSchema.length]) : tUi("草稿仅在本次页面会话内保留") }}</span><button class="btn-ghost" :disabled="savingTemplate" @click="resetDraft">{{ editingTemplate ? tUi("恢复原内容") : tUi("清空表单") }}</button></div>
+          <p v-if="resetMessage" class="market-draft-note" role="status">{{ tUi(resetMessage) }}<button v-if="resetBackup" class="ml-2 underline underline-offset-2" :disabled="savingTemplate" @click="undoReset">{{ tUi("撤销") }}</button></p>
           <div class="market-form-row">
-            <div class="form-group"><label for="market-template-name">模板名称</label><input id="market-template-name" v-model="formData.name" type="text" class="input" placeholder="例如：团队知识库" maxlength="200" :disabled="savingTemplate" :aria-invalid="!!formErrors.name" @input="formErrors.name = ''" /><p v-if="formErrors.name" class="field-error">{{ formErrors.name }}</p></div>
-            <div class="form-group"><label for="market-template-category">分类</label><input id="market-template-category" v-model="formData.category" type="text" class="input" placeholder="例如：Web" list="market-category-options" maxlength="50" :disabled="savingTemplate" /><datalist id="market-category-options"><option v-for="category in stats.categories" :key="category" :value="category">{{ categoryLabel(category) }}</option></datalist></div>
+            <div class="form-group"><label for="market-template-name">{{ tUi("模板名称") }}</label><input id="market-template-name" v-model="formData.name" type="text" class="input" :placeholder='tUi("例如：团队知识库")' maxlength="200" :disabled="savingTemplate" :aria-invalid="!!formErrors.name" @input="formErrors.name = ''" /><p v-if="formErrors.name" class="field-error">{{ formErrors.name }}</p></div>
+            <div class="form-group"><label for="market-template-category">{{ tUi("分类") }}</label><input id="market-template-category" v-model="formData.category" type="text" class="input" :placeholder='tUi("例如：Web")' list="market-category-options" maxlength="50" :disabled="savingTemplate" /><datalist id="market-category-options"><option v-for="category in stats.categories" :key="category" :value="category">{{ tUi(categoryLabel(category)) }}</option></datalist></div>
           </div>
-          <div class="form-group"><label for="market-template-description">描述</label><textarea id="market-template-description" v-model="formData.description" rows="2" class="input" placeholder="写下用途，方便下次找到" maxlength="500" :disabled="savingTemplate"></textarea></div>
-          <div class="form-group market-compose-editor"><div><label for="market-template-compose">Compose 内容</label><span>YAML · {{ formData.defaultCompose.split('\n').length }} 行</span></div><textarea id="market-template-compose" v-model="formData.defaultCompose" rows="10" class="input" placeholder="services:&#10;  app:&#10;    image: nginx:stable" spellcheck="false" :disabled="savingTemplate" :aria-invalid="!!formErrors.defaultCompose" @input="formErrors.defaultCompose = ''"></textarea><p v-if="formErrors.defaultCompose" class="field-error">{{ formErrors.defaultCompose }}</p></div>
-          <details v-if="formData.envSchema?.length" class="market-variable-summary"><summary>随模板保留的配置项 · {{ formData.envSchema.length }}</summary><dl><div v-for="field in formData.envSchema" :key="field.key"><dt>{{ field.label || field.key }}<code>{{ field.key }}</code></dt><dd>{{ field.secret || field.type === 'password' ? '私密配置' : field.default || '未设默认值' }}</dd></div></dl></details>
+          <div class="form-group"><label for="market-template-description">{{ tUi("描述") }}</label><textarea id="market-template-description" v-model="formData.description" rows="2" class="input" :placeholder='tUi("写下用途，方便下次找到")' maxlength="500" :disabled="savingTemplate"></textarea></div>
+          <div class="form-group market-compose-editor"><div><label for="market-template-compose">{{ tUi("Compose 内容") }}</label><span>{{ tUi("YAML · {0} 行", [formData.defaultCompose.split('\n').length]) }}</span></div><textarea id="market-template-compose" v-model="formData.defaultCompose" rows="10" class="input" placeholder="services:&#10;  app:&#10;    image: nginx:stable" spellcheck="false" :disabled="savingTemplate" :aria-invalid="!!formErrors.defaultCompose" @input="formErrors.defaultCompose = ''"></textarea><p v-if="formErrors.defaultCompose" class="field-error">{{ formErrors.defaultCompose }}</p></div>
+          <details v-if="formData.envSchema?.length" class="market-variable-summary"><summary>{{ tUi("随模板保留的配置项 · {0}", [formData.envSchema.length]) }}</summary><dl><div v-for="field in formData.envSchema" :key="field.key"><dt>{{ tUi(field.label || field.key) }}<code>{{ field.key }}</code></dt><dd>{{ field.secret || field.type === 'password' ? tUi("私密配置") : field.default || tUi("未设默认值") }}</dd></div></dl></details>
           <p v-if="saveError" class="alert-error" role="alert">{{ saveError }}</p>
 
       <template #footer>
-          <button @click="closeModal" class="btn-secondary btn-cancel" :disabled="savingTemplate">取消</button>
-          <button @click="saveTemplate" class="btn-primary btn-save" :disabled="savingTemplate">{{ savingTemplate ? '保存中…' : '保存' }}</button>
+          <button @click="closeModal" class="btn-secondary btn-cancel" :disabled="savingTemplate">{{ tUi("取消") }}</button>
+          <button @click="saveTemplate" class="btn-primary btn-save" :disabled="savingTemplate">{{ savingTemplate ? tUi("保存中…") : tUi("保存") }}</button>
 
       </template>
     </BaseModal>
 
     <!-- AI 发现应用模态框 -->
-    <BaseModal :show="showAiModal" title="AI 找应用" @close="closeAiModal" size-class="max-w-3xl max-h-[88dvh] flex flex-col" body-class="min-h-0 overflow-y-auto p-5 space-y-4">
-          <p class="text-xs text-surface-400 mb-3">输入应用名，AI 会检索部署资料并生成 Compose 草稿。请核对镜像、端口与数据目录；保存后可复制配置使用，自定义模板暂不提供直接部署。</p>
+    <BaseModal :show="showAiModal" :title='tUi("AI 找应用")' @close="closeAiModal" size-class="max-w-3xl max-h-[88dvh] flex flex-col" body-class="min-h-0 overflow-y-auto p-5 space-y-4">
+          <p class="text-xs text-surface-400 mb-3">{{ tUi("输入应用名，AI 会检索部署资料并生成 Compose 草稿。请核对镜像、端口与数据目录；保存后可复制配置使用，自定义模板暂不提供直接部署。") }}</p>
           <div class="form-group">
-            <label for="market-ai-query">应用名称</label>
-            <input id="market-ai-query" v-model="aiQuery" type="text" class="input" placeholder="例如：umami / immich / gitea" maxlength="120" @keydown.enter="runAiDiscover" />
+            <label for="market-ai-query">{{ tUi("应用名称") }}</label>
+            <input id="market-ai-query" v-model="aiQuery" type="text" class="input" :placeholder='tUi("例如：umami / immich / gitea")' maxlength="120" @keydown.enter="runAiDiscover" />
           </div>
-          <div v-if="aiDiscovering" class="market-ai-progress" role="status"><LoaderCircle :size="18" class="animate-spin" /><div><strong>正在整理部署草稿</strong><p>完成后可先阅读，再决定是否保存。关闭窗口会停止等待。</p></div></div>
+          <div v-if="aiDiscovering" class="market-ai-progress" role="status"><LoaderCircle :size="18" class="animate-spin" /><div><strong>{{ tUi("正在整理部署草稿") }}</strong><p>{{ tUi("完成后可先阅读，再决定是否保存。关闭窗口会停止等待。") }}</p></div></div>
           <p v-if="aiError" class="alert-error" role="alert">{{ aiError }}</p>
           <div v-if="aiPreview" class="form-group">
-            <label>生成结果预览(确认后保存为自定义模板)</label>
+            <label>{{ tUi("生成结果预览(确认后保存为自定义模板)") }}</label>
             <div class="rounded-lg border border-surface-700/60 bg-surface-950/50 p-3 text-xs space-y-2">
               <p><b class="text-surface-200">{{ aiPreview.name }}</b> <span class="ml-1 text-surface-400">{{ aiPreview.category }}</span></p>
               <p class="text-surface-400">{{ aiPreview.description }}</p>
-              <p v-if="aiPreview.envSchema?.length" class="text-surface-400">需要 {{ aiPreview.envSchema.length }} 个配置项:{{ aiPreview.envSchema.map((item) => item.key).join(', ') }}</p>
-              <div class="market-code-heading"><span>Compose 草稿</span><button class="btn-ghost" :disabled="copyingCompose" @click="copyCompose(aiPreview)"><Copy :size="13" />{{ copyingCompose ? '复制中…' : '复制配置' }}</button></div><pre class="probe-output max-h-52" tabindex="0" aria-label="AI 生成的 Compose 草稿">{{ aiPreview.defaultCompose }}</pre>
+              <p v-if="aiPreview.envSchema?.length" class="text-surface-400">{{ tUi("需要 {0} 个配置项:{1}", [aiPreview.envSchema.length, aiPreview.envSchema.map((item) => item.key).join(', ')]) }}</p>
+              <div class="market-code-heading"><span>{{ tUi("Compose 草稿") }}</span><button class="btn-ghost" :disabled="copyingCompose" @click="copyCompose(aiPreview)"><Copy :size="13" />{{ copyingCompose ? tUi("复制中…") : tUi("复制配置") }}</button></div><pre class="probe-output max-h-52" tabindex="0" :aria-label='tUi("AI 生成的 Compose 草稿")'>{{ aiPreview.defaultCompose }}</pre>
               <p v-if="copyFeedback" role="status">{{ copyFeedback }}</p>
             </div>
           </div>
 
       <template #footer>
-          <button @click="closeAiModal" class="btn-secondary btn-cancel">取消</button>
-          <button v-if="!aiPreview" @click="runAiDiscover" class="btn-primary btn-save" :disabled="aiDiscovering || !aiQuery.trim()">{{ aiDiscovering ? '生成中…' : '生成模板' }}</button>
-          <button v-else @click="useAiTemplate" class="btn-primary btn-save" :disabled="savingTemplate">{{ hasCreateDraft ? '替换草稿并填入' : '填入创建表单' }}</button>
+          <button @click="closeAiModal" class="btn-secondary btn-cancel">{{ tUi("取消") }}</button>
+          <button v-if="!aiPreview" @click="runAiDiscover" class="btn-primary btn-save" :disabled="aiDiscovering || !aiQuery.trim()">{{ aiDiscovering ? tUi("生成中…") : tUi("生成模板") }}</button>
+          <button v-else @click="useAiTemplate" class="btn-primary btn-save" :disabled="savingTemplate">{{ hasCreateDraft ? tUi("替换草稿并填入") : tUi("填入创建表单") }}</button>
 
       </template>
     </BaseModal>
 
     <!-- 查看模板模态框 -->
-    <BaseModal :show="!!viewingTemplate" :title="viewingTemplate?.name || '模板详情'" @close="closeDetails" size-class="max-w-3xl max-h-[88dvh] flex flex-col" body-class="min-h-0 overflow-y-auto p-5 space-y-4">
+    <BaseModal :show="!!viewingTemplate" :title="viewingTemplate?.name || tUi(&quot;模板详情&quot;)" @close="closeDetails" size-class="max-w-3xl max-h-[88dvh] flex flex-col" body-class="min-h-0 overflow-y-auto p-5 space-y-4">
           <div class="template-meta">
-            <span class="action-label category-badge">{{ categoryLabel(viewingTemplate.category) }}</span>
-            <span class="action-label source-badge">{{ getSourceLabel(viewingTemplate.id) }}</span>
+            <span class="action-label category-badge">{{ tUi(categoryLabel(viewingTemplate.category)) }}</span>
+            <span class="action-label source-badge">{{ tUi(getSourceLabel(viewingTemplate.id)) }}</span>
           </div>
-          <p class="template-description">{{ viewingTemplate.description || '暂无描述' }}</p>
-          <div v-if="viewingTemplate.author" class="template-author">作者: {{ viewingTemplate.author }}</div>
+          <p class="template-description">{{ (viewingTemplate.id.startsWith('custom') ? viewingTemplate.description : tUi(viewingTemplate.description)) || tUi("暂无描述") }}</p>
+          <div v-if="viewingTemplate.author" class="template-author">{{ tUi("作者: {0}", [viewingTemplate.author]) }}</div>
           <div class="compose-preview">
-            <div class="market-code-heading"><h3>Compose 配置</h3><button class="btn-ghost" :disabled="copyingCompose" @click="copyCompose(viewingTemplate)"><Copy :size="13" />{{ copyingCompose ? '复制中…' : '复制配置' }}</button></div>
-            <pre tabindex="0" aria-label="模板 Compose 配置"><code>{{ viewingTemplate.defaultCompose || viewingTemplate.compose }}</code></pre>
+            <div class="market-code-heading"><h3>{{ tUi("Compose 配置") }}</h3><button class="btn-ghost" :disabled="copyingCompose" @click="copyCompose(viewingTemplate)"><Copy :size="13" />{{ copyingCompose ? tUi("复制中…") : tUi("复制配置") }}</button></div>
+            <pre tabindex="0" :aria-label='tUi("模板 Compose 配置")'><code>{{ viewingTemplate.defaultCompose || viewingTemplate.compose }}</code></pre>
           </div>
           <p v-if="copyFeedback" class="market-draft-note" role="status">{{ copyFeedback }}</p>
-          <p v-if="!isDeployableTemplate(viewingTemplate)" class="market-template-help">此模板用于保存与复用配置。可复制 Compose，确认变量后在目标项目中使用。</p>
+          <p v-if="!isDeployableTemplate(viewingTemplate)" class="market-template-help">{{ tUi("此模板用于保存与复用配置。可复制 Compose，确认变量后在目标项目中使用。") }}</p>
 
-      <template #footer><button class="btn-secondary" @click="closeDetails">返回列表</button><button v-if="isDeployableTemplate(viewingTemplate)" class="btn-primary" @click="openDeploy(viewingTemplate)"><Rocket class="h-4 w-4" />配置并部署</button></template>
+      <template #footer><button class="btn-secondary" @click="closeDetails">{{ tUi("返回列表") }}</button><button v-if="isDeployableTemplate(viewingTemplate)" class="btn-primary" @click="openDeploy(viewingTemplate)"><Rocket class="h-4 w-4" />{{ tUi("配置并部署") }}</button></template>
     </BaseModal>
 
-    <BlueprintDeployModal v-if="deployTarget" :template="deployTarget" :record="deployRecord" :return-label="deployReturnTemplate ? '返回详情' : '取消'" @close="closeDeploy" @record="rememberDeployment" @deployed="onDeployed" />
+    <BlueprintDeployModal v-if="deployTarget" :template="deployTarget" :record="deployRecord" :return-label="deployReturnTemplate ? tUi(&quot;返回详情&quot;) : tUi(&quot;取消&quot;)" @close="closeDeploy" @record="rememberDeployment" @deployed="onDeployed" />
 
     <ConfirmDialog
       :show="showDeleteDialog"
-      title="删除自定义模板"
-      :message="`确定删除模板“${pendingDelete?.name || ''}”？已部署的项目不受影响。`"
+      :title='tUi("删除自定义模板")'
+      :message="tUi(&quot;确定删除模板“{0}”？已部署的项目不受影响。&quot;, [pendingDelete?.name || ''])"
       tone="danger"
-      :confirm-text="deletingTemplate ? '删除中…' : '删除'" :busy="deletingTemplate"
+      :confirm-text="deletingTemplate ? tUi(&quot;删除中…&quot;) : tUi(&quot;删除&quot;)" :busy="deletingTemplate"
       @confirm="confirmDelete"
       @cancel="cancelDelete"
     ><p v-if="deleteError" class="alert-error mt-3" role="alert">{{ deleteError }}</p></ConfirmDialog>
@@ -210,6 +202,8 @@
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import Skeleton from '../components/common/Skeleton.vue';
 import BaseModal from '../components/common/BaseModal.vue';
 import BlueprintDeployModal from '../components/marketplace/BlueprintDeployModal.vue';

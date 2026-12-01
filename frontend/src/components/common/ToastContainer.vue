@@ -20,11 +20,11 @@
         <span class="shrink-0" :class="toneFor(toast.type).icon">
           <component :is="iconFor(toast.type)" class="h-4 w-4" />
         </span>
-        <div class="min-w-0 flex-1 leading-relaxed wrap-break-word"><p>{{ toast.message }}</p><details v-if="toast.details" class="mt-2" @toggle="toggleDetails($event, toast)"><summary class="cursor-pointer text-surface-300">查看原始详情</summary><pre class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-950 p-2 text-[11px]">{{ toast.details }}</pre></details></div>
+        <div class="min-w-0 flex-1 leading-relaxed wrap-break-word"><p>{{ tUi(toast.message) }}</p><details v-if="toast.details" class="mt-2" @toggle="toggleDetails($event, toast)"><summary class="cursor-pointer text-surface-300">{{ tUi("查看原始详情") }}</summary><pre class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-950 p-2 text-[11px]">{{ toast.details }}</pre></details></div>
         <button
           class="icon-btn shrink-0 icon-btn-sm"
-          title="关闭"
-          aria-label="关闭提示"
+          :title='tUi("关闭")'
+          :aria-label='tUi("关闭提示")'
           @click="dismiss($event, toast.id)"
         >
           <X class="h-3.5 w-3.5" />
@@ -40,11 +40,13 @@
         </span>
       </div>
     </TransitionGroup>
-    <span v-if="toasts.queuedCount" class="self-end rounded-full border border-surface-700/60 bg-surface-950/95 px-2 py-0.5 text-[10px] text-surface-400">还有 {{ toasts.queuedCount }} 条提示</span>
+    <span v-if="toasts.queuedCount" class="self-end rounded-full border border-surface-700/60 bg-surface-950/95 px-2 py-0.5 text-[10px] text-surface-400">{{ tUi("还有 {0} 条提示", [toasts.queuedCount]) }}</span>
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { nextTick, onBeforeUnmount, onMounted } from 'vue';
 import { CheckCircle2, AlertTriangle, XCircle, Info, X } from 'lucide-vue-next';
 import { useToastStore } from '../../stores/toast.js';

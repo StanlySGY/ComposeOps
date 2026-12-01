@@ -1,80 +1,86 @@
 <template>
   <div class="page-shell resource-workspace">
     <div class="page-header">
-      <div><h1 class="page-title">存储资源</h1><p class="page-subtitle">看清资源引用，再按需清理。未被引用的数据卷也可能保存着重要数据。</p></div>
-      <button class="btn-secondary" :disabled="loading || busy" title="刷新清单" @click="refresh"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />刷新清单</button>
+      <div><h1 class="page-title">{{ tUi("存储管理") }}</h1><p class="page-subtitle">{{ tUi("看清资源引用，再按需清理。未被引用的数据卷也可能保存着重要数据。") }}</p></div>
+      <button v-if="activeTab !== 'overview'" class="btn-secondary" :disabled="loading || busy" :title='tUi("刷新清单")' @click="refresh"><RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新清单") }}</button>
     </div>
 
-    <div v-if="error" class="alert-error flex items-center justify-between gap-3" role="alert"><span>{{ error }}</span><button class="btn-secondary shrink-0" :disabled="busy || loading" @click="refresh">重试</button></div>
+    <div v-if="error" class="alert-error flex items-center justify-between gap-3" role="alert"><span>{{ tUi(error) }}</span><button class="btn-secondary shrink-0" :disabled="busy || loading" @click="refresh">{{ tUi("重试") }}</button></div>
     <div v-if="failures.length" class="alert-error" role="alert">
-      <p class="font-medium">{{ failures.length }} 项删除未完成，请核对原因后重试</p>
-      <ul class="mt-2 space-y-1 text-xs"><li v-for="item in failures" :key="item.key" class="break-all">{{ item.primary }}：{{ item.message }}</li></ul>
+      <p class="font-medium">{{ tUi("{0} 项删除未完成，请核对原因后重试", [failures.length]) }}</p>
+      <ul class="mt-2 space-y-1 text-xs"><li v-for="item in failures" :key="item.key" class="break-all">{{ item.primary }}：{{ tUi(item.message) }}</li></ul>
     </div>
 
-    <div v-if="data" class="resource-overview" aria-label="资源概览">
-      <MetricTile v-for="card in summaryCards" :key="card.key" interactive :title="card.label" :icon="card.icon" :value="card.free" :sub="`项未引用 / 共 ${card.total} 项`" :aria-description="card.note" :active="activeTab === card.key && filterStatus === 'deletable'" :disabled="busy" :aria-pressed="activeTab === card.key && filterStatus === 'deletable'" @click="showCandidates(card.key)" />
+    <div v-if="data && activeTab !== 'overview'" class="resource-overview" :aria-label='tUi("资源概览")'>
+      <MetricTile v-for="card in summaryCards" :key="card.key" interactive :title="tUi(card.label)" :icon="card.icon" :value="card.free" :sub="tUi(&quot;项未引用 / 共 {0} 项&quot;, [card.total])" :aria-description="tUi(card.note)" :active="activeTab === card.key && filterStatus === 'deletable'" :disabled="busy" :aria-pressed="activeTab === card.key && filterStatus === 'deletable'" @click="showCandidates(card.key)" />
     </div>
 
-    <div class="tabs-segment" role="tablist" aria-label="存储资源类型" @keydown="handleTabKeydown">
+    <div class="tabs-segment" role="tablist" :aria-label='tUi("存储资源类型")' @keydown="handleTabKeydown">
       <button v-for="tab in tabs" :id="`resources-tab-${tab.key}`" :key="tab.key" role="tab" :data-tab="tab.key" :aria-controls="`resources-panel-${tab.key}`" :aria-selected="activeTab === tab.key" :tabindex="activeTab === tab.key ? 0 : -1" :disabled="busy" :class="{ active: activeTab === tab.key }" @click="switchTab(tab.key)">
-        {{ tab.label }}<span v-if="tab.key !== 'backups' && data" class="count-badge">{{ data[tab.key]?.length || 0 }}</span>
+        {{ tUi(tab.label) }}<span v-if="!['overview', 'backups'].includes(tab.key) && data" class="count-badge">{{ data[tab.key]?.length || 0 }}</span>
       </button>
     </div>
 
     <section :id="`resources-panel-${activeTab}`" role="tabpanel" :aria-labelledby="`resources-tab-${activeTab}`" :aria-busy="loading || busy" tabindex="0" class="resource-panel">
-      <VolumeBackupPanel v-if="activeTab === 'backups'" :initial-project-id="String(route.query.projectId || '')" />
+      <StorageCenterPanel v-if="activeTab === 'overview'" :key="String(route.query.project || '')" :project-name="typeof route.query.project === 'string' ? route.query.project : undefined" />
+      <VolumeBackupPanel v-else-if="activeTab === 'backups'" :initial-project-id="String(route.query.projectId || '')" />
       <template v-else>
         <div class="resource-toolbar">
-          <label class="resource-search"><Search class="h-4 w-4 shrink-0 text-surface-400" /><input v-model="searchQuery" :disabled="busy" type="search" aria-label="搜索存储资源" placeholder="搜索名称、ID 或驱动…" /></label>
-          <select v-model="filterStatus" class="input resource-filter" :disabled="busy" aria-label="按资源状态筛选">
-            <option value="">全部状态</option><option value="deletable">未被引用</option>
-            <option v-for="status in statusOptions" :key="status.value" :value="status.value">{{ status.label }}</option>
+          <label class="resource-search"><Search class="h-4 w-4 shrink-0 text-surface-400" /><input v-model="searchQuery" :disabled="busy" type="search" :aria-label='tUi("搜索存储资源")' :placeholder='tUi("搜索名称、ID 或驱动…")' /></label>
+          <select v-model="filterStatus" class="input resource-filter" :disabled="busy" :aria-label='tUi("按资源状态筛选")'>
+            <option value="">{{ tUi("全部状态") }}</option><option value="deletable">{{ tUi("未被引用") }}</option>
+            <option v-for="status in statusOptions" :key="status.value" :value="status.value">{{ tUi(status.label) }}</option>
           </select>
-          <button v-if="hasFilters" class="btn-ghost" :disabled="busy" @click="clearFilters"><X class="h-3.5 w-3.5" />重置筛选</button>
+          <button v-if="hasFilters" class="btn-ghost" :disabled="busy" @click="clearFilters"><X class="h-3.5 w-3.5" />{{ tUi("重置筛选") }}</button>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 px-4 pb-3 text-xs text-surface-400">
-          <span>显示 {{ filteredRows.length }} / {{ rows.length }} 项<span v-if="deletableRows.length"> · {{ deletableRows.length }} 项未被引用</span></span>
-          <span v-if="data">{{ data.hostName || data.hostId }} · {{ formatTime(data.checkedAt) }} 更新</span>
+          <span>{{ tUi("显示 {0} / {1} 项", [filteredRows.length, rows.length]) }}<span v-if="deletableRows.length"> {{ tUi("· {0} 项未被引用", [deletableRows.length]) }}</span></span>
+          <span v-if="data">{{ tUi("{0} · {1} 更新", [data.hostName || data.hostId, formatTime(data.checkedAt)]) }}</span>
         </div>
 
         <div v-if="selected.length || busy" class="resource-selection" role="status" aria-live="polite">
-          <div class="min-w-0 flex-1"><p class="text-sm font-medium">{{ busy ? `正在删除 ${batchProgress.done} / ${batchProgress.total}` : `已选择 ${selected.length} 项` }}<span v-if="hiddenSelected && !busy" class="ml-2 text-xs text-status-warn">含 {{ hiddenSelected }} 项被筛选隐藏</span></p><p v-if="busy" class="mt-1 truncate text-xs text-surface-400">{{ batchProgress.current }}</p></div>
-          <button class="btn-ghost" :disabled="busy" @click="selected = []">取消选择</button>
-          <button class="btn-danger" :disabled="busy" @click="prepareRemoval(selectedRows)"><Trash2 class="h-4 w-4" />批量删除 ({{ selected.length }})</button>
+          <div class="min-w-0 flex-1"><p class="text-sm font-medium">{{ busy ? tUi("正在删除 {0} / {1}", [batchProgress.done, batchProgress.total]) : tUi("已选择 {0} 项", [selected.length]) }}<span v-if="hiddenSelected && !busy" class="ml-2 text-xs text-status-warn">{{ tUi("含 {0} 项被筛选隐藏", [hiddenSelected]) }}</span></p><p v-if="busy" class="mt-1 truncate text-xs text-surface-400">{{ batchProgress.current }}</p></div>
+          <button class="btn-ghost" :disabled="busy" @click="selected = []">{{ tUi("取消选择") }}</button>
+          <button class="btn-danger" :disabled="busy" @click="prepareRemoval(selectedRows)"><Trash2 class="h-4 w-4" />{{ tUi("批量删除 ({0})", [selected.length]) }}</button>
           <div v-if="busy" class="progress w-full"><span :style="{ width: `${batchProgress.total ? batchProgress.done / batchProgress.total * 100 : 0}%` }"></span></div>
         </div>
 
-        <Skeleton v-if="loading && !data" variant="table" :rows="5" label="资源清单加载中" />
-        <EmptyState v-else-if="!filteredRows.length" :icon="hasFilters ? 'Search' : 'Boxes'" :title="hasFilters ? '没有匹配的资源' : `当前节点还没有${tabLabel}`" :description="hasFilters ? '试试其他关键词，或重置筛选查看全部资源。' : '创建服务后，这里会显示资源及其引用状态。'" :action-label="hasFilters ? '重置筛选' : '前往服务'" @action="hasFilters ? clearFilters() : router.push('/services')" />
+        <Skeleton v-if="loading && !data" variant="table" :rows="5" :label='tUi("资源清单加载中")' />
+        <EmptyState v-else-if="!filteredRows.length" :icon="hasFilters ? 'Search' : 'Boxes'" :title="hasFilters ? tUi(&quot;没有匹配的资源&quot;) : tUi(&quot;当前节点还没有{0}&quot;, [tUi(tabLabel)])" :description="hasFilters ? tUi(&quot;试试其他关键词，或重置筛选查看全部资源。&quot;) : tUi(&quot;创建服务后，这里会显示资源及其引用状态。&quot;)" :action-label="hasFilters ? tUi(&quot;重置筛选&quot;) : tUi(&quot;前往服务&quot;)" @action="hasFilters ? clearFilters() : router.push('/services')" />
         <div v-else class="resource-table-wrap">
           <table class="data-table resource-table">
-            <caption class="sr-only">{{ tabLabel }}资源清单</caption>
-            <thead><tr>
-              <th class="w-12"><label class="resource-check"><input type="checkbox" class="checkbox" :checked="allSelected" :indeterminate="someSelected" :disabled="busy || !deletableRows.length" aria-label="全选可删除资源" @change="toggleAll" /></label></th>
-              <th>{{ activeTab === 'volumes' ? '卷名' : tabLabel }}</th><th>引用状态</th><th>创建时间</th><th>{{ activeTab === 'networks' ? '驱动' : '大小' }}</th><th class="text-right">操作</th>
+            <caption class="sr-only">{{ tUi("{0}资源清单", [tUi(tabLabel)]) }}</caption>
+            <thead><tr :data-selection-label="tUi('选择当前筛选内的可删除资源')">
+              <th class="w-12"><label class="resource-check"><input type="checkbox" class="checkbox" :checked="allSelected" :indeterminate="someSelected" :disabled="busy || !deletableRows.length" :aria-label='tUi("选择当前页可删除资源")' @change="toggleAll" /></label></th>
+              <th>{{ activeTab === 'volumes' ? tUi("卷名") : tUi(tabLabel) }}</th><th>{{ tUi("引用状态") }}</th><th>{{ tUi("创建时间") }}</th><th>{{ activeTab === 'networks' ? tUi("驱动") : tUi("大小") }}</th><th class="text-right">{{ tUi("操作") }}</th>
             </tr></thead>
-            <tbody><tr v-for="row in filteredRows" :key="row.key" :class="{ 'is-selected': selected.includes(row.key) }">
-              <td class="resource-select-cell"><label v-if="row.deletable" class="resource-check"><input type="checkbox" class="checkbox" :checked="selected.includes(row.key)" :disabled="busy" :aria-label="`选择资源 ${row.primary}`" @change="toggleRow(row.key)" /></label><LockKeyhole v-else class="mx-auto h-3.5 w-3.5 text-surface-400" aria-hidden="true" /></td>
-              <td class="resource-name"><button class="resource-detail-link" :aria-label="`查看资源 ${row.primary}`" @click="detailRow = row">{{ row.primary }}</button><p class="mt-1 truncate text-[11px] text-surface-400" :title="row.secondary">{{ row.secondary }}</p></td>
-              <td class="resource-status"><StatusBadge :status="row.statusValue" :label="row.statusLabel" /></td>
-              <td class="resource-created text-xs text-surface-400" data-label="创建">{{ formatTime(row.createdAt) }}</td>
-              <td class="resource-size whitespace-nowrap font-mono text-xs" :data-label="activeTab === 'networks' ? '驱动' : '大小'">{{ activeTab === 'networks' ? row.driver : formatBytes(row.size) }}</td>
-              <td class="resource-actions text-right"><button v-if="row.deletable" class="btn-ghost btn-sm text-status-error" :disabled="busy || selected.length > 0 || loading" :aria-label="`删除资源 ${row.primary}`" @click="prepareRemoval([row])"><Trash2 class="h-3.5 w-3.5" />删除</button><span v-else class="text-xs text-surface-400">{{ row.undeletableReason }}</span></td>
+            <tbody><tr v-for="row in pageRows" :key="row.key" :class="{ 'is-selected': selected.includes(row.key) }">
+              <td class="resource-select-cell"><label v-if="row.deletable" class="resource-check"><input type="checkbox" class="checkbox" :checked="selected.includes(row.key)" :disabled="busy" :aria-label="tUi(&quot;选择资源 {0}&quot;, [row.primary])" @change="toggleRow(row.key)" /></label><LockKeyhole v-else class="mx-auto h-3.5 w-3.5 text-surface-400" aria-hidden="true" /></td>
+              <td class="resource-name"><button class="resource-detail-link" :aria-label="tUi(&quot;查看资源 {0}&quot;, [row.primary])" @click="detailRow = row">{{ row.primary }}</button><p class="mt-1 truncate text-[11px] text-surface-400" :title="row.secondary">{{ row.secondary }}</p></td>
+              <td class="resource-status"><StatusBadge :status="row.statusValue" :label="tUi(row.statusLabel)" /></td>
+              <td class="resource-created text-xs text-surface-400" :data-label='tUi("创建")'>{{ formatTime(row.createdAt) }}</td>
+              <td class="resource-size whitespace-nowrap font-mono text-xs" :data-label="activeTab === 'networks' ? tUi(&quot;驱动&quot;) : tUi(&quot;大小&quot;)">{{ activeTab === 'networks' ? row.driver : formatBytes(row.size) }}</td>
+              <td class="resource-actions text-right"><button v-if="row.deletable" class="btn-ghost btn-sm text-status-error" :disabled="busy || selected.length > 0 || loading" :aria-label="tUi(&quot;删除资源 {0}&quot;, [row.primary])" @click="prepareRemoval([row])"><Trash2 class="h-3.5 w-3.5" />{{ tUi("删除") }}</button><span v-else class="text-xs text-surface-400">{{ tUi(row.undeletableReason) }}</span></td>
             </tr></tbody>
           </table>
         </div>
-        <p v-if="activeTab === 'volumes'" class="border-t border-surface-800 px-4 py-3 text-xs leading-5 text-surface-400">“未引用”仅表示没有容器挂载。删除数据卷会同时删除其中的数据，请先在“卷备份”中核对备份。</p>
+        <nav v-if="pageCount > 1" class="flex flex-wrap items-center justify-between gap-3 border-t border-surface-800 px-4 py-3" :aria-label="tUi('资源分页')">
+          <span class="text-xs text-surface-400">{{ tUi('第 {0} / {1} 页，共 {2} 项', [page, pageCount, filteredRows.length]) }}</span>
+          <div class="flex gap-2"><button class="btn-secondary btn-sm" :disabled="page === 1 || busy" @click="page--">{{ tUi('上一页') }}</button><button class="btn-secondary btn-sm" :disabled="page === pageCount || busy" @click="page++">{{ tUi('下一页') }}</button></div>
+        </nav>
+        <p v-if="activeTab === 'volumes'" class="border-t border-surface-800 px-4 py-3 text-xs leading-5 text-surface-400">{{ tUi("“未引用”仅表示没有容器挂载。删除数据卷会同时删除其中的数据，请先在“卷备份”中核对备份。") }}</p>
         <p v-if="data?.warnings?.length" class="alert-info m-4">{{ data.warnings.join('；') }}</p>
       </template>
     </section>
 
-    <ConfirmDialog :show="!!removalPlan" :title="removalPlan?.rows.length > 1 ? '批量删除资源' : '删除资源'" :message="`确认从 ${removalPlan?.hostName || ''} 删除以下 ${removalPlan?.rows.length || 0} 项资源？删除后无法恢复。`" tone="danger" confirm-text="确认删除" size-class="sm:max-w-xl" @confirm="performRemoval" @cancel="removalPlan = null">
-      <p v-if="removalPlan?.kind === 'volume'" class="text-xs text-status-warn">这会永久删除卷中的数据。未被引用不代表数据不再需要。</p>
-      <ul class="my-3 max-h-56 space-y-2 overflow-y-auto rounded-lg border border-surface-700 p-3" aria-label="待删除资源">
+    <ConfirmDialog :show="!!removalPlan" :title="removalPlan?.rows.length > 1 ? tUi(&quot;批量删除资源&quot;) : tUi(&quot;删除资源&quot;)" :message="tUi(&quot;确认从 {0} 删除以下 {1} 项资源？删除后无法恢复。&quot;, [removalPlan?.hostName || '', removalPlan?.rows.length || 0])" tone="danger" :busy="busy" :confirm-text='tUi("确认删除")' size-class="sm:max-w-xl" @confirm="performRemoval" @cancel="removalPlan = null">
+      <label v-if="removalPlan?.kind === 'volume'" class="form-grid-label"><span>{{ tUi('逐行输入需要删除的数据卷名称') }}</span><textarea v-model="volumeNames" class="input" :aria-label="tUi('数据卷删除确认')"></textarea></label>
+      <p v-if="removalPlan?.kind === 'volume'" class="text-xs text-status-warn">{{ tUi("这会永久删除卷中的数据。未被引用不代表数据不再需要。") }}</p>
+      <ul class="my-3 max-h-56 space-y-2 overflow-y-auto rounded-lg border border-surface-700 p-3" :aria-label='tUi("待删除资源")'>
         <li v-for="row in removalPlan?.rows || []" :key="row.key"><p class="break-all font-mono text-xs text-surface-200">{{ row.primary }}</p><p v-if="row.id !== row.primary" class="mt-0.5 break-all font-mono text-[10px] text-surface-400">{{ row.id }}</p></li>
       </ul>
     </ConfirmDialog>
-    <BaseModal :show="!!detailRow" title="资源详情" @close="detailRow = null">
+    <BaseModal :show="!!detailRow" :title='tUi("资源详情")' @close="detailRow = null">
       <dl v-if="detailRow" class="space-y-4 text-sm">
         <div v-for="[label, value] in detailFields" :key="label"><dt class="mb-1 text-xs text-surface-400">{{ label }}</dt><dd class="whitespace-pre-wrap break-all font-mono text-surface-200">{{ value }}</dd></div>
       </dl>
@@ -83,6 +89,11 @@
 </template>
 
 <script setup>
+import { currentLocale as uiLocale } from '../i18n/index.js';
+
+import { msg as tUi } from '../i18n/index.js';
+
+import StorageCenterPanel from '../components/resources/StorageCenterPanel.vue';
 import MetricTile from '../components/common/MetricTile.vue';
 import StatusBadge from '../components/common/StatusBadge.vue';
 import { useToastStore } from '../stores/toast.js';
@@ -100,8 +111,9 @@ import BaseModal from '../components/common/BaseModal.vue';
 
 const route = useRoute();
 const router = useRouter();
-const tabs = [{ key: 'images', label: '镜像' }, { key: 'volumes', label: '卷' }, { key: 'networks', label: '网络' }, { key: 'backups', label: '卷备份' }];
-const validTab = (value) => tabs.some(tab => tab.key === value) ? value : 'images';
+const volumeNames = ref('');
+const tabs = [{ key: 'overview', label: '存储总览' }, { key: 'images', label: '镜像' }, { key: 'volumes', label: '卷' }, { key: 'networks', label: '网络' }, { key: 'backups', label: '卷备份' }];
+const validTab = (value) => tabs.some(tab => tab.key === value) ? value : 'overview';
 const activeTab = ref(validTab(route.query.tab));
 const data = ref(null);
 const loading = ref(false);
@@ -144,7 +156,13 @@ const filteredRows = computed(() => rows.value.filter(row => {
   const query = searchQuery.value.trim().toLowerCase();
   return (!query || `${row.primary} ${row.id} ${row.secondary} ${row.extra}`.toLowerCase().includes(query)) && (!filterStatus.value || (filterStatus.value === 'deletable' ? row.deletable : row.statusValue === filterStatus.value));
 }));
-const deletableRows = computed(() => filteredRows.value.filter(row => row.deletable));
+const page = ref(1);
+const pageSize = 40;
+const pageCount = computed(() => Math.max(1, Math.ceil(filteredRows.value.length / pageSize)));
+const pageRows = computed(() => filteredRows.value.slice((page.value - 1) * pageSize, page.value * pageSize));
+const deletableRows = computed(() => pageRows.value.filter(row => row.deletable));
+watch([searchQuery, filterStatus, activeTab], () => { page.value = 1; });
+watch(pageCount, value => { page.value = Math.min(page.value, value); });
 const selectedRows = computed(() => rows.value.filter(row => row.deletable && selected.value.includes(row.key)));
 const visibleSelected = computed(() => deletableRows.value.filter(row => selected.value.includes(row.key)).length);
 const allSelected = computed(() => deletableRows.value.length > 0 && visibleSelected.value === deletableRows.value.length);
@@ -163,6 +181,7 @@ function applyTab(key) {
   removalPlan.value = null;
   detailRow.value = null;
   clearFilters();
+  if (key !== 'overview' && !data.value) void refresh();
 }
 function switchTab(key) {
   if (busy.value || key === activeTab.value) return;
@@ -179,14 +198,31 @@ function toggleAll() {
 function toggleRow(key) {
   if (!busy.value) selected.value = selected.value.includes(key) ? selected.value.filter(id => id !== key) : [...selected.value, key];
 }
-function prepareRemoval(targets) {
+async function prepareRemoval(targets) {
   if (busy.value || loading.value || !data.value?.hostId || !targets.length) return;
+  if (activeTab.value === 'volumes') {
+    busy.value = true; error.value = '';
+    const epoch=contextGeneration, hostId=data.value.hostId;
+    try {
+      const snapshot=await api.getStorageOverview(hostId);
+      const chosen=targets.map(target=>{const row=snapshot.volumes.find(r=>r.name===target.id);if(!row)throw Error('资源已变化，请重新扫描');return{kind:'volume',id:row.name,identity:row.identity};});
+      const preview=await api.previewStorageCleanup({hostId,revision:snapshot.revision,targets:chosen});
+      if(epoch===contextGeneration&&active){volumeNames.value='';removalPlan.value={kind:'volume',hostId,hostName:data.value.hostName,generation:epoch,rows:targets,preview,requestId:crypto.randomUUID()};}
+    }catch(e){if(epoch===contextGeneration)error.value=e.message;}finally{if(epoch===contextGeneration)busy.value=false;}
+    return;
+  }
   removalPlan.value = { kind: { images: 'image', volumes: 'volume', networks: 'network' }[activeTab.value], hostId: data.value.hostId, hostName: data.value.hostName || data.value.hostId, generation: contextGeneration, rows: targets.filter(row => row.deletable).map(row => ({ ...row })) };
 }
 async function performRemoval() {
   const plan = removalPlan.value;
-  removalPlan.value = null;
   if (!plan || busy.value || plan.generation !== contextGeneration) return;
+  if(plan.preview){
+    busy.value=true;error.value='';
+    try{const result=await api.executeStorageCleanup({planId:plan.preview.id,fingerprint:plan.preview.fingerprint,requestId:plan.requestId,confirm:'CLEAN_SELECTED_RESOURCES',volumeConfirmation:volumeNames.value});if(active&&contextGeneration===plan.generation){removalPlan.value=null;selected.value=[];await refresh();if(result.status!=='succeeded')error.value='清理结果需要核对，请打开存储总览的清理历史。';}}
+    catch(e){if(active&&contextGeneration===plan.generation)error.value=e.message;}
+    finally{if(active&&contextGeneration===plan.generation)busy.value=false;}return;
+  }
+  removalPlan.value=null;
   busy.value = true;
   failures.value = [];
   let succeeded = 0;
@@ -222,7 +258,7 @@ async function performRemoval() {
   } finally { busy.value = false; }
 }
 async function refresh() {
-  if (!active) return;
+  if (!active || activeTab.value === 'overview') return;
   const generation = ++requestGeneration;
   loading.value = true;
   error.value = '';
@@ -246,15 +282,17 @@ function invalidateContext() {
   requestGeneration++;
   contextGeneration++;
   loading.value = false;
+  busy.value = false;
   removalPlan.value = null;
   detailRow.value = null;
   selected.value = [];
 }
 function onHostChanged() {
+  const wasBusy = busy.value;
   invalidateContext();
   data.value = null;
   failures.value = [];
-  if (busy.value) toast.info('节点已切换，剩余删除已停止；已发出的请求会在原节点完成。');
+  if (wasBusy) toast.info('节点已切换，剩余删除已停止；已发出的请求会在原节点完成。');
   if (active) void refresh();
 }
 function formatBytes(value) {
@@ -266,8 +304,9 @@ function formatBytes(value) {
 }
 function formatTime(value) {
   if (!value || Number.isNaN(new Date(value).getTime())) return '—';
-  return new Date(value).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  return new Date(value).toLocaleString(uiLocale(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 }
+watch(activeTab, value => { if (value !== 'overview' && !data.value && active) void refresh(); });
 watch(() => route.query.tab, value => { if (active && route.name === 'resources') applyTab(validTab(value)); });
 usePullRefresh(refresh, { keepAlive: true });
 onMounted(() => { window.addEventListener('composeops:host-changed', onHostChanged); void refresh(); });
@@ -309,7 +348,7 @@ onBeforeUnmount(() => { active = false; invalidateContext(); window.removeEventL
   .resource-table thead { display: block; }
   .resource-table thead tr { display: flex; align-items: center; padding-left: .5rem; }
   .resource-table thead th:not(:first-child) { display: none; }
-  .resource-table thead tr::after { content: '选择当前筛选内的可删除资源'; font-size: .75rem; color: var(--color-surface-500); }
+  .resource-table thead tr::after { content: attr(data-selection-label); font-size: .75rem; color: var(--color-surface-500); }
   .resource-table tbody tr { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: .5rem; padding: 1rem .75rem; border-top: 1px solid var(--color-surface-800); }
   .resource-table tbody td { height: auto; padding: 0; border: 0; }
   .resource-select-cell { grid-row: 1; }

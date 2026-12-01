@@ -1,9 +1,11 @@
 <template>
-  <nav ref="navigation" class="tabs-segment overflow-x-auto" aria-label="任务中心导航">
-    <router-link v-for="item in items" :key="item.to" :to="item.to" :class="{ active: route.path === item.to }" :aria-current="route.path === item.to ? 'page' : undefined">{{ item.label }}</router-link>
+  <nav ref="navigation" class="tabs-segment overflow-x-auto" :aria-label='tUi("任务中心导航")'>
+    <router-link v-for="item in items" :key="item.to" :to="item.to" :class="{ active: route.path === item.to }" :aria-current="route.path === item.to ? 'page' : undefined">{{ tUi(item.label) }}</router-link>
   </nav>
 </template>
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 const route = useRoute();

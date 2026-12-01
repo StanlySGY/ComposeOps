@@ -1,18 +1,20 @@
 <template>
-  <section class="section-panel p-4" aria-label="AI 值守概况">
+  <section class="section-panel p-4" :aria-label='tUi("AI 值守概况")'>
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 class="flex items-center gap-2 text-sm font-semibold"><ShieldCheck class="h-4 w-4 text-status-ok" />AI 值守</h2><p class="mt-1 text-xs text-surface-400">{{ summary }}</p></div>
-      <router-link to="/oncall?from=dashboard" class="btn-secondary btn-sm">查看故障与恢复<ArrowUpRight class="h-3.5 w-3.5" /></router-link>
+      <div><h2 class="flex items-center gap-2 text-sm font-semibold"><ShieldCheck class="h-4 w-4 text-status-ok" />{{ tUi("AI 值守") }}</h2><p class="mt-1 text-xs text-surface-400">{{ tUi(summary) }}</p></div>
+      <router-link to="/oncall?from=dashboard" class="btn-secondary btn-sm">{{ tUi("查看故障与恢复") }}<ArrowUpRight class="h-3.5 w-3.5" /></router-link>
     </div>
-    <p v-if="failed && attention.length" class="mt-3 text-xs text-status-warn">下列为上次读取的故障快照，最新状态尚未确认。</p>
+    <p v-if="failed && attention.length" class="mt-3 text-xs text-status-warn">{{ tUi("下列为上次读取的故障快照，最新状态尚未确认。") }}</p>
     <div v-if="attention.length" class="mt-3 grid gap-2 lg:grid-cols-3">
       <router-link v-for="item in attention" :key="item.id" :to="{ path: '/oncall', query: { incident: item.id, from: 'dashboard' } }" class="min-w-0 rounded-lg border border-surface-800 p-3 hover:bg-surface-800/40">
-        <div class="flex justify-between gap-2 text-xs"><strong class="truncate">{{ item.projectName }}</strong><span class="shrink-0" :class="incidentStatusTone(item.status)">{{ incidentStatusLabel(item.status) }}</span></div><p class="mt-1 truncate text-xs text-surface-400">{{ item.title }}</p>
+        <div class="flex justify-between gap-2 text-xs"><strong class="truncate">{{ item.projectName }}</strong><span class="shrink-0" :class="incidentStatusTone(item.status)">{{ tUi(incidentStatusLabel(item.status)) }}</span></div><p class="mt-1 truncate text-xs text-surface-400">{{ tUi(item.title) }}</p>
       </router-link>
     </div>
   </section>
 </template>
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import { ref, computed, onMounted, onActivated, onDeactivated, onBeforeUnmount, nextTick } from 'vue';
 import { ShieldCheck, ArrowUpRight } from 'lucide-vue-next';
 import { api } from '../api/client.js';

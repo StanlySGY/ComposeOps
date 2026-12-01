@@ -1,143 +1,145 @@
 <template>
   <div class="page-shell">
     <div class="page-header">
-      <div><h1 class="page-title">工作流中心</h1><p class="page-subtitle">把日常运维串成清晰的步骤，在关键动作前确认，在结束后核对结果</p></div>
-      <div class="page-actions"><button class="btn-primary" :disabled="globalBusy" @click="openCreate"><Plus class="w-4 h-4" />新建工作流</button><button class="btn-secondary" :disabled="loading" @click="load"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />刷新</button></div>
+      <div><h1 class="page-title">{{ tUi("工作流中心") }}</h1><p class="page-subtitle">{{ tUi("把日常运维串成清晰的步骤，在关键动作前确认，在结束后核对结果") }}</p></div>
+      <div class="page-actions"><button class="btn-primary" :disabled="globalBusy" @click="openCreate"><Plus class="w-4 h-4" />{{ tUi("新建工作流") }}</button><button class="btn-secondary" :disabled="loading" @click="load"><RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />{{ tUi("刷新") }}</button></div>
     </div>
-    <section class="workflow-overview" aria-label="工作流概览">
-      <div class="min-w-0"><p class="workflow-eyebrow"><GitBranch class="h-3.5 w-3.5" />每一步，都有来处与结果</p><h2 class="mt-3 text-lg font-medium text-surface-100">把重复操作，变成可检查的流程</h2><p class="mt-2 text-sm leading-6 text-surface-400">先编排，再运行。审批会固定本次动作和目标项目，处理后可追踪执行状态。</p><div class="workflow-overview-stats"><span><b>{{ definitions.length }}</b> 个工作流</span><span><b>{{ runningCount }}</b> 个运行中</span><button :disabled="!waitingCount" @click="instanceFilter = 'waiting_approval'; instanceSection?.scrollIntoView({ block: 'start' })"><b>{{ waitingCount }}</b> 个待审批<ChevronRight class="h-3.5 w-3.5" /></button></div></div>
+    <section class="workflow-overview" :aria-label='tUi("工作流概览")'>
+      <div class="min-w-0"><p class="workflow-eyebrow"><GitBranch class="h-3.5 w-3.5" />{{ tUi("每一步，都有来处与结果") }}</p><h2 class="mt-3 text-lg font-medium text-surface-100">{{ tUi("把重复操作，变成可检查的流程") }}</h2><p class="mt-2 text-sm leading-6 text-surface-400">{{ tUi("先编排，再运行。审批会固定本次动作和目标项目，处理后可追踪执行状态。") }}</p><div class="workflow-overview-stats"><span><b>{{ definitions.length }}</b> {{ tUi("个工作流") }}</span><span><b>{{ runningCount }}</b> {{ tUi("个运行中") }}</span><button :disabled="!waitingCount" @click="instanceFilter = 'waiting_approval'; instanceSection?.scrollIntoView({ block: 'start' })"><b>{{ waitingCount }}</b> {{ tUi("个待审批") }}<ChevronRight class="h-3.5 w-3.5" /></button></div></div>
       <SceneIllustration kind="schedule" :min-width="768" class="workflow-art" sizes="200px" eager />
     </section>
     <p v-if="feedback" ref="feedbackEl" tabindex="-1" role="status" class="workflow-success"><CheckCircle2 class="h-4 w-4 shrink-0" />{{ feedback }}</p>
     <section class="section-panel" :aria-busy="definitionsLoading">
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 class="section-title">工作流定义</h2><p class="mt-1 text-muted">可重复运行的步骤与审批顺序</p></div><label class="workflow-search"><Search class="h-4 w-4" /><input v-model="search" aria-label="搜索工作流定义" type="search" placeholder="搜索名称或描述" /></label></div>
-      <p v-if="definitionsError" class="alert-error mb-3" role="alert"><span class="min-w-0 flex-1">工作流读取失败：{{ definitionsError }}</span><button class="text-link shrink-0" :disabled="definitionsLoading" @click="store.loadDefinitions()">重试工作流</button></p>
-      <p v-if="definitionsLoading && !definitions.length" class="text-muted py-8 text-center" role="status">正在加载工作流…</p>
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 class="section-title">{{ tUi("工作流定义") }}</h2><p class="mt-1 text-muted">{{ tUi("可重复运行的步骤与审批顺序") }}</p></div><label class="workflow-search"><Search class="h-4 w-4" /><input v-model="search" :aria-label='tUi("搜索工作流定义")' type="search" :placeholder='tUi("搜索名称或描述")' /></label></div>
+      <p v-if="definitionsError" class="alert-error mb-3" role="alert"><span class="min-w-0 flex-1">{{ tUi("工作流读取失败：{0}", [definitionsError]) }}</span><button class="text-link shrink-0" :disabled="definitionsLoading" @click="store.loadDefinitions()">{{ tUi("重试工作流") }}</button></p>
+      <p v-if="definitionsLoading && !definitions.length" class="text-muted py-8 text-center" role="status">{{ tUi("正在加载工作流…") }}</p>
       <div class="grid gap-3 lg:grid-cols-2">
-        <article v-for="def in filteredDefinitions" :key="def.id" class="workflow-definition" :aria-label="`工作流 ${def.name}`">
-          <div class="flex items-start justify-between gap-3"><div class="min-w-0"><h3 class="break-words text-sm font-semibold text-surface-100">{{ def.name }}</h3><p class="mt-1 break-words text-xs leading-5 text-surface-400">{{ def.description || '暂无描述' }}</p></div><span class="count-badge shrink-0" :class="def.enabled ? 'text-status-ok' : 'text-surface-400'">{{ def.enabled ? '启用' : '停用' }}</span></div>
-          <ol class="workflow-node-track" aria-label="步骤顺序"><li v-for="(node, index) in def.nodes" :key="node.id" :title="node.id"><span>{{ index + 1 }}</span>{{ nodeLabel(node.type) }}<span v-if="node.config?.action" class="workflow-action-label">{{ actionLabel(node.config.action) }}</span><ArrowRight v-if="index < def.nodes.length - 1" class="h-3 w-3 text-surface-600" /></li></ol>
-          <p class="text-xs text-surface-500">{{ {manual: '手动触发', cron: '定时触发', event: '事件触发'}[def.triggerType] || '手动触发' }} · {{ def.nodes.length }} 个节点<span v-if="def.nodes.some(node => node.next || node.onTrue || node.onFalse)"> · 含条件跳转，执行顺序以跳转目标为准</span></p>
-          <div v-if="definitionFeedback[def.id]?.text" class="workflow-row-feedback" :class="{ 'is-error': definitionFeedback[def.id].error }" :role="definitionFeedback[def.id].error ? 'alert' : 'status'"><p>{{ definitionFeedback[def.id].text }}</p><button v-if="!definitionFeedback[def.id].error && !definitionBusy[def.id]" class="text-link mt-2" @click="showRuns">查看运行记录<ArrowRight class="h-3 w-3" /></button></div>
-          <div class="mt-auto flex flex-wrap gap-2 border-t border-surface-800 pt-3"><button class="btn-primary flex-1 btn-sm" :disabled="!def.enabled || globalBusy || definitionBusy[def.id]" @click="run(def)"><LoaderCircle v-if="definitionBusy[def.id]" class="h-3.5 w-3.5 animate-spin" /><Play v-else class="h-3.5 w-3.5" />{{ definitionBusy[def.id] ? '启动中…' : '运行' }}</button><button class="btn-secondary btn-sm" :disabled="globalBusy || definitionBusy[def.id]" @click="openEdit(def)"><Pencil class="h-3.5 w-3.5" />编辑</button><button class="btn-ghost btn-sm" :disabled="globalBusy || definitionBusy[def.id]" @click="selectDelete(def)"><Trash2 class="h-3.5 w-3.5" />删除</button></div>
+        <article v-for="def in filteredDefinitions" :key="def.id" class="workflow-definition" :aria-label="tUi(&quot;工作流 {0}&quot;, [def.name])">
+          <div class="flex items-start justify-between gap-3"><div class="min-w-0"><h3 class="break-words text-sm font-semibold text-surface-100">{{ def.name }}</h3><p class="mt-1 break-words text-xs leading-5 text-surface-400">{{ def.description || tUi("暂无描述") }}</p></div><span class="count-badge shrink-0" :class="def.enabled ? 'text-status-ok' : 'text-surface-400'">{{ def.enabled ? tUi("启用") : tUi("停用") }}</span></div>
+          <ol class="workflow-node-track" :aria-label='tUi("步骤顺序")'><li v-for="(node, index) in def.nodes" :key="node.id" :title="node.id"><span>{{ index + 1 }}</span>{{ tUi(nodeLabel(node.type)) }}<span v-if="node.config?.action" class="workflow-action-label">{{ tUi(actionLabel(node.config.action)) }}</span><ArrowRight v-if="index < def.nodes.length - 1" class="h-3 w-3 text-surface-600" /></li></ol>
+          <p class="text-xs text-surface-500">{{ tUi("{0} · {1} 个节点", [{manual: tUi("手动触发"), cron: tUi("定时触发"), event: tUi("事件触发")}[def.triggerType] || tUi("手动触发"), def.nodes.length]) }}<span v-if="def.nodes.some(node => node.next || node.onTrue || node.onFalse)"> {{ tUi("· 含条件跳转，执行顺序以跳转目标为准") }}</span></p>
+          <div v-if="definitionFeedback[def.id]?.text" class="workflow-row-feedback" :class="{ 'is-error': definitionFeedback[def.id].error }" :role="definitionFeedback[def.id].error ? 'alert' : 'status'"><p>{{ definitionFeedback[def.id].text }}</p><button v-if="!definitionFeedback[def.id].error && !definitionBusy[def.id]" class="text-link mt-2" @click="showRuns">{{ tUi("查看运行记录") }}<ArrowRight class="h-3 w-3" /></button></div>
+          <div class="mt-auto flex flex-wrap gap-2 border-t border-surface-800 pt-3"><button class="btn-primary flex-1 btn-sm" :disabled="!def.enabled || globalBusy || definitionBusy[def.id]" @click="run(def)"><LoaderCircle v-if="definitionBusy[def.id]" class="h-3.5 w-3.5 animate-spin" /><Play v-else class="h-3.5 w-3.5" />{{ definitionBusy[def.id] ? tUi("启动中…") : tUi("运行") }}</button><button class="btn-secondary btn-sm" :disabled="globalBusy || definitionBusy[def.id]" @click="openEdit(def)"><Pencil class="h-3.5 w-3.5" />{{ tUi("编辑") }}</button><button class="btn-ghost btn-sm" :disabled="globalBusy || definitionBusy[def.id]" @click="selectDelete(def)"><Trash2 class="h-3.5 w-3.5" />{{ tUi("删除") }}</button></div>
         </article>
       </div>
-      <EmptyState v-if="!definitionsLoading && !definitionsError && !definitions.length" compact title="还没有工作流" description="将常用操作编排成可重复运行的流程。" action-label="新建工作流" @action="openCreate" />
-      <EmptyState v-else-if="definitions.length && !filteredDefinitions.length" compact icon="Search" title="没有匹配的工作流" description="试试其他名称或清空搜索条件。" action-label="清空搜索" @action="search = ''" />
+      <EmptyState v-if="!definitionsLoading && !definitionsError && !definitions.length" compact :title='tUi("还没有工作流")' :description='tUi("将常用操作编排成可重复运行的流程。")' :action-label='tUi("新建工作流")' @action="openCreate" />
+      <EmptyState v-else-if="definitions.length && !filteredDefinitions.length" compact icon="Search" :title='tUi("没有匹配的工作流")' :description='tUi("试试其他名称或清空搜索条件。")' :action-label='tUi("清空搜索")' @action="search = ''" />
     </section>
     <section ref="instanceSection" tabindex="-1" class="section-panel workflow-instance-section" :aria-busy="instancesLoading">
-      <div class="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h2 class="section-title">运行实例</h2><p class="mt-1 text-muted">最近 100 条运行记录 · 活动实例每 5 秒自动刷新</p></div><label class="workflow-status-filter">状态<select v-model="instanceFilter" class="input input-sm" aria-label="筛选运行状态"><option value="">全部状态</option><option v-for="status in ['pending','waiting_approval','running','success','failed','cancelled','outcome_unknown']" :key="status" :value="status">{{ instanceLabel(status) }}</option></select></label></div>
-      <p v-if="instancesError" class="alert-error mb-3" role="alert"><span class="min-w-0 flex-1">运行记录读取失败：{{ instancesError }}。保留上次结果。</span><button class="text-link shrink-0" :disabled="instancesLoading" @click="store.loadInstances()">重试实例</button></p>
-      <p v-if="instancesLoading && !instances.length" class="text-muted py-8 text-center" role="status">正在加载运行记录…</p>
+      <div class="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h2 class="section-title">{{ tUi("运行实例") }}</h2><p class="mt-1 text-muted">{{ tUi("最近 100 条运行记录 · 活动实例每 5 秒自动刷新") }}</p></div><label class="workflow-status-filter">{{ tUi("状态") }}<select v-model="instanceFilter" class="input input-sm" :aria-label='tUi("筛选运行状态")'><option value="">{{ tUi("全部状态") }}</option><option v-for="status in ['pending','waiting_approval','running','success','failed','cancelled','outcome_unknown']" :key="status" :value="status">{{ tUi(instanceLabel(status)) }}</option></select></label></div>
+      <p v-if="instancesError" class="alert-error mb-3" role="alert"><span class="min-w-0 flex-1">{{ tUi("运行记录读取失败：{0}。保留上次结果。", [instancesError]) }}</span><button class="text-link shrink-0" :disabled="instancesLoading" @click="store.loadInstances()">{{ tUi("重试实例") }}</button></p>
+      <p v-if="instancesLoading && !instances.length" class="text-muted py-8 text-center" role="status">{{ tUi("正在加载运行记录…") }}</p>
       <div class="space-y-3">
-        <article v-for="inst in filteredInstances" :key="inst.id" class="workflow-instance" :class="{ 'is-waiting': inst.status === 'waiting_approval' }" :aria-label="`运行实例 ${inst.name}`">
-          <div class="workflow-instance-heading"><div class="min-w-0"><div class="flex flex-wrap items-center gap-2"><h3 class="break-words text-sm font-medium">{{ inst.name }}</h3><span class="status-badge" :class="instanceTone(inst.status)">{{ instanceLabel(inst.status) }}</span></div><p class="mt-2 text-xs text-surface-400">{{ formatTime(inst.createdAt) }}<span class="mx-2 text-surface-600">·</span>当前节点 {{ inst.currentNode || '—' }}</p><p class="mt-1 break-all font-mono text-[10px] text-surface-500">{{ inst.id }}</p></div><button class="btn-secondary btn-sm shrink-0" @click="openDetail(inst)"><History class="h-3.5 w-3.5" />步骤详情</button></div>
+        <article v-for="inst in filteredInstances" :key="inst.id" class="workflow-instance" :class="{ 'is-waiting': inst.status === 'waiting_approval' }" :aria-label="tUi(&quot;运行实例 {0}&quot;, [inst.name])">
+          <div class="workflow-instance-heading"><div class="min-w-0"><div class="flex flex-wrap items-center gap-2"><h3 class="break-words text-sm font-medium">{{ inst.name }}</h3><span class="status-badge" :class="instanceTone(inst.status)">{{ tUi(instanceLabel(inst.status)) }}</span></div><p class="mt-2 text-xs text-surface-400">{{ formatTime(inst.createdAt) }}<span class="mx-2 text-surface-600">·</span>{{ tUi("当前节点 {0}", [inst.currentNode || '—']) }}</p><p class="mt-1 break-all font-mono text-[10px] text-surface-500">{{ inst.id }}</p></div><button class="btn-secondary btn-sm shrink-0" @click="openDetail(inst)"><History class="h-3.5 w-3.5" />{{ tUi("步骤详情") }}</button></div>
           <div v-if="inst.status === 'waiting_approval'" class="workflow-approval">
-            <template v-if="inst.context?.pendingApprovalIntent"><p class="text-xs font-medium text-status-warn">等待你确认</p><p v-if="inst.context.pendingApprovalIntent.actionIntent" class="mt-1.5 text-sm leading-6">{{ actionLabel(inst.context.pendingApprovalIntent.actionIntent.action) }} · 项目 {{ projectName(inst.context.pendingApprovalIntent.actionIntent.projectId) }}</p><p v-else class="mt-1.5 text-xs leading-5 text-surface-300">此审批节点后没有可识别的执行动作，请查看步骤详情后决定。</p><p class="mt-1 text-xs leading-5 text-surface-400">批准后将继续执行这次运行，定义或目标改变时需重新审批。</p></template>
-            <p v-else class="text-xs leading-5 text-status-error">缺少审批意图快照。请取消此旧实例并重新运行。</p>
+            <template v-if="inst.context?.pendingApprovalIntent"><p class="text-xs font-medium text-status-warn">{{ tUi("等待你确认") }}</p><p v-if="inst.context.pendingApprovalIntent.actionIntent" class="mt-1.5 text-sm leading-6">{{ tUi("{0} · 项目 {1}", [tUi(actionLabel(inst.context.pendingApprovalIntent.actionIntent.action)), projectName(inst.context.pendingApprovalIntent.actionIntent.projectId)]) }}</p><p v-else class="mt-1.5 text-xs leading-5 text-surface-300">{{ tUi("此审批节点后没有可识别的执行动作，请查看步骤详情后决定。") }}</p><p class="mt-1 text-xs leading-5 text-surface-400">{{ tUi("批准后将继续执行这次运行，定义或目标改变时需重新审批。") }}</p></template>
+            <p v-else class="text-xs leading-5 text-status-error">{{ tUi("缺少审批意图快照。请取消此旧实例并重新运行。") }}</p>
           </div>
           <div v-if="instanceFeedback[inst.id]?.text" class="workflow-row-feedback" :class="{ 'is-error': instanceFeedback[inst.id].error }" :role="instanceFeedback[inst.id].error ? 'alert' : 'status'">{{ instanceFeedback[inst.id].text }}</div>
-          <div v-if="activeStatuses.includes(inst.status)" class="flex flex-wrap items-center gap-2"><button v-if="inst.status === 'waiting_approval'" class="btn-primary btn-sm" :disabled="globalBusy || !!instanceBusy[inst.id] || !inst.context?.pendingApprovalIntent" @click="approve(inst, true)">通过审批</button><button v-if="inst.status === 'waiting_approval'" class="btn-secondary btn-sm" :disabled="globalBusy || !!instanceBusy[inst.id]" @click="approve(inst, false)">拒绝</button><button class="btn-ghost btn-sm" :disabled="globalBusy || !!instanceBusy[inst.id]" :aria-label="`取消工作流 ${inst.name}`" @click="cancel(inst)">取消实例</button><span v-if="instanceBusy[inst.id]" class="flex items-center gap-1 text-xs text-surface-400" role="status"><LoaderCircle class="h-3.5 w-3.5 animate-spin" />{{ instanceBusy[inst.id] }}</span></div>
+          <div v-if="activeStatuses.includes(inst.status)" class="flex flex-wrap items-center gap-2"><button v-if="inst.status === 'waiting_approval'" class="btn-primary btn-sm" :disabled="globalBusy || !!instanceBusy[inst.id] || !inst.context?.pendingApprovalIntent" @click="approve(inst, true)">{{ tUi("通过审批") }}</button><button v-if="inst.status === 'waiting_approval'" class="btn-secondary btn-sm" :disabled="globalBusy || !!instanceBusy[inst.id]" @click="approve(inst, false)">{{ tUi("拒绝") }}</button><button class="btn-ghost btn-sm" :disabled="globalBusy || !!instanceBusy[inst.id]" :aria-label="tUi(&quot;取消工作流 {0}&quot;, [inst.name])" @click="cancel(inst)">{{ tUi("取消实例") }}</button><span v-if="instanceBusy[inst.id]" class="flex items-center gap-1 text-xs text-surface-400" role="status"><LoaderCircle class="h-3.5 w-3.5 animate-spin" />{{ instanceBusy[inst.id] }}</span></div>
         </article>
       </div>
-      <EmptyState v-if="!instancesLoading && !instancesError && !instances.length" compact title="暂无运行实例" description="运行一个已启用的工作流后，可在这里查看状态和审批。" action-label="刷新实例" @action="store.loadInstances()" />
-      <EmptyState v-else-if="instances.length && !filteredInstances.length" compact icon="Search" title="此状态下暂无运行记录" description="可切换到全部状态查看其他运行。" action-label="查看全部" @action="instanceFilter = ''" />
+      <EmptyState v-if="!instancesLoading && !instancesError && !instances.length" compact :title='tUi("暂无运行实例")' :description='tUi("运行一个已启用的工作流后，可在这里查看状态和审批。")' :action-label='tUi("刷新实例")' @action="store.loadInstances()" />
+      <EmptyState v-else-if="instances.length && !filteredInstances.length" compact icon="Search" :title='tUi("此状态下暂无运行记录")' :description='tUi("可切换到全部状态查看其他运行。")' :action-label='tUi("查看全部")' @action="instanceFilter = ''" />
     </section>
-    <BaseModal :show="!!selectedInstance" title="运行步骤详情" size-class="sm:max-w-2xl flex max-h-[85dvh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4 space-y-3" @close="closeDetail">
-      <p v-if="detailLoading" class="text-muted" role="status">正在读取执行步骤…</p><p v-if="detailError" class="alert-error" role="alert"><span class="min-w-0 flex-1">{{ detailError }}</span><button class="text-link shrink-0" @click="openDetail(selectedInstance)">重试详情</button></p>
-      <template v-if="detail"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="min-w-0 break-words text-sm font-medium">{{ detail.name }}</h3><span class="status-badge" :class="instanceTone(detail.status)">{{ instanceLabel(detail.status) }}</span></div><p class="break-all text-xs text-surface-400">{{ detail.id }} · {{ formatTime(detail.createdAt) }}</p><ol class="space-y-2"><li v-for="(step, index) in detail.steps || []" :key="step.id" class="workflow-step"><span class="workflow-step-index">{{ index + 1 }}</span><div class="min-w-0 flex-1"><div class="flex flex-wrap gap-2 text-xs"><b>{{ nodeLabel(step.nodeType) }}</b><span class="text-surface-400 break-all">{{ step.nodeId }}</span><span :class="instanceTone(step.status)" class="status-badge">{{ instanceLabel(step.status) }}</span></div><p class="mt-2 text-xs text-surface-500">{{ formatTime(step.startedAt) }}<span v-if="step.finishedAt"> → {{ formatTime(step.finishedAt) }}</span></p><p v-if="step.error" class="mt-2 break-words text-xs text-status-error">{{ step.error }}</p><details v-if="step.output && Object.keys(step.output).length" class="mt-2 text-xs text-surface-400"><summary>查看步骤输出</summary><pre class="mt-2 whitespace-pre-wrap break-all rounded-md bg-surface-950 p-2">{{ JSON.stringify(step.output, null, 2) }}</pre></details></div></li></ol><p v-if="!detail.steps?.length" class="text-muted">此实例暂未记录执行步骤。</p></template>
-      <template #footer><button class="btn-secondary" :disabled="detailLoading" @click="openDetail(selectedInstance)"><RefreshCw class="h-3.5 w-3.5" />刷新详情</button><button class="btn-primary" @click="closeDetail">关闭</button></template>
+    <BaseModal :show="!!selectedInstance" :title='tUi("运行步骤详情")' size-class="sm:max-w-2xl flex max-h-[85dvh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto p-4 space-y-3" @close="closeDetail">
+      <p v-if="detailLoading" class="text-muted" role="status">{{ tUi("正在读取执行步骤…") }}</p><p v-if="detailError" class="alert-error" role="alert"><span class="min-w-0 flex-1">{{ detailError }}</span><button class="text-link shrink-0" @click="openDetail(selectedInstance)">{{ tUi("重试详情") }}</button></p>
+      <template v-if="detail"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="min-w-0 break-words text-sm font-medium">{{ detail.name }}</h3><span class="status-badge" :class="instanceTone(detail.status)">{{ tUi(instanceLabel(detail.status)) }}</span></div><p class="break-all text-xs text-surface-400">{{ detail.id }} · {{ formatTime(detail.createdAt) }}</p><ol class="space-y-2"><li v-for="(step, index) in detail.steps || []" :key="step.id" class="workflow-step"><span class="workflow-step-index">{{ index + 1 }}</span><div class="min-w-0 flex-1"><div class="flex flex-wrap gap-2 text-xs"><b>{{ tUi(nodeLabel(step.nodeType)) }}</b><span class="text-surface-400 break-all">{{ step.nodeId }}</span><span :class="instanceTone(step.status)" class="status-badge">{{ tUi(instanceLabel(step.status)) }}</span></div><p class="mt-2 text-xs text-surface-500">{{ formatTime(step.startedAt) }}<span v-if="step.finishedAt"> → {{ formatTime(step.finishedAt) }}</span></p><p v-if="step.error" class="mt-2 break-words text-xs text-status-error">{{ tUi(step.error) }}</p><details v-if="step.output && Object.keys(step.output).length" class="mt-2 text-xs text-surface-400"><summary>{{ tUi("查看步骤输出") }}</summary><pre class="mt-2 whitespace-pre-wrap break-all rounded-md bg-surface-950 p-2">{{ JSON.stringify(step.output, null, 2) }}</pre></details></div></li></ol><p v-if="!detail.steps?.length" class="text-muted">{{ tUi("此实例暂未记录执行步骤。") }}</p></template>
+      <template #footer><button class="btn-secondary" :disabled="detailLoading" @click="openDetail(selectedInstance)"><RefreshCw class="h-3.5 w-3.5" />{{ tUi("刷新详情") }}</button><button class="btn-primary" @click="closeDetail">{{ tUi("关闭") }}</button></template>
     </BaseModal>
     <!-- 新建/编辑弹窗 -->
-    <BaseModal :show="showEditor" :title="editingId ? '编辑工作流' : '新建工作流'" :close-disabled="saving" size-class="sm:max-w-2xl flex max-h-[90dvh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto space-y-3 p-5 pt-0" @close="showEditor = false">
-      <p v-if="projectsError" class="alert-error" role="alert"><span class="min-w-0 flex-1">项目读取失败：{{ projectsError }}</span><button class="text-link shrink-0" :disabled="projectsLoading" @click="loadProjects">重试项目</button></p>
-      <p v-if="projectsLoading" class="text-xs text-surface-400" role="status">正在读取可选项目…</p>
+    <BaseModal :show="showEditor" :title="editingId ? tUi(&quot;编辑工作流&quot;) : tUi(&quot;新建工作流&quot;)" :close-disabled="saving" size-class="sm:max-w-2xl flex max-h-[90dvh] flex-col" body-class="min-h-0 flex-1 overflow-y-auto space-y-3 p-5 pt-0" @close="showEditor = false">
+      <p v-if="projectsError" class="alert-error" role="alert"><span class="min-w-0 flex-1">{{ tUi("项目读取失败：{0}", [projectsError]) }}</span><button class="text-link shrink-0" :disabled="projectsLoading" @click="loadProjects">{{ tUi("重试项目") }}</button></p>
+      <p v-if="projectsLoading" class="text-xs text-surface-400" role="status">{{ tUi("正在读取可选项目…") }}</p>
       <fieldset ref="editorBodyRef" :disabled="saving" :aria-busy="saving" class="min-w-0 space-y-3">
           <div>
-            <label class="form-label" for="workflow-name">名称</label>
-            <input id="workflow-name" v-model="form.name" v-bind="fieldErrorProps('workflow-name')" class="input" placeholder="如:故障自动处理" />
+            <label class="form-label" for="workflow-name">{{ tUi("名称") }}</label>
+            <input id="workflow-name" v-model="form.name" v-bind="fieldErrorProps('workflow-name')" class="input" :placeholder='tUi("如:故障自动处理")' />
           </div>
           <div>
-            <label class="form-label" for="workflow-description">描述</label>
-            <input id="workflow-description" v-model="form.description" class="input" placeholder="流程说明" />
+            <label class="form-label" for="workflow-description">{{ tUi("描述") }}</label>
+            <input id="workflow-description" v-model="form.description" class="input" :placeholder='tUi("流程说明")' />
           </div>
           <div>
-            <label class="form-label" for="workflow-trigger-type">触发方式</label>
+            <label class="form-label" for="workflow-trigger-type">{{ tUi("触发方式") }}</label>
             <select id="workflow-trigger-type" v-model="form.triggerType" class="input" @change="normalizeTriggerConfig">
-              <option value="manual">手动</option>
-              <option value="cron">定时</option>
-              <option value="event">事件</option>
+              <option value="manual">{{ tUi("手动") }}</option>
+              <option value="cron">{{ tUi("定时") }}</option>
+              <option value="event">{{ tUi("事件") }}</option>
             </select>
           </div>
           <div v-if="form.triggerType === 'event'" class="grid gap-2 rounded-lg border border-surface-800 bg-surface-950/40 p-3 sm:grid-cols-2">
-            <label class="form-grid-label sm:col-span-2"><span>事件类型(必填，逗号分隔)</span><input id="workflow-event-types" v-model="form.triggerConfig.eventTypes" v-bind="fieldErrorProps('workflow-event-types')" class="input" placeholder="container, alert, gitops" /></label>
-            <label class="form-grid-label"><span>来源(可选)</span><input v-model="form.triggerConfig.sources" class="input" placeholder="docker, alert" /></label>
-            <label class="form-grid-label"><span>动作(可选)</span><input v-model="form.triggerConfig.actions" class="input" placeholder="die, health_status: unhealthy" /></label>
-            <label class="form-grid-label sm:col-span-2"><span>项目 ID(可选，限制到一个纳管项目)</span><input v-model="form.triggerConfig.projectId" class="input" aria-label="不填则匹配所选事件类型的所有纳管项目" placeholder="不填则匹配所选事件类型的所有纳管项目" /></label>
-            <p class="sm:col-span-2 text-xs text-surface-400">事件必须显式选择类型。工作流自身事件不会再次触发工作流；Docker、告警和统一事件中心事件均经过去重。</p>
+            <label class="form-grid-label sm:col-span-2"><span>{{ tUi("事件类型(必填，逗号分隔)") }}</span><input id="workflow-event-types" v-model="form.triggerConfig.eventTypes" v-bind="fieldErrorProps('workflow-event-types')" class="input" placeholder="container, alert, gitops" /></label>
+            <label class="form-grid-label"><span>{{ tUi("来源(可选)") }}</span><input v-model="form.triggerConfig.sources" class="input" placeholder="docker, alert" /></label>
+            <label class="form-grid-label"><span>{{ tUi("动作(可选)") }}</span><input v-model="form.triggerConfig.actions" class="input" placeholder="die, health_status: unhealthy" /></label>
+            <label class="form-grid-label sm:col-span-2"><span>{{ tUi("项目 ID(可选，限制到一个纳管项目)") }}</span><input v-model="form.triggerConfig.projectId" class="input" :aria-label='tUi("不填则匹配所选事件类型的所有纳管项目")' :placeholder='tUi("不填则匹配所选事件类型的所有纳管项目")' /></label>
+            <p class="sm:col-span-2 text-xs text-surface-400">{{ tUi("事件必须显式选择类型。工作流自身事件不会再次触发工作流；Docker、告警和统一事件中心事件均经过去重。") }}</p>
           </div>
           <div v-else-if="form.triggerType === 'cron'" class="grid gap-2 rounded-lg border border-surface-800 bg-surface-950/40 p-3 sm:grid-cols-2">
-            <label class="form-grid-label"><span>Cron 表达式(必填)</span><input id="workflow-cron" v-model="form.triggerConfig.cron" v-bind="fieldErrorProps('workflow-cron')" class="input font-mono" placeholder="*/5 * * * *" /></label>
-            <label class="form-grid-label"><span>项目 ID(可选)</span><select v-model="form.triggerConfig.projectId" class="input"><option value="">使用工作流运行上下文</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.projectName }}</option></select></label>
-            <p class="sm:col-span-2 text-xs text-surface-400">按服务端本地时区执行，同一分钟最多触发一次。项目可以在每个执行节点中单独指定。</p>
+            <label class="form-grid-label"><span>{{ tUi("Cron 表达式(必填)") }}</span><input id="workflow-cron" v-model="form.triggerConfig.cron" v-bind="fieldErrorProps('workflow-cron')" class="input font-mono" placeholder="*/5 * * * *" /></label>
+            <label class="form-grid-label"><span>{{ tUi("项目 ID(可选)") }}</span><select v-model="form.triggerConfig.projectId" class="input"><option value="">{{ tUi("使用工作流运行上下文") }}</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.projectName }}</option></select></label>
+            <p class="sm:col-span-2 text-xs text-surface-400">{{ tUi("按服务端本地时区执行，同一分钟最多触发一次。项目可以在每个执行节点中单独指定。") }}</p>
           </div>
           <div>
-            <label class="form-label">节点编排</label>
+            <label class="form-label">{{ tUi("节点编排") }}</label>
             <div class="space-y-2">
               <div v-for="(node, i) in form.nodes" :key="i" class="rounded-lg border border-surface-800 bg-surface-900/60 p-3">
                 <div class="workflow-node-editor">
-                  <span class="count-badge shrink-0 text-surface-400">{{ nodeLabel(node.type) }}</span>
-                  <input :id="`workflow-node-${i}-id`" v-model="node.id" v-bind="fieldErrorProps(`workflow-node-${i}-id`)" class="input input-sm" :aria-label="`第 ${i + 1} 个节点 ID`" placeholder="节点 ID" />
-                  <select v-model="node.type" class="input input-sm" :aria-label="`第 ${i + 1} 个节点类型`" @change="normalizeNode(node)">
-                    <option value="trigger">触发</option>
-                    <option value="condition">条件</option>
+                  <span class="count-badge shrink-0 text-surface-400">{{ tUi(nodeLabel(node.type)) }}</span>
+                  <input :id="`workflow-node-${i}-id`" v-model="node.id" v-bind="fieldErrorProps(`workflow-node-${i}-id`)" class="input input-sm" :aria-label="tUi(&quot;第 {0} 个节点 ID&quot;, [i + 1])" :placeholder='tUi("节点 ID")' />
+                  <select v-model="node.type" class="input input-sm" :aria-label="tUi(&quot;第 {0} 个节点类型&quot;, [i + 1])" @change="normalizeNode(node)">
+                    <option value="trigger">{{ tUi("触发") }}</option>
+                    <option value="condition">{{ tUi("条件") }}</option>
                     <option value="agent">Agent</option>
-                    <option value="approval">审批</option>
-                    <option value="action">执行</option>
-                    <option value="verify">验证</option>
+                    <option value="approval">{{ tUi("审批") }}</option>
+                    <option value="action">{{ tUi("执行") }}</option>
+                    <option value="verify">{{ tUi("验证") }}</option>
                   </select>
-                  <button class="icon-btn h-7! w-7!" title="删除节点" :aria-label="`删除节点 ${i + 1}`" @click="form.nodes.splice(i, 1)"><X class="w-4 h-4" /></button>
+                  <button class="icon-btn h-7! w-7!" :title='tUi("删除节点")' :aria-label="tUi(&quot;删除节点 {0}&quot;, [i + 1])" @click="form.nodes.splice(i, 1)"><X class="w-4 h-4" /></button>
                 </div>
                 <div class="mt-2 grid gap-2 sm:grid-cols-3">
-                  <label class="form-grid-label sm:col-span-3"><span>下一节点(可选)</span><input v-model="node.next" class="input input-sm" list="workflow-node-ids" aria-label="留空按列表顺序执行" placeholder="留空按列表顺序执行" /></label>
+                  <label class="form-grid-label sm:col-span-3"><span>{{ tUi("下一节点(可选)") }}</span><input v-model="node.next" class="input input-sm" list="workflow-node-ids" :aria-label='tUi("留空按列表顺序执行")' :placeholder='tUi("留空按列表顺序执行")' /></label>
                   <template v-if="node.type === 'condition'">
-                    <label class="form-grid-label sm:col-span-3"><span>条件表达式</span><input :id="`workflow-node-${i}-expression`" v-model="node.config.expression" v-bind="fieldErrorProps(`workflow-node-${i}-expression`)" class="input input-sm" placeholder="如: context.verified == true" /></label>
-                    <label class="form-grid-label"><span>满足时跳转</span><input v-model="node.onTrue" class="input input-sm" list="workflow-node-ids" placeholder="节点 ID" /></label>
-                    <label class="form-grid-label"><span>不满足时跳转</span><input v-model="node.onFalse" class="input input-sm" list="workflow-node-ids" placeholder="节点 ID" /></label>
+                    <label class="form-grid-label sm:col-span-3"><span>{{ tUi("条件表达式") }}</span><input :id="`workflow-node-${i}-expression`" v-model="node.config.expression" v-bind="fieldErrorProps(`workflow-node-${i}-expression`)" class="input input-sm" :placeholder='tUi("如: context.verified == true")' /></label>
+                    <label class="form-grid-label"><span>{{ tUi("满足时跳转") }}</span><input v-model="node.onTrue" class="input input-sm" list="workflow-node-ids" :placeholder='tUi("节点 ID")' /></label>
+                    <label class="form-grid-label"><span>{{ tUi("不满足时跳转") }}</span><input v-model="node.onFalse" class="input input-sm" list="workflow-node-ids" :placeholder='tUi("节点 ID")' /></label>
                   </template>
                   <template v-else-if="node.type === 'agent'">
-                    <label class="form-grid-label sm:col-span-3"><span>分析提示词</span><textarea v-model="node.config.prompt" class="input input-sm" rows="2" aria-label="请分析当前运维上下文并给出建议" placeholder="请分析当前运维上下文并给出建议" /></label>
-                    <label class="form-grid-label sm:col-span-3"><span>项目(可选)</span><select v-model="node.config.projectId" class="input input-sm"><option value="">使用运行上下文</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.projectName }}</option></select></label>
+                    <label class="form-grid-label sm:col-span-3"><span>{{ tUi("分析提示词") }}</span><textarea v-model="node.config.prompt" class="input input-sm" rows="2" :aria-label='tUi("请分析当前运维上下文并给出建议")' :placeholder='tUi("请分析当前运维上下文并给出建议")' /></label>
+                    <label class="form-grid-label sm:col-span-3"><span>{{ tUi("项目(可选)") }}</span><select v-model="node.config.projectId" class="input input-sm"><option value="">{{ tUi("使用运行上下文") }}</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.projectName }}</option></select></label>
                   </template>
                   <template v-else-if="node.type === 'action'">
-                    <label class="form-grid-label"><span>操作</span><select :id="`workflow-node-${i}-action`" v-model="node.config.action" v-bind="fieldErrorProps(`workflow-node-${i}-action`)" class="input input-sm"><option value="">选择操作</option><option value="up">启动</option><option value="stop">停止</option><option value="restart">重启</option><option value="pull">拉取镜像</option></select></label>
-                    <label class="form-grid-label sm:col-span-2"><span>项目</span><select :id="`workflow-node-${i}-project`" v-model="node.config.projectId" v-bind="fieldErrorProps(`workflow-node-${i}-project`)" class="input input-sm"><option value="">选择项目</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.projectName }}</option></select></label>
+                    <label class="form-grid-label"><span>{{ tUi("操作") }}</span><select :id="`workflow-node-${i}-action`" v-model="node.config.action" v-bind="fieldErrorProps(`workflow-node-${i}-action`)" class="input input-sm"><option value="">{{ tUi("选择操作") }}</option><option value="up">{{ tUi("启动") }}</option><option value="stop">{{ tUi("停止") }}</option><option value="restart">{{ tUi("重启") }}</option><option value="pull">{{ tUi("拉取镜像") }}</option></select></label>
+                    <label class="form-grid-label sm:col-span-2"><span>{{ tUi("项目") }}</span><select :id="`workflow-node-${i}-project`" v-model="node.config.projectId" v-bind="fieldErrorProps(`workflow-node-${i}-project`)" class="input input-sm"><option value="">{{ tUi("选择项目") }}</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.projectName }}</option></select></label>
                   </template>
                   <template v-else-if="node.type === 'verify'">
-                    <label class="form-grid-label sm:col-span-3"><span>项目(可选)</span><select v-model="node.config.projectId" class="input input-sm"><option value="">使用运行上下文</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.projectName }}</option></select></label>
+                    <label class="form-grid-label sm:col-span-3"><span>{{ tUi("项目(可选)") }}</span><select v-model="node.config.projectId" class="input input-sm"><option value="">{{ tUi("使用运行上下文") }}</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.projectName }}</option></select></label>
                   </template>
                 </div>
               </div>
             </div>
             <datalist id="workflow-node-ids"><option v-for="node in form.nodes" :key="node.id" :value="node.id" /></datalist>
-            <button class="btn-secondary mt-2 btn-sm" @click="addNode"><Plus class="w-3.5 h-3.5" />添加节点</button>
+            <button class="btn-secondary mt-2 btn-sm" @click="addNode"><Plus class="w-3.5 h-3.5" />{{ tUi("添加节点") }}</button>
           </div>
         </fieldset>
         <template #footer>
           <div class="w-full space-y-2">
             <p v-if="editorError" id="workflow-editor-error" ref="editorErrorRef" role="alert" tabindex="-1" class="rounded-lg border border-status-error/20 bg-status-error/10 px-3 py-2 text-xs text-status-error">{{ editorError }}</p>
             <div class="flex justify-end gap-2">
-              <button class="btn-secondary" :disabled="saving" @click="showEditor = false">取消</button>
-              <button class="btn-primary" :disabled="saving" @click="save"><LoaderCircle v-if="saving" class="h-4 w-4 animate-spin" />{{ saving ? '保存中…' : '保存' }}</button>
+              <button class="btn-secondary" :disabled="saving" @click="showEditor = false">{{ tUi("取消") }}</button>
+              <button class="btn-primary" :disabled="saving" @click="save"><LoaderCircle v-if="saving" class="h-4 w-4 animate-spin" />{{ saving ? tUi("保存中…") : tUi("保存") }}</button>
             </div>
           </div>
         </template>
     </BaseModal>
-    <ConfirmDialog :show="!!deleteTarget" title="删除工作流" :message="`确认删除工作流「${deleteTarget?.name}」？它的全部运行实例与步骤历史也会被删除，无法恢复。仍有运行或待审批实例时不能删除。`" tone="danger" :busy="deleteBusy" :confirm-text="deleteBusy ? '删除中…' : '删除'" @confirm="confirmRemove" @cancel="!deleteBusy && (deleteTarget = null)"><p v-if="deleteError" role="alert" class="text-xs text-status-error">{{ deleteError }}</p></ConfirmDialog>
+    <ConfirmDialog :show="!!deleteTarget" :title='tUi("删除工作流")' :message="tUi(&quot;确认删除工作流「{0}」？它的全部运行实例与步骤历史也会被删除，无法恢复。仍有运行或待审批实例时不能删除。&quot;, [deleteTarget?.name])" tone="danger" :busy="deleteBusy" :confirm-text="deleteBusy ? tUi(&quot;删除中…&quot;) : tUi(&quot;删除&quot;)" @confirm="confirmRemove" @cancel="!deleteBusy && (deleteTarget = null)"><p v-if="deleteError" role="alert" class="text-xs text-status-error">{{ deleteError }}</p></ConfirmDialog>
   </div>
 </template>
 
 <script setup>
+import { msg as tUi } from '../i18n/index.js';
+
 import EmptyState from '../components/common/EmptyState.vue';
 import { computed, nextTick, onActivated, onDeactivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { usePullRefresh } from '../composables/usePullRefresh.js';

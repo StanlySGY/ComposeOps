@@ -1,3 +1,4 @@
+import { currentLocale } from '../i18n/index.js';
 import { notifyDataChanged } from '../lib/data-changes.js';
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useEscapeKey } from './useEscapeKey.js';
@@ -242,7 +243,7 @@ export function useAgentChat({ channel = WORKBENCH_CHANNEL, onEventExtra = null,
       const userMessage = reactive({ id: nextMessageId(), role: 'user', content: text, persistedId: 0 });
       messages.value.push(userMessage, assistant);
       atBottom.value = true; scrollBottom(true);
-      await api.agentExecuteStream({ durable: true, role: 'auto', ...extraPayload, message: text, sessionId: id }, event => {
+      await api.agentExecuteStream({ durable: true, role: 'auto', ...extraPayload, pageContext: { ...extraPayload.pageContext, locale: currentLocale() }, message: text, sessionId: id }, event => {
         if (!current()) return;
         if (event.type === 'durable_run') {
           run.durableRunId = event.runId; assistant.durableRunId = event.runId;

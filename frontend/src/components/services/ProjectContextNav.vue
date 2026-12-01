@@ -1,23 +1,26 @@
 <template>
-  <section v-if="project" class="project-context" aria-label="当前项目工作区">
+  <section v-if="project" class="project-context" :aria-label='tUi("当前项目工作区")'>
     <div class="project-context__identity">
       <span class="project-context__icon"><Boxes :size="18" /></span>
-      <div class="min-w-0"><strong>{{ project.projectName }}</strong><span>{{ project.editable ? 'Compose 项目' : '容器项目' }}<template v-if="container"> · {{ container.name }}</template></span></div>
+      <div class="min-w-0"><strong>{{ project.projectName }}</strong><span>{{ project.editable ? tUi("Compose 项目") : tUi("容器项目") }}<template v-if="container"> · {{ container.name }}</template></span></div>
       <StatusBadge :status="project.status" />
     </div>
-    <nav aria-label="项目内导航" class="project-context__tabs">
-      <RouterLink :to="returnLocation"><Layers :size="15" />项目</RouterLink>
+    <nav :aria-label='tUi("项目内导航")' class="project-context__tabs">
+      <RouterLink :to="returnLocation"><Layers :size="15" />{{ tUi("项目") }}</RouterLink>
       <CapabilityLink v-for="item in tabs" :key="item.name" :to="location(item.name)" :disabled="item.disabled" :reason="item.reason" :aria-current="route.name === item.name ? 'page' : undefined">
-        <component :is="item.icon" :size="15" />{{ item.label }}
+        <component :is="item.icon" :size="15" />{{ tUi(item.label) }}
       </CapabilityLink>
+    <RouterLink :to="{ path: '/resources', query: { project: project.projectName } }"><HardDrive :size="15" />{{ tUi('存储') }}</RouterLink>
     </nav>
   </section>
 </template>
 
 <script setup>
+import { msg as tUi } from '../../i18n/index.js';
+
 import { computed } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
-import { Boxes, FileCode2, Layers, ScrollText, TerminalSquare } from 'lucide-vue-next';
+import { Boxes, FileCode2, HardDrive, Layers, ScrollText, TerminalSquare } from 'lucide-vue-next';
 import StatusBadge from '../common/StatusBadge.vue';
 import CapabilityLink from '../common/CapabilityLink.vue';
 import { projectReturnLocation, projectToolLocation } from '../../lib/project-navigation.js';
@@ -43,5 +46,5 @@ function location(name) { return projectToolLocation(name, props.project, props.
 .project-context__tabs > * { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 12px; border-radius: 7px; font-size: 12px; color: var(--color-surface-400); transition: background-color 140ms, color 140ms; }
 .project-context__tabs a:hover { color: var(--color-surface-100); background: var(--panel-raised); }
 .project-context__tabs [aria-current="page"] { background: var(--panel-raised); color: var(--color-surface-50); box-shadow: inset 0 0 0 1px var(--line-subtle); }
-@media (max-width: 767px) { .project-context { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; } .project-context__tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line-subtle); padding-top: 8px; } .project-context__tabs > * { min-height: 40px; padding: 8px 4px; gap: 5px; } .project-context__identity > :last-child { margin-left: auto; flex-shrink: 0; } }
+@media (max-width: 767px) { .project-context { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; } .project-context__tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--line-subtle); padding-top: 8px; } .project-context__tabs > * { min-height: 40px; padding: 8px 4px; gap: 5px; } .project-context__identity > :last-child { margin-left: auto; flex-shrink: 0; } }
 </style>
