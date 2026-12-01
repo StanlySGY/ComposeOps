@@ -5,7 +5,7 @@ ComposeOps 保留现有 Compose、备份、可靠性、成员工作台和 Agent 
 ## 服务与能力
 
 - Docker Compose 按项目 + service 聚合副本；独立容器是一个服务，不再额外包一层同名“独立容器”。Compose 原有配置管理入口保持可用。
-- systemd 分别发现系统和当前宿主用户的 unit；状态、journal、MainPID、cgroup、资源与 Requires 依赖来自原生管理器。模板 unit 不当作运行实例。
+- systemd 分别发现系统和当前宿主用户的 unit；状态、journal、MainPID、cgroup、资源与 Requires 依赖来自原生管理器。模板 unit 不当作运行实例；原生管理器列出的未安装依赖单独计为 absent，不误报为权限不足。
 - 普通进程只发现有用户命令行的进程，排除内核线程。Docker、systemd、PM2 和 OpenVPN 3 归属明确的进程不会重复作为独立服务。未知归属明确标为“待识别进程”。
 - 进程身份包含启动 boot ID、PID 和 start ticks。只有明确允许的同用户进程才提供停止；使用 Linux pidfd，不降级为数字 PID kill，不批量杀进程树。
 - 手动进程没有启动定义时不能启动或重启。登记会生成当前用户的 systemd unit，保存可执行文件、参数数组、目录、环境和重启策略；不会停止或接管原进程。原进程仍存在时拒绝重复启动。

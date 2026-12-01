@@ -118,15 +118,17 @@ export class SystemdAdapter {
           ),
         ];
         let cursor = 0,
-          unreadable = 0;
+          unreadable = 0,
+          absent = 0;
         await Promise.all(
           Array.from({ length: 4 }, async () => {
             while (cursor < names.length) {
               const name = names[cursor++];
               try {
                 services.push(await this.read(scope, name));
-              } catch {
-                unreadable++;
+              } catch (error) {
+                if (error.statusCode === 404) absent++;
+                else unreadable++;
               }
             }
           }),
@@ -136,6 +138,7 @@ export class SystemdAdapter {
           scope,
           status: unreadable ? 'partial' : 'ready',
           unreadable,
+          absent,
           count: services.filter((s) => s.metadata.scope === scope).length,
         });
       } catch (e) {
