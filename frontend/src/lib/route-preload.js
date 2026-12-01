@@ -35,7 +35,10 @@ export function createRoutePreloader({ routes, current, allowed = () => true, en
     start() {
       if (!eligible()) return;
       // No competing preload during initial navigation/data paint; each import gets its own idle turn.
-      if (!queue.length) queue = ['service-platform', 'services', 'resources'].filter(name => name !== current() && !warmed.has(name));
+      if (!queue.length) {
+        const next = { dashboard: 'service-platform', services: 'service-platform', 'service-platform': 'services' }[current()];
+        queue = next && !warmed.has(next) ? [next] : [];
+      }
       schedule();
     },
     cancel,

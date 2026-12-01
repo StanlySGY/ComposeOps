@@ -1,0 +1,15 @@
+{
+  "scope": "Production HTTP API; newly created empty labeled volume only",
+  "startedAt": "2026-12-01T18:28:17.743077+08:00",
+  "legacyPreviewRejected": true,
+  "missingVolumeNameRejected": true,
+  "idempotentReceipt": true,
+  "persistentHistory": true,
+  "status": "succeeded",
+  "verified": true,
+  "observedFreedBytes": -12288,
+  "measurementScope": "host-root-filesystem",
+  "engineBound": true,
+  "scanBound": true,
+  "fixtureAbsent": true
+}

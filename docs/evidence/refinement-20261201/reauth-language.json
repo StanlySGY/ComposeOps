@@ -1,0 +1,4 @@
+{
+  "languagePersistedAcrossAuthenticationBoundary": true,
+  "method": "Temporary verification cookie removed and restored; actual logged-out UI and authenticated UI observed"
+}

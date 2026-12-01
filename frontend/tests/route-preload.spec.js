@@ -8,22 +8,28 @@ const make = () => {
   return {p,routes,env,tasks,page:name=>page=name,async tick(){const [key,fn]=tasks.entries().next().value || [];if(fn){tasks.delete(key);await fn();}}};
 };
 afterEach(()=>vi.restoreAllMocks());
-it('does no immediate downloads, deduplicates calls and leaves heavy routes lazy',async()=>{
+it('preloads only one likely workspace, deduplicates calls and leaves heavy routes lazy',async()=>{
  const f=make();f.p.start();f.p.start();expect(f.env.requestIdleCallback).toHaveBeenCalledTimes(1);expect(f.routes.every(x=>!x.component.mock.calls.length)).toBe(true);
  await f.tick();await f.tick();await f.tick();f.p.start();expect(f.tasks.size).toBe(0);
- expect(f.routes.map(x=>x.component.mock.calls.length)).toEqual([1,1,1,0,0,0]);
+ expect(f.routes.map(x=>x.component.mock.calls.length)).toEqual([1,0,0,0,0,0]);
 });
 it('cancel during an in-flight import stops continuation; reentry skips already loaded routes',async()=>{
  const f=make();let done;f.routes[0].component.mockReturnValue(new Promise(r=>done=r));f.p.start();const tick=f.tick();await Promise.resolve();f.p.cancel();done({});await tick;
- expect(f.tasks.size).toBe(0);f.p.start();await f.tick();expect(f.routes[0].component).toHaveBeenCalledTimes(1);expect(f.routes[1].component).toHaveBeenCalledTimes(1);
+ expect(f.tasks.size).toBe(0);f.page('service-platform');f.p.start();await f.tick();expect(f.routes[0].component).toHaveBeenCalledTimes(1);expect(f.routes[1].component).toHaveBeenCalledTimes(1);
 });
 it('checks visibility again at each idle turn and skips the new current route',async()=>{
  const f=make();f.p.start();f.page('service-platform');await f.tick();expect(f.routes[0].component).not.toHaveBeenCalled();
- vi.spyOn(document,'hidden','get').mockReturnValue(true);await f.tick();expect(f.routes[1].component).not.toHaveBeenCalled();
+ f.p.start();vi.spyOn(document,'hidden','get').mockReturnValue(true);await f.tick();expect(f.routes[1].component).not.toHaveBeenCalled();
 });
 
 it('resumes a new authorization queue when an earlier canceled import settles',async()=>{
  const f=make();let done;f.routes[0].component.mockReturnValue(new Promise(r=>done=r));f.p.start();const tick=f.tick();await Promise.resolve();f.p.cancel();f.p.start();done({});await tick;
  await f.tick();await f.tick();await f.tick();
- expect(f.routes.map(x=>x.component.mock.calls.length)).toEqual([1,1,1,0,0,0]);
+ expect(f.routes.map(x=>x.component.mock.calls.length)).toEqual([1,0,0,0,0,0]);
+});
+
+it('does not speculate from editors, terminals, storage or assistant pages',async()=>{
+ for(const page of ['compose','configuration','shell','resources','agent','settings','monitor']){
+  const f=make();f.page(page);f.p.start();expect(f.tasks.size,page).toBe(0);expect(f.routes.every(r=>!r.component.mock.calls.length)).toBe(true);
+ }
 });
