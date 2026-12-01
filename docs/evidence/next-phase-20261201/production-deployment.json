@@ -1,0 +1,99 @@
+{
+  "verifiedAt": "2026-12-01T17:03:57.372360+08:00",
+  "revision": "32a21ba90158e2e2a49dd62ce62d1263fc316b82",
+  "image": "sha256:e7a16967e2946e5a09dbe9cc27d85cfc0d3c1f88890ab5fbf1f4f1d31d5f64f7",
+  "startedAt": "2026-12-01T08:59:02.344819971Z",
+  "healthy": true,
+  "restartCount": 0,
+  "otherContainersUnchanged": 83,
+  "baselineContainersAbsentUnverified": 8,
+  "mountsAndPortsPreserved": true,
+  "encryptedDatabaseReadable": true,
+  "schemaUnchanged": true,
+  "hostSnapshotFresh": true,
+  "api": {
+    "/health": {
+      "status": 200,
+      "ms": 12
+    },
+    "/api/v1/auth/status": {
+      "status": 200,
+      "ms": 5
+    },
+    "/api/v1/ai/agent/budget": {
+      "status": 200,
+      "ms": 4
+    },
+    "/api/v1/personal/maintenance/data-lifecycle": {
+      "status": 200,
+      "ms": 10
+    },
+    "/api/v1/team/accounts": {
+      "status": 200,
+      "ms": 3
+    },
+    "/api/v1/projects/groups": {
+      "status": 200,
+      "ms": 3
+    },
+    "/api/v1/projects/management": {
+      "status": 200,
+      "ms": 342
+    },
+    "/api/v1/system/infrastructure?hostId=local": {
+      "status": 200,
+      "ms": 38
+    },
+    "metrics": {
+      "hostStatus": "ready",
+      "containers": 84
+    },
+    "/api/v1/service-platform?hostId=local": {
+      "status": 200,
+      "ms": 52
+    },
+    "/api/v1/ops/storage/overview?hostId=local": {
+      "status": 200,
+      "ms": 1772,
+      "mountAssociations": 128,
+      "protectedProductionVolume": true,
+      "hostCapacity": true
+    },
+    "/api/v1/ops/storage/analysis?hostId=local": {
+      "status": 200,
+      "ms": 8000,
+      "dockerUsageReady": true,
+      "nativeStatus": "ready",
+      "volumes": 29
+    },
+    "/api/v1/ops/storage/cleanup/history": {
+      "status": 200,
+      "ms": 6
+    },
+    "connector": {
+      "active": true,
+      "configPreserved": true
+    },
+    "unauth /api/v1/projects/groups": 401,
+    "unauth /api/v1/personal/maintenance/data-lifecycle": 401,
+    "unauth /api/v1/service-platform?hostId=local": 401,
+    "unauth /api/v1/ops/storage/overview?hostId=local": 401,
+    "unauth /api/v1/ops/storage/cleanup/history": 401
+  },
+  "runtimeCounts": {
+    "docker": 84,
+    "systemd": 271,
+    "process": 209
+  },
+  "backup": {
+    "bytes": 5269893120,
+    "sha256": "5abd31f01e8d923bc02d7846b1aa27188d5c019bff644d62f738cc62f768c573",
+    "encrypted": true
+  },
+  "connector": {
+    "release": "011fe6c0bc1e91d7",
+    "configPreserved": true
+  },
+  "temporaryVerificationSessionsRevoked": true,
+  "containerBaselineCaveat": "83 retained containers match original start time/state; 8 objects from the earlier snapshot are absent with no retained lifecycle evidence. They are not counted as unchanged."
+}

@@ -1,0 +1,424 @@
+{
+  "pages": [
+    {
+      "route": "#/dashboard",
+      "lang": "en",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/services",
+      "lang": "en",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/service-platform",
+      "lang": "en",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/configuration",
+      "lang": "en",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/compose",
+      "lang": "en",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/resources",
+      "lang": "en",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/logs",
+      "lang": "en",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/monitor",
+      "lang": "en",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/settings",
+      "lang": "en",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/agent?sessionId=1795143509152",
+      "lang": "en",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/dashboard",
+      "lang": "zh-CN",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/services",
+      "lang": "zh-CN",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/service-platform",
+      "lang": "zh-CN",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/configuration",
+      "lang": "zh-CN",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/compose",
+      "lang": "zh-CN",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/resources",
+      "lang": "zh-CN",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/logs",
+      "lang": "zh-CN",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/monitor",
+      "lang": "zh-CN",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/settings",
+      "lang": "zh-CN",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/agent",
+      "lang": "zh-CN",
+      "width": 1440,
+      "overflow": false,
+      "main": true,
+      "headerControls": 8,
+      "headerUsable": true,
+      "screen": "desktop"
+    },
+    {
+      "route": "#/dashboard",
+      "lang": "en",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/services",
+      "lang": "en",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/service-platform",
+      "lang": "en",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/configuration",
+      "lang": "en",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/compose",
+      "lang": "en",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/resources",
+      "lang": "en",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/logs",
+      "lang": "en",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/monitor",
+      "lang": "en",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/settings",
+      "lang": "en",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/agent?sessionId=1795143509152",
+      "lang": "en",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/dashboard",
+      "lang": "zh-CN",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/services",
+      "lang": "zh-CN",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/service-platform",
+      "lang": "zh-CN",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/configuration",
+      "lang": "zh-CN",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/compose",
+      "lang": "zh-CN",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/resources",
+      "lang": "zh-CN",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/logs",
+      "lang": "zh-CN",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/monitor",
+      "lang": "zh-CN",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/settings",
+      "lang": "zh-CN",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    },
+    {
+      "route": "#/agent",
+      "lang": "zh-CN",
+      "width": 390,
+      "overflow": false,
+      "main": true,
+      "headerControls": 6,
+      "headerUsable": true,
+      "screen": "mobile"
+    }
+  ],
+  "contexts": {
+    "desktop": {
+      "context": {
+        "service": true,
+        "host": true,
+        "runtime": "process"
+      },
+      "persistedLanguage": true,
+      "liveLanguageSwitch": true
+    },
+    "mobile": {
+      "context": {
+        "service": true,
+        "host": true,
+        "runtime": "process"
+      },
+      "persistedLanguage": true,
+      "liveLanguageSwitch": true
+    }
+  }
+}
