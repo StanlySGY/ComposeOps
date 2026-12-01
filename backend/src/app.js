@@ -13,6 +13,7 @@ import projectRoutes from './routes/projects.js';
 import aiRoutes from './routes/ai.js';
 import agentRoutes from './routes/agent.js';
 import systemRoutes from './routes/system.js';
+import servicePlatformRoutes from './routes/service-platform.js';
 import wsRoutes from './routes/ws.js';
 import authRoutes from './routes/auth.js';
 import personalRoutes from './routes/personal.js';
@@ -161,6 +162,7 @@ export async function buildApp({ logger = { level: process.env.LOG_LEVEL || 'inf
       await api.register(aiRoutes, { prefix: '/ai' });
       await api.register(agentRoutes, { prefix: '/ai' });
       await api.register(systemRoutes, { prefix: '/system' });
+      await api.register(servicePlatformRoutes, { prefix: '/service-platform' });
       await api.register(personalRoutes, { prefix: '/personal' });
       await api.register(jobRoutes, { prefix: '/jobs' });
       await api.register(hostRoutes, { prefix: '/hosts' });

@@ -31,12 +31,13 @@ const {
 } = await import('../src/lib/db.js');
 const { observeAgentAlertState, readAgentAlertRules } = await import('../src/services/alert-monitor.js');
 
-test('agent: 注册 95 个工具并暴露元数据(含风险等级)', () => {
+test('agent: 注册 100 个工具并暴露元数据(含风险等级)', () => {
   const agent = getAgent();
   const tools = agent.listTools();
-  assert.equal(tools.length, 95);
+  assert.equal(tools.length, 100);
   const names = new Set(tools.map((tool) => tool.name));
   for (const expected of [
+    'service.discover', 'service.inspect', 'service.logs', 'service.operations', 'service.operate',
     'compose.up', 'compose.restart', 'config.edit', 'diagnostic.probe', 'maintenance.clean', 'maintenance.inspect', 'metrics.query',
     'compose.scale', 'compose.exec', 'config.rollback', 'config.diff', 'environment.get', 'environment.set',
     'network.inspect', 'security.audit', 'volume.mount', 'backup.trigger', 'notification.test', 'cron.create', 'performance.baseline',
@@ -205,3 +206,5 @@ test('agent worker profiles: automatic routing is deterministic and keeps mutati
   assert.ok(roles.some((role) => role.id === 'validator' && role.safety === '只读工具集'));
   assert.ok(AGENT_ROLES.incident_responder.systemPrompt.includes('人工审批'));
 });
+
+test('unified service context exposes native tools without bypassing the write gate',()=>{const tools=getAgent().listTools();const read=selectAgentTools(tools,'planner','VPN 为什么不通',{pageContext:{serviceId:'systemd:x'}});assert(read.some(t=>t.name==='service.inspect'));assert(!read.some(t=>t.name==='service.operate'));const write=selectAgentTools(tools,'planner','重启该服务',{pageContext:{serviceId:'systemd:x'}});assert(write.some(t=>t.name==='service.operate'&&t.confirmationRequired));});

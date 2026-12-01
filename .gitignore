@@ -35,3 +35,7 @@ composeops/
 
 # 演示 GIF 录制过程的原始 WebM 证据,不入库
 recordings/
+
+# Python host connector helpers
+__pycache__/
+*.pyc

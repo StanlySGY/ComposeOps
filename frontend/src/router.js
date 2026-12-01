@@ -4,6 +4,7 @@ import { useToastStore } from './stores/toast.js';
 import { navigationRecovery } from './lib/navigation-recovery.js';
 
 const routes = [
+  { path: '/service-platform', name: 'service-platform', component: () => import('./views/ServicePlatformView.vue') },
   { path: '/', redirect: '/dashboard' },
   { path: '/dashboard', name: 'dashboard', component: () => import('./views/DashboardView.vue') },
   { path: '/oncall', name: 'oncall', component: () => import('./views/OnCallView.vue') },
@@ -65,7 +66,7 @@ export function preloadRouteChunks() {
 
 // Container alert links may target another node. Switch before loading the destination.
 router.beforeEach(async (to) => {
-  if (!to.query.hostId || !['/dashboard', '/logs', '/services', '/shell', '/agent', '/resources', '/review', '/compose'].includes(to.path)) return;
+  if (!to.query.hostId || !['/service-platform', '/dashboard', '/logs', '/services', '/shell', '/agent', '/resources', '/review', '/compose'].includes(to.path)) return;
   if (to.path === '/dashboard' && to.query.hostId === 'all') return;
   const store = useHostsStore();
   const id = String(to.query.hostId);

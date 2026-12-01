@@ -1,0 +1,981 @@
+<template>
+  <main class="page-shell service-platform">
+    <header class="page-header">
+      <div>
+        <p class="platform-eyebrow">SERVICE OPERATIONS PLATFORM</p>
+        <h1 class="page-title">全部服务</h1>
+        <p class="page-subtitle">在一个工作台发现、观察与管理服务，保留每种运行时的真实能力。</p>
+      </div>
+      <div class="page-actions">
+        <router-link to="/services" class="btn-secondary">Compose 工作台</router-link
+        ><button class="btn-primary" @click="openRegistration()">登记服务</button
+        ><button class="btn-secondary" :disabled="loading" @click="refresh">刷新</button>
+      </div>
+    </header>
+    <div v-if="error || detailError" class="alert-error" role="alert">{{ error || detailError }}</div>
+    <div class="platform-summary">
+      <button
+        v-for="s in summaryCards"
+        :key="s.key"
+        :class="{ selected: status === s.filter }"
+        @click="status = s.filter"
+      >
+        <span>{{ s.label }}</span><strong>{{ data?.summary?.[s.key] ?? '—' }}</strong
+        ><small>{{ s.hint }}</small>
+      </button>
+    </div>
+    <section class="runtime-strip" aria-label="运行时连接状态">
+      <button
+        v-for="(r, i) in data?.runtimes || []"
+        :key="r.runtime + String(i)"
+        :class="{ offline: r.status !== 'ready' }"
+        @click="showRuntimes = !showRuntimes"
+      >
+        <span class="runtime-dot"></span>{{ runtimeLabels[r.runtime] || r.runtime
+        }}<small v-if="r.scope">{{ r.scope === 'user' ? '用户' : r.scope === 'system' ? '系统' : r.scope }}</small
+        ><span>{{ r.status === 'ready' ? '已连接' : r.status === 'partial' ? '部分可见' : '未接入' }}</span>
+      </button>
+    </section>
+    <section v-if="showRuntimes" class="runtime-help section-panel">
+      <h2>运行时接入</h2>
+      <p>Docker 使用已配置节点。宿主连接器在 Linux 本机运行，通过私有 Unix socket 提供 systemd、进程与端口快照。</p>
+      <p>
+        系统级与用户级服务分别发现；权限不足会保留错误。PM2 仅连接已运行的 daemon；Supervisor 需要宿主配置。OpenVPN
+        由其原生管理器持有，默认只读。
+      </p>
+      <dl>
+        <template v-for="(r, i) in data?.runtimes || []" :key="i"
+          ><dt>{{ runtimeLabels[r.runtime] }} {{ r.scope }}</dt>
+          <dd>
+            {{ r.reason || (r.unreadable ? `${r.unreadable} 个对象暂不可读，已显示可见部分` : '连接正常') }}
+          </dd></template
+        >
+      </dl>
+      <p>接入步骤见项目文档 <code>docs/public/SERVICE_PLATFORM.md</code>。远程 Docker 节点不会混入本机进程。</p>
+    </section>
+    <div class="platform-mode">
+      <button :class="{ active: mode === 'services' }" @click="mode = 'services'">服务目录</button
+      ><button :class="{ active: mode === 'ports' }" @click="mode = 'ports'">端口与网络</button
+      ><button
+        :class="{ active: mode === 'operations' }"
+        @click="
+          mode = 'operations';
+          loadOperations();
+        "
+      >
+        操作记录
+      </button>
+    </div>
+    <template v-if="mode === 'services'">
+      <div class="platform-filters">
+        <input
+          v-model="search"
+          class="input"
+          type="search"
+          placeholder="搜索服务、项目、PID 或端口…"
+          aria-label="搜索服务"
+        /><select v-model="runtime" class="input" aria-label="运行时筛选">
+          <option value="">全部运行时</option>
+          <option v-for="(label, key) in runtimeOptions" :key="key" :value="key">{{ label }}</option></select
+        ><select v-model="status" class="input" aria-label="状态筛选">
+          <option value="">全部状态</option>
+          <option value="attention">需要关注</option>
+          <option v-for="(label, key) in statusLabels" :key="key" :value="key">{{ label }}</option></select
+        ><select v-model="group" class="input" aria-label="分组筛选">
+          <option value="">全部分组</option>
+          <option v-for="g in groups" :key="g">{{ g }}</option></select
+        ><select v-model="sort" class="input" aria-label="排序">
+          <option value="name">名称排序</option>
+          <option value="cpu">CPU 优先</option>
+          <option value="memory">内存优先</option>
+          <option value="attention">异常优先</option></select
+        ><button class="btn-secondary" @click="layout = layout === 'table' ? 'cards' : 'table'">
+          {{ layout === 'table' ? '卡片视图' : '表格视图' }}
+        </button>
+      </div>
+      <div v-if="selected.size" class="selection-bar">
+        <span>已选择 {{ selected.size }} 项</span
+        ><button
+          v-for="a in ['start', 'stop', 'restart']"
+          :key="a"
+          class="btn-secondary btn-sm"
+          :disabled="!canBatch(a) || batchBusy || batchUnknown"
+          @click="askBatch(a)"
+        >
+          {{ { start: '启动', stop: '停止', restart: '重启' }[a] }}</button
+        ><button class="text-link" @click="selected = new Set()">取消选择</button>
+      </div>
+      <p v-if="batchNotice" class="notice" role="status">{{ batchNotice }}</p>
+      <div :class="['platform-workspace', { 'with-detail': !!detail }]">
+        <section class="service-directory" aria-label="服务列表">
+          <div class="directory-caption">
+            <span>{{ filtered.length }} 个服务 · {{ data?.summary?.managed || 0 }} 个已纳管</span
+            ><span v-if="data?.sampledAt">{{ new Date(data.sampledAt).toLocaleTimeString() }} 更新</span>
+          </div>
+          <div v-if="layout === 'table'" class="service-table-wrap">
+            <table class="service-table">
+              <thead>
+                <tr>
+                  <th>
+                    <input
+                      type="checkbox"
+                      aria-label="选择当前页服务"
+                      :checked="pageRows.length > 0 && pageRows.every((s) => selected.has(s.id))"
+                      @change="selectPage($event.target.checked)"
+                    />
+                  </th>
+                  <th>服务 / 归属</th>
+                  <th>运行时</th>
+                  <th>状态</th>
+                  <th>CPU</th>
+                  <th>内存</th>
+                  <th>端口</th>
+                  <th>启动时间</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="s in pageRows" :key="s.id" :class="{ current: detail?.id === s.id }">
+                  <td>
+                    <input
+                      type="checkbox"
+                      :aria-label="`选择 ${s.displayName}`"
+                      :checked="selected.has(s.id)"
+                      @change="toggleSelect(s.id)"
+                    />
+                  </td>
+                  <td>
+                    <button class="service-title" @click="selectService(s.id)">{{ s.displayName }}</button><small>{{
+                      s.projectName ||
+                      s.group ||
+                      (s.category === 'container'
+                        ? '独立容器'
+                        : s.metadata.scope === 'user'
+                          ? '用户服务'
+                          : s.metadata.scope === 'system'
+                            ? '系统服务'
+                            : s.confidence === 'unclassified'
+                              ? '待识别进程'
+                              : '')
+                    }}</small>
+                  </td>
+                  <td>
+                    <span class="runtime-badge">{{ runtimeLabels[s.runtime] }}</span>
+                  </td>
+                  <td>
+                    <span :class="['state', stateTone(s.status)]">{{ statusLabels[s.status] }}</span>
+                  </td>
+                  <td>{{ cpu(s.resources.cpuPercent) }}</td>
+                  <td>{{ bytes(s.resources.memoryBytes) }}</td>
+                  <td>
+                    {{
+                      s.ports
+                        .map((p) => p.port)
+                        .slice(0, 3)
+                        .join(', ') || '—'
+                    }}
+                  </td>
+                  <td>{{ formatStarted(s.startedAt) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-else class="service-cards">
+            <article v-for="s in pageRows" :key="s.id">
+              <div>
+                <input
+                  type="checkbox"
+                  :aria-label="`选择 ${s.displayName}`"
+                  :checked="selected.has(s.id)"
+                  @change="toggleSelect(s.id)"
+                /><span class="runtime-badge">{{ runtimeLabels[s.runtime] }}</span
+                ><span :class="['state', stateTone(s.status)]">{{ statusLabels[s.status] }}</span>
+              </div>
+              <button class="service-title" @click="selectService(s.id)">{{ s.displayName }}</button>
+              <p>{{ s.projectName || s.group || '独立服务' }}</p>
+              <footer>
+                <span>CPU {{ cpu(s.resources.cpuPercent) }}</span
+                ><span>{{ bytes(s.resources.memoryBytes) }}</span>
+              </footer>
+            </article>
+          </div>
+          <p v-if="!filtered.length" class="platform-empty">
+            {{ loading ? '正在发现服务…' : '没有匹配的服务。可清除筛选，或检查运行时是否已接入。' }}
+          </p>
+          <footer class="pagination">
+            <button class="btn-secondary btn-sm" :disabled="page === 1" @click="page--">上一页</button
+            ><span>{{ page }} / {{ pages }}</span
+            ><button class="btn-secondary btn-sm" :disabled="page >= pages" @click="page++">下一页</button>
+          </footer>
+        </section>
+        <ServiceDetail
+          v-if="detail"
+          :key="detail.id"
+          :service="detail"
+          @close="closeDetail"
+          @refresh="refresh"
+          @register="openRegistration"
+        />
+      </div>
+    </template>
+    <section v-else-if="mode === 'ports'" class="section-panel">
+      <div class="platform-filters">
+        <input v-model="portSearch" class="input" placeholder="搜索端口或地址，例如 8080" aria-label="搜索端口" />
+      </div>
+      <div class="service-table-wrap">
+        <table class="service-table">
+          <thead>
+            <tr>
+              <th>端口</th>
+              <th>协议</th>
+              <th>监听地址</th>
+              <th>服务归属</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(p, i) in portRows" :key="i">
+              <td>{{ p.port }}</td>
+              <td>{{ p.protocol }}</td>
+              <td>{{ p.address }}</td>
+              <td>
+                <button
+                  v-for="id in p.services"
+                  :key="id"
+                  class="text-link"
+                  @click="
+                    mode = 'services';
+                    selectService(id);
+                  "
+                >
+                  {{ serviceName(id) }}</button><span v-if="!p.services?.length">权限受限或归属待识别</span>
+              </td>
+              <td>{{ p.state || (p.published ? 'Docker 发布' : '容器内部') }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="management-note">相同端口可能属于不同地址、协议或容器网络；不会仅按端口数字误报冲突。</p>
+    </section>
+    <section v-else class="section-panel">
+      <ul class="platform-operations">
+        <li v-for="o in operations" :key="o.requestId">
+          <button
+            class="text-link"
+            @click="
+              mode = 'services';
+              selectService(o.id);
+            "
+          >
+            {{ o.serviceName || o.id }}</button><span
+            >{{ operationLabels[o.action] || o.action }} · {{ operationStatusLabels[o.status] || o.status }}</span
+          ><time>{{ o.startedAt }}</time>
+          <p>{{ o.error }}</p>
+        </li>
+      </ul>
+      <p v-if="!operations.length" class="platform-empty">暂无操作记录</p>
+    </section>
+    <ConfirmDialog
+      :show="!!batchAction"
+      title="确认批量操作"
+      :message="`对 ${batchTargets.length} 个固定服务执行${{ start: '启动', stop: '停止', restart: '重启' }[batchAction] || ''}。按顺序执行，每项分别核对身份和状态，遇到失败停止。`"
+      :busy="batchBusy"
+      @cancel="batchAction = ''"
+      @confirm="runBatch"
+    />
+    <BaseModal
+      :show="registration"
+      title="登记受管理服务"
+      size-class="sm:max-w-2xl"
+      @close="!registerBusy && (registration = false)"
+      ><div class="registration-form" data-private>
+        <p>保存明确的启动定义为用户级 systemd 服务。当前进程不会被停止或接管；原进程尚存时拒绝重复启动。</p>
+        <label
+          >启动定义模板<select v-model="template" class="input" @change="applyTemplate">
+            <option value="custom">自定义程序</option>
+            <option value="node">Node.js 服务</option>
+            <option value="python">Python HTTP 服务</option>
+          </select></label
+        ><label>服务名称<input v-model="definition.name" class="input" maxlength="100" /></label
+        ><label
+          >可执行文件与参数（JSON 数组）<textarea
+            v-model="definition.argv"
+            class="input font-mono"
+            rows="3"
+            placeholder='["/usr/bin/node", "/opt/app/server.js"]'
+          ></textarea></label
+        ><label>工作目录<input v-model="definition.cwd" class="input" placeholder="/opt/app" /></label
+        ><label
+          >SECRET 环境变量（JSON 对象）<input
+            v-model="definition.environment"
+            type="password"
+            class="input"
+            autocomplete="off"
+            placeholder="{}" /></label
+        ><label><input v-model="definition.restart" type="checkbox" />失败时由 systemd 自动重启</label>
+        <p v-if="registerError" class="alert-error" role="alert">{{ registerError }}</p>
+        <button class="btn-primary" :disabled="registerBusy" @click="registerDefinition">确认保存启动定义</button>
+      </div></BaseModal
+    >
+  </main>
+</template>
+<script setup>
+import { computed, ref, watch, onBeforeUnmount, onDeactivated } from 'vue';
+import { readReceipt, saveReceipt, finishReceipt, clearServiceReceipts } from '../lib/service-operation-receipt.js';
+import { getAuthEpoch, onAuthEpochChange } from '../lib/auth-context.js';
+import { useRoute, useRouter } from 'vue-router';
+import { useServicePlatform } from '../composables/useServicePlatform.js';
+import { servicePlatformApi } from '../api/service-platform.js';
+import {
+  runtimeLabels,
+  statusLabels,
+  bytes,
+  cpu,
+  stateTone,
+  operationLabels,
+  operationStatusLabels,
+} from '../lib/service-platform.js';
+import ServiceDetail from '../components/service-platform/ServiceDetail.vue';
+import ConfirmDialog from '../components/common/ConfirmDialog.vue';
+import BaseModal from '../components/common/BaseModal.vue';
+const { data, error, loading, load, hosts } = useServicePlatform(),
+  route = useRoute(),
+  router = useRouter();
+const search = ref(''),
+  runtime = ref(''),
+  status = ref(''),
+  group = ref(''),
+  sort = ref('name'),
+  layout = ref('table'),
+  page = ref(1),
+  showRuntimes = ref(false),
+  mode = ref('services'),
+  portSearch = ref(''),
+  selected = ref(new Set()),
+  detail = ref(null),
+  detailError = ref(''),
+  operations = ref([]);
+const runtimeOptions = Object.fromEntries(Object.entries(runtimeLabels).filter(([k]) => k !== 'host'));
+const summaryCards = [
+  { key: 'total', label: '全部服务', filter: '', hint: '各运行时去重后的服务' },
+  { key: 'running', label: '运行中', filter: 'running', hint: '运行状态已确认' },
+  { key: 'stopped', label: '已停止', filter: 'stopped', hint: '由原生管理器记录' },
+  { key: 'attention', label: '需要关注', filter: 'attention', hint: '故障、异常或未知' },
+];
+const groups = computed(() => [...new Set((data.value?.services || []).map((s) => s.group).filter(Boolean))].sort());
+const filtered = computed(() => {
+  const q = search.value.trim().toLowerCase();
+  return (data.value?.services || [])
+    .filter(
+      (s) =>
+        (!runtime.value || runtime.value === s.runtime) &&
+        (!status.value ||
+          (status.value === 'attention'
+            ? ['failed', 'degraded', 'unknown'].includes(s.status)
+            : s.status === status.value)) &&
+        (!group.value || s.group === group.value) &&
+        (!q ||
+          [s.name, s.displayName, s.projectName, s.pid, ...s.ports.map((p) => p.port)]
+            .join(' ')
+            .toLowerCase()
+            .includes(q))
+    )
+    .sort((a, b) =>
+      sort.value === 'cpu'
+        ? (b.resources.cpuPercent ?? -1) - (a.resources.cpuPercent ?? -1)
+        : sort.value === 'memory'
+          ? (b.resources.memoryBytes ?? -1) - (a.resources.memoryBytes ?? -1)
+          : sort.value === 'attention'
+            ? Number(['failed', 'degraded'].includes(b.status)) - Number(['failed', 'degraded'].includes(a.status))
+            : a.displayName.localeCompare(b.displayName)
+    );
+});
+const pages = computed(() => Math.max(1, Math.ceil(filtered.value.length / 40))),
+  pageRows = computed(() => filtered.value.slice((page.value - 1) * 40, page.value * 40));
+const portRows = computed(() =>
+  (data.value?.ports || []).filter((p) => `${p.port} ${p.address}`.includes(portSearch.value)).slice(0, 500)
+);
+const serviceName = (id) => data.value?.services.find((s) => s.id === id)?.displayName || id;
+const formatStarted = (s) =>
+  s && !Number.isNaN(Date.parse(s))
+    ? new Date(s).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : '—';
+watch([search, runtime, status, group, sort], () => {
+  page.value = 1;
+});
+watch(pages, (n) => {
+  page.value = Math.min(page.value, n);
+});
+let detailGeneration = 0,
+  detailController;
+async function selectService(id) {
+  const epoch = ++detailGeneration;
+  detailController?.abort();
+  detailController = new AbortController();
+  detailError.value = '';
+  try {
+    const s = await servicePlatformApi.detail(id, hosts.activeHostId || 'local', detailController.signal);
+    if (epoch === detailGeneration) {
+      detail.value = s;
+      await router.replace({ query: { ...route.query, service: id } });
+    }
+  } catch (e) {
+    if (epoch === detailGeneration && e.name !== 'AbortError') {
+      detail.value = null;
+      detailError.value = e.message;
+    }
+  }
+}
+function closeDetail() {
+  detailGeneration++;
+  detailController?.abort();
+  detail.value = null;
+  const q = { ...route.query };
+  delete q.service;
+  router.replace({ query: q });
+}
+async function refresh() {
+  await load();
+  if (detail.value) await selectService(detail.value.id);
+}
+watch(
+  () => route.query.service,
+  (id) => {
+    if (id && detail.value?.id !== id) void selectService(String(id));
+  },
+  { immediate: true }
+);
+watch(
+  () => data.value?.sampledAt,
+  () => {
+    if (detail.value) {
+      const fresh = data.value.services.find((s) => s.id === detail.value.id);
+      if (fresh) {
+        detail.value = { ...detail.value, ...fresh, metadata: { ...detail.value.metadata, ...fresh.metadata } };
+        void selectService(detail.value.id);
+      } else {
+        detail.value = null;
+        detailError.value = '服务已退出或不再可见，请刷新后核对。';
+      }
+    }
+  }
+);
+watch(
+  () => hosts.activeHostId,
+  () => {
+    stop();
+    closeDetail();
+    selected.value = new Set();
+    batchAction.value = '';
+    registration.value = false;
+  },
+  { flush: 'sync' }
+);
+function toggleSelect(id) {
+  const next = new Set(selected.value);
+  next.has(id) ? next.delete(id) : next.add(id);
+  selected.value = next;
+}
+function selectPage(yes) {
+  const next = new Set(selected.value);
+  pageRows.value.forEach((s) => (yes ? next.add(s.id) : next.delete(s.id)));
+  selected.value = next;
+}
+const batchTargets = ref([]);
+let actionGeneration = 0;
+const batchAction = ref(''),
+  batchBusy = ref(false),
+  batchUnknown = ref(false),
+  batchNotice = ref('');
+const canBatch = (action) =>
+  [...selected.value].every((id) => data.value?.services.find((s) => s.id === id)?.capabilities[action]);
+function askBatch(action) {
+  batchTargets.value = [...selected.value]
+    .map((id) => data.value.services.find((s) => s.id === id))
+    .map((s) => JSON.parse(JSON.stringify(s)));
+  batchAction.value = action;
+}
+async function runBatch() {
+  const targets = batchTargets.value,
+    action = batchAction.value,
+    epoch = actionGeneration,
+    auth = getAuthEpoch();
+  if (batchBusy.value) return;
+  batchBusy.value = true;
+  let done = 0;
+  const current = () => epoch === actionGeneration && auth === getAuthEpoch();
+  try {
+    for (const s of targets) {
+      if (!current()) return;
+      if (readReceipt(s)) throw Error(`${s.displayName} 有待核对原请求，请进入详情查询`);
+      const payload = {
+        id: s.id,
+        hostId: s.hostId,
+        action,
+        requestId: crypto.randomUUID(),
+        expectedFingerprint: s.fingerprint,
+        confirmed: true,
+      };
+      saveReceipt(s, payload);
+      const r = await servicePlatformApi.operate(payload);
+      if (!current()) return;
+      if (r.status === 'outcome_unknown') throw Error(`${s.displayName}：结果未知，请进入详情核对`);
+      finishReceipt(s);
+      if (r.status !== 'succeeded') throw Error(`${s.displayName}：${r.status}`);
+      done++;
+    }
+    if (current()) batchNotice.value = `${done} 个服务已完成验收`;
+  } catch (e) {
+    if (current()) {
+      batchNotice.value = `已完成 ${done} 项；后续已停止。${e.message}`;
+      batchUnknown.value = true;
+    }
+  } finally {
+    if (current()) {
+      batchBusy.value = false;
+      batchAction.value = '';
+      void refresh();
+    }
+  }
+}
+async function loadOperations() {
+  const epoch = actionGeneration;
+  try {
+    const r = await servicePlatformApi.operations();
+    if (epoch === actionGeneration) operations.value = r.operations;
+  } catch (e) {
+    if (epoch === actionGeneration) detailError.value = e.message;
+  }
+}
+const template = ref('custom');
+function applyTemplate() {
+  if (template.value === 'node') definition.value.argv = JSON.stringify(['/usr/bin/node', '/opt/app/server.js']);
+  if (template.value === 'python')
+    definition.value.argv = JSON.stringify(['/usr/bin/python3', '-m', 'http.server', '8080', '--bind', '127.0.0.1']);
+}
+const registration = ref(false),
+  registerBusy = ref(false),
+  registerError = ref(''),
+  definition = ref({});
+function openRegistration(s) {
+  if ((hosts.activeHostId || 'local') !== 'local') {
+    detailError.value = '启动定义需要切换到本机节点';
+    return;
+  }
+  definition.value = {
+    name: s?.name || '',
+    argv: JSON.stringify([s?.metadata.executable || '/usr/bin/node']),
+    cwd: s?.metadata.cwd || '',
+    environment: '{}',
+    restart: false,
+    observedId: s?.runtime === 'process' ? s.runtimeId : undefined,
+  };
+  registerError.value = '';
+  registration.value = true;
+}
+async function registerDefinition() {
+  const epoch = actionGeneration;
+  registerBusy.value = true;
+  try {
+    const r = await servicePlatformApi.register({
+      ...definition.value,
+      hostId: 'local',
+      argv: JSON.parse(definition.value.argv),
+      environment: JSON.parse(definition.value.environment || '{}'),
+      confirmed: true,
+    });
+    if (epoch !== actionGeneration) return;
+    registration.value = false;
+    batchNotice.value = r.message;
+    void refresh();
+  } catch (e) {
+    if (epoch === actionGeneration) registerError.value = e.message;
+  } finally {
+    if (epoch === actionGeneration) registerBusy.value = false;
+  }
+}
+function stop() {
+  detailGeneration++;
+  actionGeneration++;
+  detailController?.abort();
+  batchBusy.value = false;
+  registerBusy.value = false;
+}
+const off = onAuthEpochChange(() => {
+  stop();
+  detail.value = null;
+  operations.value = [];
+  selected.value = new Set();
+  registration.value = false;
+  definition.value = {};
+  clearServiceReceipts();
+});
+onBeforeUnmount(() => {
+  stop();
+  off();
+});
+onDeactivated(stop);
+</script>
+<style scoped>
+.service-platform {
+  gap: 14px;
+}
+.service-platform .platform-summary {
+  margin: 4px 0 0;
+}
+.service-platform .runtime-strip {
+  margin-bottom: 0;
+}
+.service-platform .platform-mode {
+  margin: 0;
+}
+.service-platform .platform-filters {
+  margin-bottom: 0;
+}
+.service-platform .platform-summary button {
+  padding: 16px;
+}
+.service-platform .platform-summary strong {
+  font-size: 27px;
+  line-height: 1.5;
+}
+
+.platform-eyebrow {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--color-status-ok);
+  margin-bottom: 10px;
+}
+.platform-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 24px 0 16px;
+}
+.platform-summary button {
+  border: 1px solid var(--line-subtle);
+  background: var(--panel-surface);
+  border-radius: 12px;
+  padding: 20px;
+  text-align: left;
+}
+.platform-summary button.selected {
+  border-color: var(--color-status-ok);
+}
+.platform-summary span,
+.platform-summary small {
+  display: block;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.platform-summary strong {
+  display: block;
+  font-size: 30px;
+  line-height: 1.7;
+  font-weight: 550;
+}
+.platform-summary small {
+  font-size: 11px;
+}
+.runtime-strip {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+.runtime-strip button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 11px;
+}
+.runtime-strip button > span:last-child {
+  color: var(--text-soft);
+}
+.runtime-dot {
+  width: 5px;
+  height: 5px;
+  background: var(--color-status-ok);
+  border-radius: 50%;
+}
+.offline .runtime-dot {
+  background: var(--text-soft);
+}
+.runtime-help {
+  font-size: 12px;
+  line-height: 1.8;
+  margin-bottom: 20px;
+}
+.runtime-help h2 {
+  font-size: 16px;
+}
+.runtime-help p {
+  margin: 12px 0;
+  color: var(--text-soft);
+}
+.runtime-help dl {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 10px;
+}
+.runtime-help dd {
+  overflow-wrap: anywhere;
+}
+.platform-mode {
+  display: flex;
+  gap: 20px;
+  border-bottom: 1px solid var(--line-subtle);
+  margin: 12px 0 20px;
+}
+.platform-mode button {
+  padding: 12px 0;
+  font-size: 13px;
+  border-bottom: 2px solid transparent;
+}
+.platform-mode .active {
+  border-color: var(--color-status-ok);
+}
+.platform-filters {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.platform-filters input {
+  flex: 1;
+  min-width: 220px;
+}
+.platform-filters select {
+  width: auto;
+  max-width: 180px;
+}
+.platform-workspace {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+}
+.platform-workspace.with-detail {
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 42%);
+}
+.service-directory {
+  border: 1px solid var(--line-subtle);
+  border-radius: 12px;
+  min-width: 0;
+  overflow: hidden;
+}
+.directory-caption {
+  display: flex;
+  justify-content: space-between;
+  padding: 14px 18px;
+  font-size: 11px;
+  color: var(--text-soft);
+  gap: 8px;
+}
+.service-table-wrap {
+  overflow: auto;
+}
+.service-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.service-table th,
+.service-table td {
+  padding: 14px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--line-subtle);
+}
+.service-table th {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-soft);
+  background: var(--panel-surface);
+}
+.service-table tr.current {
+  background: rgba(16, 185, 129, 0.06);
+}
+.service-table small {
+  display: block;
+  color: var(--text-soft);
+  margin-top: 4px;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.service-title {
+  text-align: left;
+  font-size: 13px;
+  font-weight: 550;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.service-title:hover {
+  color: var(--color-status-ok);
+}
+.runtime-badge {
+  padding: 4px 6px;
+  background: var(--panel-surface);
+  border: 1px solid var(--line-subtle);
+  border-radius: 5px;
+  font-size: 10px;
+}
+.ok {
+  color: var(--color-status-ok);
+}
+.warn {
+  color: var(--color-status-warn);
+}
+.muted {
+  color: var(--text-soft);
+}
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  padding: 16px;
+  font-size: 12px;
+}
+.service-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+.service-cards article {
+  border: 1px solid var(--line-subtle);
+  border-radius: 10px;
+  padding: 16px;
+}
+.service-cards article > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 11px;
+  margin-bottom: 18px;
+}
+.service-cards .service-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.service-cards p {
+  font-size: 11px;
+  color: var(--text-soft);
+  margin: 8px 0 20px;
+}
+.service-cards footer {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.platform-empty {
+  padding: 50px 20px;
+  text-align: center;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+.selection-bar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+  background: var(--panel-surface);
+  border-radius: 9px;
+  font-size: 12px;
+  margin-bottom: 16px;
+}
+.notice,
+.management-note {
+  font-size: 12px;
+  color: var(--text-soft);
+  margin: 12px 0;
+  line-height: 1.7;
+}
+.registration-form {
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+  font-size: 12px;
+}
+.registration-form > p {
+  line-height: 1.8;
+  color: var(--text-soft);
+}
+.registration-form label > .input {
+  margin-top: 8px;
+}
+.platform-operations li {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line-subtle);
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.platform-operations p {
+  width: 100%;
+  color: var(--color-status-warn);
+}
+@media (max-width: 1200px) {
+  .platform-workspace.with-detail {
+    grid-template-columns: 1fr;
+  }
+  .platform-workspace.with-detail .service-detail {
+    grid-row: 1;
+  }
+}
+@media (max-width: 640px) {
+  .platform-summary {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .platform-summary button {
+    padding: 14px;
+  }
+  .platform-summary strong {
+    font-size: 26px;
+  }
+  .platform-filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .platform-filters input {
+    grid-column: 1/-1;
+    min-width: 0;
+  }
+  .platform-filters select {
+    max-width: 100%;
+    width: 100%;
+  }
+  .platform-summary small {
+    display: none;
+  }
+  .runtime-help dl {
+    grid-template-columns: 1fr;
+  }
+  .runtime-help dd {
+    margin-bottom: 8px;
+  }
+  .service-table th,
+  .service-table td {
+    padding: 12px;
+  }
+  .selection-bar {
+    flex-wrap: wrap;
+  }
+  .service-cards {
+    grid-template-columns: 1fr;
+  }
+  .platform-mode {
+    gap: 20px;
+  }
+  .directory-caption {
+    flex-wrap: wrap;
+  }
+}
+</style>

@@ -13,7 +13,7 @@ describe('useAgentConsole', () => {
     agent.startPageTracking();
     agent.openAgent();
 
-    expect(agent.context.value.page).toBe('服务');
+    expect(agent.context.value.page).toBe('Compose 服务');
     expect(agent.context.value.route).toBe('/services');
     expect(agent.context.value.summary).toContain('服务');
     expect(agent.context.value.state).toContain('api');

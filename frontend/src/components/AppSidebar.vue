@@ -87,7 +87,7 @@ watch(() => route.path, (value) => {
   if (group) expandedGroups.value[group.label] = true;
 }, { immediate: true });
 const moreOpen = ref(false);
-const mobileItems = [primaryItems[0], primaryItems[1], primaryItems[3], primaryItems[4]];
+const mobileItems = ['/dashboard','/service-platform','/logs','/agent'].map(to=>primaryItems.find(item=>item.to===to));
 const mobileGroups = [{ label: '运行', items: primaryItems.filter(item => !mobileItems.includes(item)) }, ...navGroups];
 const moreActive = computed(() => !mobileItems.some(item => item.to === route.path));
 const navigationQuery = ref('');

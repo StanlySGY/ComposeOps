@@ -1,3 +1,4 @@
+import { startServiceDiscovery } from './services/service-platform/platform.js';
 import { recoverAgentRuns } from './services/agent/run-store.js';
 import { buildApp } from './app.js';
 import { startAlertMonitor } from './services/alert-monitor.js';
@@ -53,6 +54,7 @@ const fastify = await buildApp();
 // 各后台定时器的停止句柄:此前 metrics/巡检/成本预热的定时器启动后无人持有,
 // 优雅退出期间仍可能触发一轮 Docker 采集/DB 写。
 let stopMetricsTimers = null;
+let stopServiceDiscovery = null;
 let stopCostWarmup = null;
 
 const start = async () => {
@@ -84,6 +86,7 @@ const start = async () => {
     initGitOps();
     const metricsIntervalSeconds = Number(process.env.METRICS_INTERVAL_SECONDS || 30);
     startInfrastructureCollection();
+    stopServiceDiscovery = startServiceDiscovery();
     const metricsTimers = startMetricsCollection(metricsIntervalSeconds); // 默认 30 秒,可通过环境变量调整(最小 5 秒)
     stopMetricsTimers = () => {
       if (metricsTimers?.intervalId) clearInterval(metricsTimers.intervalId);
@@ -107,6 +110,7 @@ async function shutdown(signal) {
   fastify.log.info({ signal }, 'shutting down');
   try { await Promise.race([stopPlatformMonitor(), new Promise(resolve => setTimeout(resolve, 5000))]); } catch { /* 独立检查器会继续观测面板停机。 */ }
   stopInfrastructureCollection();
+  stopServiceDiscovery?.();
   try { stopMetricsTimers?.(); } catch { /* 未启动时无需清理 */ }
   try { stopStateRecorder(); } catch { /* 未启动时无需清理 */ }
   try { await Promise.race([stopSreRuntime(), new Promise(resolve => setTimeout(resolve, 5000))]); } catch { /* durable runs remain unknown on interrupted shutdown */ }

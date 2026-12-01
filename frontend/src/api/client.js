@@ -626,3 +626,6 @@ export const metricsApi = {
 };
 
 if (typeof window !== 'undefined') window.addEventListener(DATA_CHANGED_EVENT, () => invalidateSwr('/'));
+
+// Runtime workbench shares authentication, errors and write invalidation.
+export { request };

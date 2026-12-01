@@ -16,6 +16,7 @@
       <span>{{ loadError }}</span>
       <button class="btn-secondary btn-sm" :disabled="loading" @click="load">重试</button>
     </div>
+    <PlatformSummary />
     <ServerCockpit />
     <Skeleton v-if="loading && !hasLoaded && route.query.hostId !== 'all'" variant="cards" :rows="4" label="总览数据加载中" />
     <template v-else-if="route.query.hostId !== 'all'">
@@ -81,6 +82,7 @@
 </template>
 
 <script setup>
+import PlatformSummary from '../components/service-platform/PlatformSummary.vue';
 import { useRoute } from 'vue-router';
 const route = useRoute();
 import { deepLink } from '../lib/deep-links.js';

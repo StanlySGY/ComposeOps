@@ -10,6 +10,7 @@ vi.mock('../src/api/client.js', () => ({ api }));
 vi.mock('../src/stores/services.js', () => ({ useServicesStore: () => state.store }));
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }));
 vi.mock('../src/components/dashboard/ServerCockpit.vue', () => ({ default: { template: '<section aria-label="服务器驾驶舱">服务器资源</section>' } }));
+vi.mock('../src/components/service-platform/PlatformSummary.vue', () => ({ default: { template: '<section aria-label="统一服务运行">统一服务</section>' } }));
 import DashboardView from '../src/views/DashboardView.vue';
 const metrics = (cpu = 23) => ({ host: { cpu: { percent: cpu }, memory: { percent: 40 } }, network: { rx: 0 } });
 

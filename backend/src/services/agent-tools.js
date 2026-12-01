@@ -1,3 +1,4 @@
+import { registerServicePlatformTools } from './tools/service-platform-tools.js';
 /**
  * Agent 工具注册总入口。
  *
@@ -29,6 +30,7 @@ import { MACRO_TOOLS } from './agent-tool-categories.js';
  * 缺少条目会在注册阶段失败，不能因遗漏元数据而静默落到 low。
  */
 export const RISK_LEVELS = {
+  'service.discover': 'low', 'service.inspect': 'low', 'service.logs': 'low', 'service.operations': 'low', 'service.operate': 'critical',
   'host.list': 'low',
   'host.ping': 'low',
   'host.save': 'critical',
@@ -154,6 +156,7 @@ export function assessRisk(toolName, params, context) {
 
 /** 注册全部域工具到 agent。 */
 export function registerAgentTools(agent) {
+  registerServicePlatformTools(agent);
   registerManagementTools(agent);
   registerReliabilityTools(agent);
   registerComposeTools(agent);

@@ -1,0 +1,8 @@
+# Optional native host services: install scripts/service-host/install.mjs on Linux first.
+# Mount ONLY the private socket directory. No privileged mode, host PID or D-Bus mount.
+services:
+  opsdash:
+    environment:
+      COMPOSEOPS_SERVICE_HOST_SOCKET: /run/composeops-services/service-host.sock
+    volumes:
+      - ${COMPOSEOPS_SERVICE_HOST_SOCKET_DIR:?Set the external private socket directory}:/run/composeops-services:ro

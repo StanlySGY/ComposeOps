@@ -167,7 +167,7 @@ test('search: 中文腾讯新闻只接受具体新闻文章，不把门户或视
     return { ok: true, text: async () => '' };
   });
   const results = await searchWeb('腾讯新闻 最新资讯');
-  assert.ok(calls.some((call) => /2026年11月/.test(decodeURIComponent(call.url))));
+  assert.ok(calls.some((call) => decodeURIComponent(call.url).includes(`${new Date().getFullYear()}年${new Date().getMonth()+1}月`)));
   assert.equal(results.length, 1);
   assert.equal(results[0].url, article);
   globalThis.fetch = originalFetch;

@@ -282,6 +282,7 @@ function aiRateLimit(limit, windowMs = 60000) {
             type: 'object',
             additionalProperties: false,
             properties: {
+              serviceId: { type: 'string', maxLength: 1000 }, runtime: { type: 'string', maxLength: 30 },
               page: { type: 'string', maxLength: 120 },
               route: { type: 'string', maxLength: 512 },
               mode: { type: 'string', maxLength: 120 },

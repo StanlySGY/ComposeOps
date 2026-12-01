@@ -15,7 +15,8 @@ const SENSITIVE_VALUE_RE = /(ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pa
 const PAGE_LABELS = {
   '/reliability': '应用可靠性',
   '/dashboard': '运维总览',
-  '/services': '服务',
+  '/services': 'Compose 服务',
+  '/service-platform': '全部服务',
   '/compose': 'Compose 编辑器',
   '/logs': '日志',
   '/shell': '终端',
@@ -41,7 +42,7 @@ function collectPageSnapshot() {
   if (!root) return {};
   const visibleText = String(root.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 6000);
   const fields = [...root.querySelectorAll('input, select, textarea')]
-    .filter((field) => field.type !== 'password' && !field.disabled)
+    .filter((field) => field.type !== 'password' && !field.disabled && !field.closest('[data-private]'))
     .map((field) => ({
       label: field.getAttribute('aria-label') || field.getAttribute('name') || field.placeholder || field.closest('label')?.innerText?.split(field.value || '')[0]?.trim() || field.tagName.toLowerCase(),
       value: String(field.value || '').slice(0, 500),
@@ -49,6 +50,7 @@ function collectPageSnapshot() {
     .filter((field) => !SENSITIVE_FIELD_RE.test(field.label))
     .filter((field) => !SENSITIVE_VALUE_RE.test(field.value))
     .filter((field) => field.value || field.label);
+  const unifiedService = root.querySelector('[data-unified-service-id]');
   const expandedCards = [...root.querySelectorAll('[data-project-id].is-expanded')];
   const activeCard = expandedCards.length === 1 ? expandedCards[0] : null;
   const expandedServices = activeCard
@@ -62,9 +64,10 @@ function collectPageSnapshot() {
   return {
     summary: headings.join(' · ').slice(0, 1000),
     state: JSON.stringify({ visibleText, fields }).slice(0, 12000),
+    serviceId: unifiedService?.dataset.unifiedServiceId || '', runtime: unifiedService?.dataset.runtime || '',
     projectId: activeCard?.dataset.projectId || '',
     projectName: activeCard?.dataset.projectName || '',
-    hostId: activeCard?.dataset.hostId || '',
+    hostId: unifiedService?.dataset.hostId || activeCard?.dataset.hostId || '',
     serviceName: expandedServices.length === 1 && expandedServices[0].dataset.serviceName !== '未标记服务' ? expandedServices[0].dataset.serviceName || '' : '',
     containerId: containerRows.length === 1 ? containerRows[0].dataset.containerId || '' : '',
   };
@@ -80,6 +83,7 @@ function syncPageContext() {
     mode: '运维问答与操作',
     summary: snapshot.summary || `当前页面:${PAGE_LABELS[route] || route}`,
     state: snapshot.state || '',
+    serviceId: snapshot.serviceId || '', runtime: snapshot.runtime || '',
     projectId: snapshot.projectId || '', projectName: snapshot.projectName || '',
     hostId: snapshot.hostId || '', serviceName: snapshot.serviceName || '', containerId: snapshot.containerId || '',
   };

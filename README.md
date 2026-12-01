@@ -1,3 +1,4 @@
+<!-- ComposeOps 2.0: Service Operations Platform -->
 <div align="center">
 
 # ComposeOps
@@ -475,3 +476,9 @@ npm run build
 如果这个项目帮到了你，欢迎 ⭐ Star 支持
 
 </div>
+
+## ComposeOps 2.0 统一服务平台
+
+新增 Docker/Compose、systemd、普通进程、OpenVPN 归属识别与可选 PM2/Supervisor 接入。全部服务工作台统一状态、资源、端口、日志、健康检查和原生操作，AI 自动关联当前服务；原有 Compose、备份和可靠性功能保留。
+
+宿主连接器安装、能力边界与验收见 [统一服务平台文档](docs/public/SERVICE_PLATFORM.md)。

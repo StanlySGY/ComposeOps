@@ -43,7 +43,7 @@ export async function sampleContainers(hostId, maxAge = 10000) {
             configuredMemory: Number(config.Memory) > 0 ? Number(config.Memory) : null,
             configuredCpu: Number(config.NanoCpus) > 0 ? Number(config.NanoCpus) / 1e9 : Number(config.CpuQuota) > 0 && Number(config.CpuPeriod) > 0 ? Number(config.CpuQuota) / Number(config.CpuPeriod) : null,
             cpuSet: config.CpusetCpus || '', restartCount: inspect.RestartCount ?? null, oomKilled: !!inspect.State?.OOMKilled,
-            health: inspect.State?.Health?.Status || null, stateError: inspect.State?.Error ? '容器启动错误，查看日志排查' : '' } };
+            startedAt: inspect.State?.StartedAt || null, health: inspect.State?.Health?.Status || null, stateError: inspect.State?.Error ? '容器启动错误，查看日志排查' : '' } };
           state.details.set(item.Id, details);
         } catch { details = { value: { detailsReady: false } }; }
       }

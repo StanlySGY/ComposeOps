@@ -158,6 +158,7 @@ function startFreshSession() {
   focusInput();
 }
 const pageContext = computed(() => ({
+  serviceId: context.value.serviceId || '', runtime: context.value.runtime || '',
   page: context.value.page || '当前页面', route: window.location.hash.replace(/^#/, '') || '/',
   mode: context.value.mode || '运维问答与操作', summary: context.value.summary || '', state: context.value.state || '',
   projectId: context.value.projectId || '', projectName: context.value.projectName || '',

@@ -4,6 +4,7 @@ import { projectReturnLocation } from './project-navigation.js';
 
 // Shared labels keep the header, breadcrumbs and browser tab in agreement.
 export const PAGE_DETAILS = {
+  'service-platform': { label: '全部服务', group: '运行' },
   dashboard: { label: '运维总览', group: '工作台' },
   oncall: { label: 'AI 值守', group: '观测' },
   reliability: { label: '应用可靠性', group: '观测' },

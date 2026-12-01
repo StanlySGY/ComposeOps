@@ -2,12 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import AgentDrawer from '../src/components/AgentDrawer.vue';
 
-const agentState = vi.hoisted(() => ({ open: null, closeAgent: vi.fn(), zoomOpen: null, closeZoom: vi.fn() }));
+const agentState = vi.hoisted(() => ({ open: null, closeAgent: vi.fn(), zoomOpen: null, closeZoom: vi.fn(), sendMessage: vi.fn(), context: null }));
 vi.mock('../src/composables/useAgentConsole.js', async () => {
   const { ref } = await import('vue');
   agentState.open = ref(true);
   agentState.closeAgent = vi.fn(() => { agentState.open.value = false; });
   const context = ref({ page: '服务', mode: '运维问答', summary: '测试页面上下文' });
+  agentState.context=context;
   return { useAgentConsole: () => ({ open: agentState.open, context, closeAgent: agentState.closeAgent }) };
 });
 vi.mock('../src/composables/useAgentChat.js', async () => {
@@ -23,7 +24,7 @@ vi.mock('../src/composables/useAgentChat.js', async () => {
     PAGE_DRAWER_CHANNEL: 'test-page-drawer',
     useAgentChat: () => ({
       messages, input: ref(''), running: ref(false), busy: ref(false), sendingBlocked: ref(false), historyLoading: ref(false), historyError: ref(''), queuePaused: ref(false), scrollEl: ref(null), onScroll: vi.fn(), scrollToBottom: vi.fn(),
-      resetSession: vi.fn(), sendMessage: vi.fn(), pendingQueue: ref([]), approve: vi.fn(), reject: vi.fn(),
+      resetSession: vi.fn(), sendMessage: agentState.sendMessage, pendingQueue: ref([]), approve: vi.fn(), reject: vi.fn(),
       interrupt: vi.fn(), handleRichBlockClick: vi.fn(), zoomOpen, zoomContent: ref(''),
       zoomScale: ref(1), zoomReturnFocus: ref(null), onZoomWheel: vi.fn(), closeZoom: agentState.closeZoom,
     }),
@@ -36,7 +37,7 @@ beforeEach(() => {
   agentState.open.value = true;
   agentState.zoomOpen.value = false;
   agentState.closeAgent.mockClear();
-  agentState.closeZoom.mockClear();
+  agentState.closeZoom.mockClear();agentState.sendMessage.mockClear();agentState.context.value={page:'服务',summary:'测试页面上下文'};
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -45,6 +46,7 @@ afterEach(() => {
 });
 
 describe('页面 Agent 抽屉可访问性', () => {
+  it('统一服务身份和运行时进入实际发送上下文',async()=>{agentState.context.value={page:'服务详情',serviceId:'systemd:YWJj',runtime:'systemd',hostId:'local'};wrapper=mount(AgentDrawer,{global:{stubs:{AgentMarkdown:true,AgentThinking:true}}});await flushPromises();await wrapper.get('textarea[aria-label="给页面 Agent 发送消息"]').setValue('诊断该服务');await wrapper.vm.$.setupState.submit();expect(agentState.sendMessage).toHaveBeenCalledWith('诊断该服务',expect.objectContaining({pageContext:expect.objectContaining({serviceId:'systemd:YWJj',runtime:'systemd',hostId:'local'})}));});
   it('消息输入框和确认参数编辑区有明确名称，等待状态可被播报', async () => {
     wrapper = mount(AgentDrawer, { global: { stubs: { AgentMarkdown: true, AgentThinking: true } } });
     await flushPromises();
