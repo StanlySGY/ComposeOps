@@ -11,11 +11,8 @@
         <p class="eyebrow">{{ runtimeLabels[service.runtime] }} · {{ categoryLabels[service.category] || '服务' }}</p>
         <h2>{{ service.displayName || service.name }}</h2>
         <p>
-          <span :class="['state', stateTone(service.status)]">{{ statusLabels[service.status] }}</span><span
-            v-if="service.pid"
-          >
-            · PID {{ service.pid }}</span
-          >
+          <span :class="['state', stateTone(service.status)]">{{ statusLabels[service.status] }}</span
+          ><span v-if="service.pid"> · PID {{ service.pid }}</span>
         </p>
       </div>
       <button class="icon-btn" aria-label="关闭服务详情" @click="$emit('close')">×</button>
@@ -29,7 +26,8 @@
         :disabled="busy || uncertain"
         @click="ask(action.key)"
       >
-        {{ action.label }}</button><button class="btn-primary btn-sm" @click="diagnose">AI 诊断</button
+        {{ action.label }}</button
+      ><button class="btn-primary btn-sm" @click="diagnose">AI 诊断</button
       ><button v-if="canEnroll" class="btn-secondary btn-sm" :disabled="busy" @click="ask('enroll')">纳入管理</button
       ><button
         v-if="service.capabilities.register && service.runtime === 'process'"
@@ -47,24 +45,40 @@
     </p>
     <div v-if="reconcileOpen" class="detail-body">
       <p>核对原服务状态后填写说明。关闭未知回执不会重放操作，也不会将它记为成功。</p>
-      <input v-model="reconcileReason" class="input" placeholder="核对结果（至少 8 个字符）" /><input
-        v-model="reconcileConfirmation"
-        class="input"
-        placeholder="输入：已人工核对，不重放"
-      /><button class="btn-secondary" :disabled="busy" @click="reconcile">保存人工核对</button>
+      <label class="field-label"
+        >核对结果<input v-model="reconcileReason" class="input" placeholder="至少 8 个字符" /></label
+      ><label class="field-label"
+        >确认文本<input v-model="reconcileConfirmation" class="input" placeholder="输入：已人工核对，不重放" /></label
+      ><button class="btn-secondary" :disabled="busy" @click="reconcile">保存人工核对</button>
     </div>
-    <nav class="detail-tabs" aria-label="服务详情标签">
-      <button v-for="t in tabs" :key="t.key" :class="{ active: tab === t.key }" @click="tab = t.key">
+    <nav class="detail-tabs" role="tablist" aria-label="服务详情标签" @keydown="moveTab">
+      <button
+        v-for="t in tabs"
+        :id="`service-tab-${t.key}`"
+        :key="t.key"
+        role="tab"
+        :aria-selected="tab === t.key"
+        :tabindex="tab === t.key ? 0 : -1"
+        aria-controls="service-detail-panel"
+        :class="{ active: tab === t.key }"
+        @click="tab = t.key"
+      >
         {{ t.label }}
       </button>
     </nav>
-    <div class="detail-body">
+    <div
+      id="service-detail-panel"
+      class="detail-body"
+      role="tabpanel"
+      :aria-labelledby="`service-tab-${tab}`"
+      tabindex="0"
+    >
       <template v-if="tab === 'overview'"
         ><dl class="facts">
           <dt>运行时标识</dt>
           <dd>{{ service.runtimeId }}</dd>
           <dt>最近启动</dt>
-          <dd>{{ service.startedAt || '由运行时详情提供' }}</dd>
+          <dd>{{ service.startedAt ? formatTimestamp(service.startedAt) : '由运行时详情提供' }}</dd>
           <dt>归属</dt>
           <dd>
             {{
@@ -87,7 +101,10 @@
             · {{ service.health.description }}
           </dd>
           <dt>发现依据</dt>
-          <dd>{{ service.source }} · {{ service.confidence === 'unclassified' ? '归属待识别' : '已核对原生标识' }}</dd>
+          <dd>
+            {{ sourceLabels[service.source] || service.source }} ·
+            {{ service.confidence === 'unclassified' ? '归属待识别' : '已核对原生标识' }}
+          </dd>
         </dl>
         <div class="resource-pair">
           <div>
@@ -131,19 +148,19 @@
         />
         <div v-if="service.hostId === 'local' && healthPorts.length" class="health-config">
           <h3>业务健康检查</h3>
-          <select v-model="healthType" class="input">
-            <option value="">使用运行时默认检查</option>
-            <option value="tcp">TCP 连接</option>
-            <option value="http">HTTP 2xx</option></select
-          ><select v-if="healthType" v-model.number="healthPort" class="input">
-            <option v-for="port in healthPorts" :key="port" :value="port">本机端口 {{ port }}</option></select
-          ><input v-if="healthType === 'http'" v-model="healthPath" class="input" placeholder="/health" /><button
-            class="btn-secondary btn-sm"
-            :disabled="busy"
-            @click="saveHealth"
-          >
-            保存检查
-          </button>
+          <label class="field-label"
+            >检查方式<select v-model="healthType" class="input">
+              <option value="">使用运行时默认检查</option>
+              <option value="tcp">TCP 连接</option>
+              <option value="http">HTTP 成功响应</option>
+            </select></label
+          ><label v-if="healthType" class="field-label"
+            >检查端口<select v-model.number="healthPort" class="input">
+              <option v-for="port in healthPorts" :key="port" :value="port">本机端口 {{ port }}</option>
+            </select></label
+          ><label v-if="healthType === 'http'" class="field-label"
+            >请求路径<input v-model="healthPath" class="input" placeholder="/health" /></label
+          ><button class="btn-secondary btn-sm" :disabled="busy" @click="saveHealth">保存检查</button>
           <p>每 30 秒从宿主检查本机端口；不跟随重定向。检查失败会提示降级。</p>
         </div>
         <p class="management-note">CPU 按单核 100% 计量；未知指标显示“—”，不作零值处理。</p></template
@@ -165,28 +182,36 @@
             </tr>
           </tbody>
         </table>
-        <p v-if="!service.ports.length" class="empty">未发现监听端口，或当前采集身份不可见。</p></template
+        <p v-if="!service.ports.length" class="empty">未发现监听端口，或当前采集身份不可见。</p>
+        <template v-if="service.metadata.network">
+          <h3 class="network-heading">宿主网络快照</h3>
+          <p class="empty" v-if="service.metadata.network.status === 'unavailable'">当前无法读取网络接口和路由。</p>
+          <p class="network-note" v-else>用于 VPN 诊断；以下是宿主可见信息，不代表全部由此服务创建。</p>
+          <dl class="facts">
+            <template v-for="network in service.metadata.network.interfaces || []" :key="network.ifindex">
+              <dt>{{ network.ifname }}</dt>
+              <dd>
+                {{ network.operstate === 'UP' ? '已启用' : network.operstate === 'DOWN' ? '已停用' : '状态待确认' }} ·
+                {{ network.addr_info?.map((address) => address.local).join('、') || '未配置地址' }}
+              </dd>
+            </template>
+          </dl>
+          <ul class="dependency-list">
+            <li v-for="(route, index) in service.metadata.network.routes || []" :key="index">
+              {{ route.dst === 'default' ? '默认路由' : route.dst }} → {{ route.gateway || '直连'
+              }}<span>接口 {{ route.dev || '未提供' }}</span>
+            </li>
+          </ul>
+        </template></template
       >
-      <template v-if="tab === 'config'"
-        ><dl class="facts">
-          <template v-for="(value, key) in configuration" :key="key"
-            ><dt>{{ key }}</dt>
-            <dd>{{ typeof value === 'object' ? JSON.stringify(value, null, 2) : value }}</dd></template
-          >
-        </dl>
-        <router-link
-          v-if="service.projectId"
-          :to="{ path: '/services', query: { focus: service.projectId, hostId: service.hostId } }"
-          class="btn-secondary"
-          >进入 Compose 项目管理</router-link
-        >
-        <p class="management-note">命令参数与环境变量值默认隐藏。配置修改使用对应运行时的原生入口。</p></template
-      >
+      <ServiceConfiguration v-if="tab === 'config'" :service="service" @register="$emit('register', $event)" />
       <template v-if="tab === 'dependencies'"
         ><ul v-if="service.dependencies.length" class="dependency-list">
           <li v-for="(d, i) in service.dependencies" :key="i">
-            <strong>{{ d.name }}</strong><span
-              >{{ d.type === 'declared' ? '明确声明' : '观察关联' }} · {{ d.relationship }}</span
+            <strong>{{ d.name }}</strong
+            ><span
+              >{{ d.type === 'declared' ? '明确声明' : '观察关联' }} ·
+              {{ relationshipLabels[d.relationship] || d.relationship }}</span
             >
           </li>
         </ul>
@@ -198,7 +223,7 @@
           <li v-for="o in operations" :key="o.requestId">
             <strong
               >{{ operationLabels[o.action] || o.action }} · {{ operationStatusLabels[o.status] || o.status }}</strong
-            ><time>{{ o.startedAt }}</time>
+            ><time>{{ formatTimestamp(o.startedAt) }}</time>
             <p>{{ o.error }}</p>
             <code>{{ o.requestId }}</code>
           </li>
@@ -234,8 +259,14 @@ import {
 } from '../../lib/service-platform.js';
 import { useAgentConsole } from '../../composables/useAgentConsole.js';
 import ConfirmDialog from '../common/ConfirmDialog.vue';
+import ServiceConfiguration from './ServiceConfiguration.vue';
+import { formatTimestamp } from '../../lib/date-time.js';
+import { sourceLabels, relationshipLabels } from '../../lib/service-configuration.js';
 import ResourceTrend from './ResourceTrend.vue';
-const props = defineProps({ service: { type: Object, required: true } }),
+const props = defineProps({
+    service: { type: Object, required: true },
+    initialTab: { type: String, default: 'overview' },
+  }),
   emit = defineEmits(['close', 'refresh', 'register']);
 const tab = ref('overview'),
   pending = ref(''),
@@ -297,30 +328,20 @@ const filteredLogs = computed(() =>
         .join('\n')
     : logs.value
 );
-const configuration = computed(() =>
-  Object.fromEntries(
-    Object.entries(props.service.metadata).filter(([key]) =>
-      [
-        'scope',
-        'unit',
-        'unitFile',
-        'network',
-        'configPath',
-        'device',
-        'restartPolicy',
-        'cwd',
-        'command',
-        'executable',
-        'ppid',
-        'uid',
-        'definition',
-        'details',
-        'image',
-        'application',
-      ].includes(key)
-    )
-  )
-);
+function moveTab(event) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const index = tabs.findIndex((t) => t.key === tab.value);
+  tab.value =
+    tabs[
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? tabs.length - 1
+          : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
+    ].key;
+  event.currentTarget.querySelector(`#service-tab-${tab.value}`)?.focus();
+}
 function diagnose() {
   openAgent({
     page: '服务详情',
@@ -368,7 +389,9 @@ async function execute() {
       const result = await servicePlatformApi.operate(receipt);
       if (epoch !== generation || auth !== getAuthEpoch()) return;
       uncertain.value = result.status === 'outcome_unknown';
-      notice.value = result.verified ? '操作完成，运行状态验收通过' : `操作记录：${result.status}，请核对实际状态`;
+      notice.value = result.verified
+        ? '操作完成，运行状态验收通过'
+        : `操作记录：${operationStatusLabels[result.status] || result.status}，请核对实际状态`;
       if (!uncertain.value) finishReceipt(target);
     }
     if (epoch === generation) {
@@ -389,6 +412,7 @@ async function execute() {
   }
 }
 async function savePreference(changes) {
+  if (busy.value || !active) return;
   const epoch = generation;
   busy.value = true;
   try {
@@ -413,6 +437,7 @@ function saveHealth() {
 }
 async function reconcile() {
   if (!receipt) return;
+  if (busy.value || !active) return;
   const epoch = generation;
   busy.value = true;
   try {
@@ -455,7 +480,7 @@ async function refreshOperations() {
   }
 }
 async function loadLogs() {
-  if (!props.service.capabilities.logs || logLoading.value) return;
+  if (!active || document.hidden || !props.service.capabilities.logs || logLoading.value) return;
   const epoch = generation;
   controller?.abort();
   controller = new AbortController();
@@ -482,7 +507,14 @@ watch(
   () => {
     stop();
     active = true;
-    tab.value = 'overview';
+    tab.value = tabs.some((t) => t.key === props.initialTab) ? props.initialTab : 'overview';
+    healthType.value = props.service.healthCheck?.type || '';
+    healthPort.value = props.service.healthCheck?.port || props.service.ports[0]?.port || 0;
+    healthPath.value = props.service.healthCheck?.path || '/';
+    reconcileOpen.value = false;
+    reconcileReason.value = '';
+    reconcileConfirmation.value = '';
+    logSearch.value = '';
     logs.value = '';
     operations.value = [];
     error.value = '';
@@ -495,14 +527,20 @@ watch(
   },
   { immediate: true }
 );
-watch([tab, follow], () => {
+function syncLogPolling() {
   clearInterval(timer);
+  if (!active || document.hidden) {
+    controller?.abort();
+    return;
+  }
   if (tab.value === 'logs') {
     void loadLogs();
     if (follow.value) timer = setInterval(loadLogs, 5000);
   }
   if (tab.value === 'operations') void refreshOperations();
-});
+}
+watch([tab, follow], syncLogPolling);
+document.addEventListener('visibilitychange', syncLogPolling);
 const off = onAuthEpochChange(() => {
   stop();
   clearServiceReceipts();
@@ -512,14 +550,12 @@ const off = onAuthEpochChange(() => {
 onBeforeUnmount(() => {
   stop();
   off();
+  document.removeEventListener('visibilitychange', syncLogPolling);
 });
 onDeactivated(stop);
 onActivated(() => {
   active = true;
-  if (tab.value === 'logs') {
-    void loadLogs();
-    if (follow.value) timer = setInterval(loadLogs, 5000);
-  }
+  syncLogPolling();
 });
 </script>
 <style scoped>
@@ -528,6 +564,17 @@ onActivated(() => {
   gap: 10px;
   font-size: 12px;
   line-height: 1.7;
+}
+.network-heading {
+  margin: 20px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.network-note {
+  margin-bottom: 16px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.8;
 }
 .service-detail {
   scroll-margin-top: 20px;
@@ -621,12 +668,15 @@ onActivated(() => {
   line-height: 1.8;
 }
 .field-label {
-  display: block;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
   font-size: 12px;
   margin-bottom: 12px;
 }
-.field-label input {
-  margin-top: 8px;
+.field-label .input {
+  width: 100%;
+  min-width: 0;
 }
 .state {
   font-size: 12px;

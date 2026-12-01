@@ -1,26 +1,30 @@
 <template>
-  <main class="page-shell service-platform">
+  <main class="page-shell service-platform" :class="{ 'configuration-mode': configurationMode }">
     <header class="page-header">
       <div>
-        <p class="platform-eyebrow">SERVICE OPERATIONS PLATFORM</p>
-        <h1 class="page-title">全部服务</h1>
-        <p class="page-subtitle">在一个工作台发现、观察与管理服务，保留每种运行时的真实能力。</p>
+        <h1 class="page-title">{{ configurationMode ? '配置中心' : '全部服务' }}</h1>
+        <p class="page-subtitle">
+          {{ configurationMode ? '按服务查看配置来源、启动定义与可用入口。' : '发现、观察与管理本机服务。' }}
+        </p>
       </div>
       <div class="page-actions">
-        <router-link to="/services" class="btn-secondary">Compose 工作台</router-link
+        <router-link :to="configurationMode ? '/compose' : '/services'" class="btn-secondary">{{
+          configurationMode ? 'Compose 文件' : 'Compose 工作台'
+        }}</router-link
         ><button class="btn-primary" @click="openRegistration()">登记服务</button
         ><button class="btn-secondary" :disabled="loading" @click="refresh">刷新</button>
       </div>
     </header>
     <div v-if="error || detailError" class="alert-error" role="alert">{{ error || detailError }}</div>
-    <div class="platform-summary">
+    <div v-if="!configurationMode" class="platform-summary">
       <button
         v-for="s in summaryCards"
         :key="s.key"
         :class="{ selected: status === s.filter }"
         @click="status = s.filter"
       >
-        <span>{{ s.label }}</span><strong>{{ data?.summary?.[s.key] ?? '—' }}</strong
+        <span>{{ s.label }}</span
+        ><strong>{{ data?.summary?.[s.key] ?? '—' }}</strong
         ><small>{{ s.hint }}</small>
       </button>
     </div>
@@ -32,7 +36,7 @@
         @click="showRuntimes = !showRuntimes"
       >
         <span class="runtime-dot"></span>{{ runtimeLabels[r.runtime] || r.runtime
-        }}<small v-if="r.scope">{{ r.scope === 'user' ? '用户' : r.scope === 'system' ? '系统' : r.scope }}</small
+        }}<small v-if="r.scope">{{ scopeLabels[r.scope] || r.scope }}</small
         ><span>{{ r.status === 'ready' ? '已连接' : r.status === 'partial' ? '部分可见' : '未接入' }}</span>
       </button>
     </section>
@@ -45,7 +49,7 @@
       </p>
       <dl>
         <template v-for="(r, i) in data?.runtimes || []" :key="i"
-          ><dt>{{ runtimeLabels[r.runtime] }} {{ r.scope }}</dt>
+          ><dt>{{ runtimeLabels[r.runtime] }} {{ scopeLabels[r.scope] || r.scope }}</dt>
           <dd>
             {{ r.reason || (r.unreadable ? `${r.unreadable} 个对象暂不可读，已显示可见部分` : '连接正常') }}
           </dd></template
@@ -53,7 +57,10 @@
       </dl>
       <p>接入步骤见项目文档 <code>docs/public/SERVICE_PLATFORM.md</code>。远程 Docker 节点不会混入本机进程。</p>
     </section>
-    <div class="platform-mode">
+    <p v-if="configurationMode" class="configuration-note">
+      选择服务查看原生配置。尚未启动的 Compose 项目也可通过右上角“Compose 文件”打开。
+    </p>
+    <div v-if="!configurationMode" class="platform-mode">
       <button :class="{ active: mode === 'services' }" @click="mode = 'services'">服务目录</button
       ><button :class="{ active: mode === 'ports' }" @click="mode = 'ports'">端口与网络</button
       ><button
@@ -93,7 +100,7 @@
           {{ layout === 'table' ? '卡片视图' : '表格视图' }}
         </button>
       </div>
-      <div v-if="selected.size" class="selection-bar">
+      <div v-if="!configurationMode && selected.size" class="selection-bar">
         <span>已选择 {{ selected.size }} 项</span
         ><button
           v-for="a in ['start', 'stop', 'restart']"
@@ -116,7 +123,7 @@
             <table class="service-table">
               <thead>
                 <tr>
-                  <th>
+                  <th v-if="!configurationMode">
                     <input
                       type="checkbox"
                       aria-label="选择当前页服务"
@@ -127,15 +134,21 @@
                   <th>服务 / 归属</th>
                   <th>运行时</th>
                   <th>状态</th>
-                  <th>CPU</th>
-                  <th>内存</th>
-                  <th>端口</th>
-                  <th>启动时间</th>
+                  <template v-if="configurationMode"
+                    ><th>配置来源</th>
+                    <th>可用入口</th></template
+                  >
+                  <template v-else
+                    ><th>CPU</th>
+                    <th>内存</th>
+                    <th>端口</th>
+                    <th>启动时间</th></template
+                  >
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="s in pageRows" :key="s.id" :class="{ current: detail?.id === s.id }">
-                  <td>
+                  <td v-if="!configurationMode">
                     <input
                       type="checkbox"
                       :aria-label="`选择 ${s.displayName}`"
@@ -144,7 +157,8 @@
                     />
                   </td>
                   <td>
-                    <button class="service-title" @click="selectService(s.id)">{{ s.displayName }}</button><small>{{
+                    <button class="service-title" @click="selectService(s.id)">{{ s.displayName }}</button
+                    ><small>{{
                       s.projectName ||
                       s.group ||
                       (s.category === 'container'
@@ -164,17 +178,25 @@
                   <td>
                     <span :class="['state', stateTone(s.status)]">{{ statusLabels[s.status] }}</span>
                   </td>
-                  <td>{{ cpu(s.resources.cpuPercent) }}</td>
-                  <td>{{ bytes(s.resources.memoryBytes) }}</td>
-                  <td>
-                    {{
-                      s.ports
-                        .map((p) => p.port)
-                        .slice(0, 3)
-                        .join(', ') || '—'
-                    }}
-                  </td>
-                  <td>{{ formatStarted(s.startedAt) }}</td>
+                  <template v-if="configurationMode"
+                    ><td>{{ configurationAccess(s).source }}</td>
+                    <td>
+                      <button class="text-link" @click="selectService(s.id)">{{ configurationAccess(s).label }}</button>
+                    </td></template
+                  >
+                  <template v-else
+                    ><td>{{ cpu(s.resources.cpuPercent) }}</td>
+                    <td>{{ bytes(s.resources.memoryBytes) }}</td>
+                    <td>
+                      {{
+                        s.ports
+                          .map((p) => p.port)
+                          .slice(0, 3)
+                          .join(', ') || '—'
+                      }}
+                    </td>
+                    <td>{{ formatStarted(s.startedAt) }}</td></template
+                  >
                 </tr>
               </tbody>
             </table>
@@ -183,6 +205,7 @@
             <article v-for="s in pageRows" :key="s.id">
               <div>
                 <input
+                  v-if="!configurationMode"
                   type="checkbox"
                   :aria-label="`选择 ${s.displayName}`"
                   :checked="selected.has(s.id)"
@@ -192,7 +215,11 @@
               </div>
               <button class="service-title" @click="selectService(s.id)">{{ s.displayName }}</button>
               <p>{{ s.projectName || s.group || '独立服务' }}</p>
-              <footer>
+              <footer v-if="configurationMode">
+                <span>{{ configurationAccess(s).source }}</span
+                ><span>{{ configurationAccess(s).label }}</span>
+              </footer>
+              <footer v-else>
                 <span>CPU {{ cpu(s.resources.cpuPercent) }}</span
                 ><span>{{ bytes(s.resources.memoryBytes) }}</span>
               </footer>
@@ -209,8 +236,9 @@
         </section>
         <ServiceDetail
           v-if="detail"
-          :key="detail.id"
+          :key="detail.id + (configurationMode ? 'config' : 'overview')"
           :service="detail"
+          :initial-tab="configurationMode ? 'config' : 'overview'"
           @close="closeDetail"
           @refresh="refresh"
           @register="openRegistration"
@@ -247,9 +275,16 @@
                     selectService(id);
                   "
                 >
-                  {{ serviceName(id) }}</button><span v-if="!p.services?.length">权限受限或归属待识别</span>
+                  {{ serviceName(id) }}</button
+                ><span v-if="!p.services?.length">权限受限或归属待识别</span>
               </td>
-              <td>{{ p.state || (p.published ? 'Docker 发布' : '容器内部') }}</td>
+              <td>
+                {{
+                  { LISTEN: '监听中', UNCONN: '等待数据' }[p.state] ||
+                  p.state ||
+                  (p.published ? 'Docker 发布' : '容器内部')
+                }}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -266,9 +301,9 @@
               selectService(o.id);
             "
           >
-            {{ o.serviceName || o.id }}</button><span
-            >{{ operationLabels[o.action] || o.action }} · {{ operationStatusLabels[o.status] || o.status }}</span
-          ><time>{{ o.startedAt }}</time>
+            {{ o.serviceName || o.id }}</button
+          ><span>{{ operationLabels[o.action] || o.action }} · {{ operationStatusLabels[o.status] || o.status }}</span
+          ><time>{{ formatTimestamp(o.startedAt) }}</time>
           <p>{{ o.error }}</p>
         </li>
       </ul>
@@ -285,37 +320,71 @@
     <BaseModal
       :show="registration"
       title="登记受管理服务"
-      size-class="sm:max-w-2xl"
-      @close="!registerBusy && (registration = false)"
-      ><div class="registration-form" data-private>
-        <p>保存明确的启动定义为用户级 systemd 服务。当前进程不会被停止或接管；原进程尚存时拒绝重复启动。</p>
-        <label
-          >启动定义模板<select v-model="template" class="input" @change="applyTemplate">
-            <option value="custom">自定义程序</option>
-            <option value="node">Node.js 服务</option>
-            <option value="python">Python HTTP 服务</option>
-          </select></label
-        ><label>服务名称<input v-model="definition.name" class="input" maxlength="100" /></label
-        ><label
-          >可执行文件与参数（JSON 数组）<textarea
-            v-model="definition.argv"
-            class="input font-mono"
-            rows="3"
-            placeholder='["/usr/bin/node", "/opt/app/server.js"]'
-          ></textarea></label
-        ><label>工作目录<input v-model="definition.cwd" class="input" placeholder="/opt/app" /></label
-        ><label
-          >SECRET 环境变量（JSON 对象）<input
-            v-model="definition.environment"
-            type="password"
-            class="input"
-            autocomplete="off"
-            placeholder="{}" /></label
-        ><label><input v-model="definition.restart" type="checkbox" />失败时由 systemd 自动重启</label>
-        <p v-if="registerError" class="alert-error" role="alert">{{ registerError }}</p>
-        <button class="btn-primary" :disabled="registerBusy" @click="registerDefinition">确认保存启动定义</button>
-      </div></BaseModal
+      size-class="sm:max-w-2xl flex flex-col !overflow-hidden"
+      body-class="min-h-0 overflow-y-auto p-5 sm:p-6"
+      :close-disabled="registerBusy"
+      @close="closeRegistration"
     >
+      <form id="service-registration-form" class="registration-form" data-private @submit.prevent="registerDefinition">
+        <p class="registration-intro">保存为用户级 systemd 服务。保存后不会立即启动；当前进程不会被停止或接管。</p>
+        <fieldset :disabled="registerBusy" class="registration-fields">
+          <label class="registration-field"
+            ><span>启动定义模板</span
+            ><select v-model="template" class="input" @change="applyTemplate">
+              <option value="custom">自定义程序</option>
+              <option value="node">Node.js 服务</option>
+              <option value="python">Python HTTP 服务</option>
+            </select></label
+          >
+          <label class="registration-field"
+            ><span>服务名称 <small>必填</small></span
+            ><input v-model="definition.name" class="input" maxlength="100" required placeholder="例如：内部 API 服务"
+          /></label>
+          <label class="registration-field"
+            ><span>可执行文件与参数 <small>必填 · JSON 数组</small></span
+            ><textarea
+              v-model="definition.argv"
+              class="input font-mono"
+              rows="3"
+              required
+              spellcheck="false"
+              aria-describedby="registration-argv-hint"
+              placeholder='["/usr/bin/node", "/opt/app/server.js"]'
+            ></textarea>
+          </label>
+          <p id="registration-argv-hint" class="field-hint">
+            第一项为可执行文件的绝对路径，之后每项是一个参数，无需填写 Shell 命令。
+          </p>
+          <label class="registration-field"
+            ><span>工作目录 <small>必填</small></span
+            ><input v-model="definition.cwd" class="input" required placeholder="/opt/app"
+          /></label>
+          <label class="registration-field"
+            ><span>环境变量 <small>可选 · JSON 对象</small></span
+            ><input
+              v-model="definition.environment"
+              type="password"
+              class="input font-mono"
+              autocomplete="new-password"
+              aria-describedby="registration-env-hint"
+              placeholder="{}"
+          /></label>
+          <p id="registration-env-hint" class="field-hint">
+            名称与值均用双引号，例如 {"APP_ENV":"production"}。输入内容按敏感信息处理。
+          </p>
+          <label class="registration-checkbox"
+            ><input v-model="definition.restart" type="checkbox" /><span>失败时由 systemd 自动重启</span></label
+          >
+        </fieldset>
+        <p v-if="registerError" class="alert-error" role="alert">{{ registerError }}</p>
+      </form>
+      <template #footer
+        ><button class="btn-secondary" :disabled="registerBusy" @click="closeRegistration">取消</button
+        ><button type="submit" form="service-registration-form" class="btn-primary" :disabled="registerBusy">
+          {{ registerBusy ? '正在保存…' : '保存启动定义' }}
+        </button></template
+      >
+    </BaseModal>
   </main>
 </template>
 <script setup>
@@ -334,9 +403,12 @@ import {
   operationLabels,
   operationStatusLabels,
 } from '../lib/service-platform.js';
+import { configurationAccess, scopeLabels, parseServiceDefinition } from '../lib/service-configuration.js';
+import { formatTimestamp } from '../lib/date-time.js';
 import ServiceDetail from '../components/service-platform/ServiceDetail.vue';
 import ConfirmDialog from '../components/common/ConfirmDialog.vue';
 import BaseModal from '../components/common/BaseModal.vue';
+const props = defineProps({ configurationMode: { type: Boolean, default: false } });
 const { data, error, loading, load, hosts } = useServicePlatform(),
   route = useRoute(),
   router = useRouter();
@@ -354,6 +426,16 @@ const search = ref(''),
   detail = ref(null),
   detailError = ref(''),
   operations = ref([]);
+watch(
+  () => props.configurationMode,
+  () => {
+    mode.value = 'services';
+    selected.value = new Set();
+    batchNotice.value = '';
+    batchAction.value = '';
+    closeRegistration();
+  }
+);
 const runtimeOptions = Object.fromEntries(Object.entries(runtimeLabels).filter(([k]) => k !== 'host'));
 const summaryCards = [
   { key: 'total', label: '全部服务', filter: '', hint: '各运行时去重后的服务' },
@@ -441,6 +523,11 @@ watch(
   () => route.query.service,
   (id) => {
     if (id && detail.value?.id !== id) void selectService(String(id));
+    else if (!id) {
+      detailGeneration++;
+      detailController?.abort();
+      detail.value = null;
+    }
   },
   { immediate: true }
 );
@@ -520,7 +607,7 @@ async function runBatch() {
       if (!current()) return;
       if (r.status === 'outcome_unknown') throw Error(`${s.displayName}：结果未知，请进入详情核对`);
       finishReceipt(s);
-      if (r.status !== 'succeeded') throw Error(`${s.displayName}：${r.status}`);
+      if (r.status !== 'succeeded') throw Error(`${s.displayName}：${operationStatusLabels[r.status] || r.status}`);
       done++;
     }
     if (current()) batchNotice.value = `${done} 个服务已完成验收`;
@@ -561,6 +648,8 @@ function openRegistration(s) {
     detailError.value = '启动定义需要切换到本机节点';
     return;
   }
+  template.value = 'custom';
+  registrationGeneration++;
   definition.value = {
     name: s?.name || '',
     argv: JSON.stringify([s?.metadata.executable || '/usr/bin/node']),
@@ -572,25 +661,43 @@ function openRegistration(s) {
   registerError.value = '';
   registration.value = true;
 }
+let registrationGeneration = 0;
+function closeRegistration() {
+  if (registerBusy.value) return;
+  registration.value = false;
+  definition.value = {};
+  registerError.value = '';
+  registrationGeneration++;
+}
 async function registerDefinition() {
-  const epoch = actionGeneration;
+  if (registerBusy.value || !registration.value) return;
+  registerError.value = '';
+  let payload;
+  try {
+    payload = parseServiceDefinition(definition.value);
+  } catch (error) {
+    registerError.value = error.message;
+    return;
+  }
+  const epoch = actionGeneration,
+    formEpoch = registrationGeneration;
+  const current = () => epoch === actionGeneration && formEpoch === registrationGeneration;
   registerBusy.value = true;
   try {
     const r = await servicePlatformApi.register({
-      ...definition.value,
+      ...payload,
       hostId: 'local',
-      argv: JSON.parse(definition.value.argv),
-      environment: JSON.parse(definition.value.environment || '{}'),
       confirmed: true,
     });
-    if (epoch !== actionGeneration) return;
+    if (!current()) return;
     registration.value = false;
-    batchNotice.value = r.message;
+    definition.value = {};
+    batchNotice.value = r.warning || r.message || '启动定义已保存；服务尚未启动。';
     void refresh();
   } catch (e) {
-    if (epoch === actionGeneration) registerError.value = e.message;
+    if (current()) registerError.value = e.message;
   } finally {
-    if (epoch === actionGeneration) registerBusy.value = false;
+    if (current()) registerBusy.value = false;
   }
 }
 function stop() {
@@ -599,6 +706,9 @@ function stop() {
   detailController?.abort();
   batchBusy.value = false;
   registerBusy.value = false;
+  registration.value = false;
+  definition.value = {};
+  registrationGeneration++;
 }
 const off = onAuthEpochChange(() => {
   stop();
@@ -639,12 +749,6 @@ onDeactivated(stop);
   line-height: 1.5;
 }
 
-.platform-eyebrow {
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  color: var(--color-status-ok);
-  margin-bottom: 10px;
-}
 .platform-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -814,6 +918,9 @@ onDeactivated(stop);
   text-overflow: ellipsis;
   display: block;
 }
+.configuration-mode .with-detail .service-title {
+  max-width: 180px;
+}
 .service-title:hover {
   color: var(--color-status-ok);
 }
@@ -896,18 +1003,54 @@ onDeactivated(stop);
   margin: 12px 0;
   line-height: 1.7;
 }
-.registration-form {
-  padding: 20px;
+.registration-form,
+.registration-fields {
   display: grid;
-  gap: 16px;
-  font-size: 12px;
+  gap: 18px;
+  min-width: 0;
+  font-size: 13px;
 }
-.registration-form > p {
-  line-height: 1.8;
+.registration-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.registration-field .input {
+  width: 100%;
+  min-width: 0;
+}
+.registration-field small {
+  margin-left: 8px;
   color: var(--text-soft);
+  font-weight: normal;
 }
-.registration-form label > .input {
-  margin-top: 8px;
+.registration-intro {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--bg-base);
+  color: var(--text-soft);
+  line-height: 1.8;
+}
+.registration-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.6;
+}
+.registration-checkbox input {
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+.registration-form .field-hint {
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.7;
+  margin-top: -10px;
+}
+.configuration-note {
+  font-size: 12px;
+  color: var(--text-soft);
+  line-height: 1.8;
 }
 .platform-operations li {
   padding: 18px 0;

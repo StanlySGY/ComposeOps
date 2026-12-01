@@ -413,7 +413,6 @@ onBeforeUnmount(() => { active = false; invalidateContext(); window.removeEventL
 <style scoped>
 @reference '../style.css';
 .form-label { @apply mb-1 block text-xs font-medium text-surface-400; }
-.form-grid-label { @apply flex min-w-0 flex-col gap-1 text-xs text-surface-400; }
 .input { @apply w-full min-w-0; }
 .input[aria-invalid='true'] { @apply border-status-error/60 ring-1 ring-rose-500/20; }
 .workflow-overview { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding: 1.5rem; overflow: hidden; border: 1px solid var(--color-surface-800); border-radius: 1rem; background: radial-gradient(ellipse at 90% 40%, rgb(16 185 129 / .05), transparent 60%), var(--color-surface-900); }

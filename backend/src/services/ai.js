@@ -672,6 +672,14 @@ export async function interactWebPage(input, actions = []) {
   return interactWithPlaywrightPage(url.href, actions);
 }
 
+// Keep named products and domains in scope when generic keywords also match.
+function requiredSearchPhrases(query) {
+  const value = String(query || '');
+  const camelCaseNames = [...value.matchAll(/\b[A-Za-z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*\b/g)].map((match) => match[0].toLowerCase());
+  const dottedNames = [...value.matchAll(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/gi)].map((match) => match[0].toLowerCase());
+  return [...new Set([...camelCaseNames, ...dottedNames])];
+}
+
 function hasUsefulCandidate(items, query) {
   const stop = new Set(['the', 'and', 'for', 'with', 'from', 'what', 'when', 'where', 'how', 'latest', 'official', 'documentation', 'docs', 'please', 'about', 'news', '最新', '官方', '文档', '一下', '怎么', '如何', '新闻', '要闻', '资讯']);
   const terms = [
@@ -681,7 +689,10 @@ function hasUsefulCandidate(items, query) {
   if (!terms.length) return false;
   return items.some((item) => {
     const text = `${item.title || ''} ${item.url || ''} ${item.snippet || ''}`.toLowerCase();
-    if (!terms.some((term) => text.includes(term))) return false;
+    if (requiredSearchPhrases(query).some((phrase) => !text.includes(phrase))) return false;
+    const matched = terms.filter((term) => text.includes(term)).length;
+    const requiredMatches = terms.some((term) => /[\u3400-\u9fff]/.test(term)) ? 1 : Math.min(2, terms.length);
+    if (matched < requiredMatches) return false;
     if (/腾讯|tencent/i.test(query) && /news|新闻|最新|要闻|资讯/i.test(query)) {
       try { if (!/(^|\.)news\.qq\.com$/i.test(new URL(item.url).hostname)) return false; } catch { return false; }
     }
@@ -872,7 +883,10 @@ async function searchBuiltin(query, diagnostics = []) {
   const hasChineseTerms = terms.some((term) => /[\u3400-\u9fff]/.test(term));
   const requiredMatches = hasChineseTerms ? 1 : Math.min(2, terms.length);
   const wantsNews = /news|新闻|最新|要闻|资讯/i.test(q);
+  const requiredPhrases = requiredSearchPhrases(q);
   const relevant = ranked.filter((entry) => {
+    const candidateText = `${entry.item.title || ''} ${entry.item.url || ''} ${entry.item.snippet || ''}`.toLowerCase();
+    if (requiredPhrases.some((phrase) => !candidateText.includes(phrase))) return false;
     if (terms.length && !(entry.matched >= requiredMatches && entry.score >= 0.28)) return false;
     if (wantsNews) {
       try {

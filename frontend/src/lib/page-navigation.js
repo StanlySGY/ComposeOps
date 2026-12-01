@@ -1,6 +1,7 @@
 import { Activity, BellRing, Bot, Boxes, ChartNoAxesCombined, Clock3, FileCode2, FileSearch, HardDrive, History, Layers, Play, ScrollText, Settings, ShieldCheck, Store, TerminalSquare } from 'lucide-vue-next';
 
 const commandDefinitions = [
+  { to: '/configuration', label: '配置中心', description: '查看各运行时配置与启动定义', icon: Layers, category: 'configuration systemd process 配置 启动定义' },
   { to: '/service-platform', label: '全部服务', description: '统一管理 Docker、系统服务与普通进程', icon: Layers, category: 'service runtime systemd process pm2 supervisor 服务 进程 运行时' },
   { to: '/dashboard', label: '运维总览', description: '项目健康、环境指标与最近事件', icon: Boxes, category: 'dashboard home 首页 概览' },
   { to: '/services', label: '服务总览', description: '查看项目健康状态并执行生命周期操作', icon: Boxes, category: 'dashboard stack container 项目 容器' },
@@ -45,7 +46,7 @@ export const primaryItems = [
   page('/dashboard', '总览'),
   page('/service-platform', '服务'),
   page('/services', 'Docker'),
-  page('/compose', '配置'),
+  page('/configuration', '配置'),
   page('/logs', '日志'),
   page('/agent', 'AI 助手'),
 ];

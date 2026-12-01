@@ -402,7 +402,7 @@ usePullRefresh(() => Promise.all([loadProjects(), loadBackups()]), { keepAlive: 
 .backup-notes p + p { margin-top: 6px; }
 .backup-notes code { color: var(--color-surface-300); overflow-wrap: anywhere; }
 .backup-create-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
-.form-grid-label { display: flex; flex-direction: column; gap: 7px; min-width: 0; width: 240px; font-size: 12px; color: var(--color-surface-400); }
+.form-grid-label { width: 240px; }
 .backup-load-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--color-status-error); font-size: 12px; }
 .backup-volume-choice { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--color-surface-800); border-radius: 9px; background: rgba(0,0,0,.12); cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease; }
 .backup-volume-choice:hover { border-color: var(--color-surface-600); }

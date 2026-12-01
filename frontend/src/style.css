@@ -2981,3 +2981,8 @@ a.card:hover, button.card:hover, .service-project-card:hover {
   .shell-targets.is-collapsed > .shell-target-toggle { grid-column: 1; }
   .shell-targets.is-collapsed > .shell-connect { grid-column: 2; padding: 8px 10px; }
 }
+
+/* Shared form fields used by reliability, workflow and backup panels. */
+.form-grid-label { display: grid; align-content: start; gap: 8px; min-width: 0; font-size: 12px; line-height: 1.6; }
+.form-grid-label > .input { width: 100%; min-width: 0; }
+.form-grid-label > span { color: var(--text-soft); }

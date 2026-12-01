@@ -681,8 +681,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.form-grid-label { display: flex; flex-direction: column; gap: .35rem; min-width: 0; font-size: .75rem; color: var(--color-surface-400); }
-.form-grid-label > .input { width: 100%; min-width: 0; }
 .status-badge, .count-badge { white-space: nowrap; }
 
 .ticket-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .75rem; }

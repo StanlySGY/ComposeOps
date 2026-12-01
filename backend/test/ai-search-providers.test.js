@@ -227,3 +227,21 @@ test('web.open: 拒绝 IPv6、本地保留地址与尾点本地域名', async ()
   assert.equal(calls.length, 0);
   globalThis.fetch = originalFetch;
 });
+
+
+test('search: 通用关键词不能覆盖专有名称，继续回退并过滤无关候选', async () => {
+  setSetting('ai.search.provider', 'builtin');
+  const target = 'https://linux.do/t/topic/3018484';
+  const calls = stubFetch(async (url) => {
+    if (url.includes('format=rss')) return { ok: true, text: async () => '<rss><channel><item><title>AI agent guide</title><link>https://example.com/agents</link><description>AI agent operations</description></item></channel></rss>' };
+    if (url.includes('bing.com/search')) return { ok: true, text: async () => '<ol><li class="b_algo"><h2><a href="https://example.com/agents">AI agent with Docker</a></h2><p>General AI agent guide</p></li></ol>' };
+    if (url.includes('lite.duckduckgo.com/lite/')) return { ok: true, text: async () => `<table><tr><td><a href="${target}" class='result-link'>ComposeOps AI Agent — Linux.do</a><span class='result-snippet'>ComposeOps project discussion and release notes.</span></td></tr></table>` };
+    return { ok: true, json: async () => ({}) };
+  });
+  try {
+    const results = await searchWeb('ComposeOps AI agent Linux.do');
+    assert.ok(calls.some((call) => call.url.includes('lite.duckduckgo.com/lite/')));
+    assert.equal(results.length, 1);
+    assert.equal(results[0].url, target);
+  } finally { globalThis.fetch = originalFetch; }
+});
