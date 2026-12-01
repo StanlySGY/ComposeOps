@@ -200,3 +200,13 @@ describe('service registration and configuration experience', () => {
     expect(() => parseServiceDefinition({ ...payload, argv: '["node"]' })).toThrow('绝对路径');
   });
 });
+
+it('Compose service link resolves the discovered native ID and closing clears the link target', async () => {
+  const s = {...sample('docker'),projectId:'p',metadata:{service:'api',containerIds:['new']}};
+  api.discover.mockResolvedValue({hostId:'local',services:[s],runtimes:[],summary:{}});api.detail.mockResolvedValue(s);
+  await router.push('/service-platform?hostId=local&projectId=p&composeService=api&containerId=old');
+  wrapper=mount(ServicePlatformView,{global:{plugins:[router],stubs:{ServiceDetail:{props:['service'],emits:['close'],template:'<button class="close-detail" @click="$emit(\'close\')">close</button>'}}}});
+  await flushPromises();expect(api.detail).toHaveBeenCalledWith(s.id,'local',expect.anything());expect(router.currentRoute.value.query.service).toBe(s.id);
+  await wrapper.get('.close-detail').trigger('click');await flushPromises();
+  expect(router.currentRoute.value.query.composeService).toBeUndefined();expect(router.currentRoute.value.query.projectId).toBeUndefined();
+});

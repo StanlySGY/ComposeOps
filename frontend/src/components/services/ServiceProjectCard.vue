@@ -60,6 +60,7 @@
               <ChevronDown :size="16" class="service-group__chevron" :class="{ 'is-collapsed': isServiceCollapsed(group.name) }" />
             </button>
             <div v-if="group.name !== '未标记服务'" class="service-group__actions" role="group" :aria-label="group.name + tUi(&quot; 服务级操作（作用于全部副本）&quot;)">
+              <router-link class="service-action" :to="projectServiceLocation(project, group.name)">{{ tUi("服务详情") }}</router-link>
               <span class="service-action-scope">{{ tUi("服务级") }}</span>
               <button class="service-action" :disabled="locked || !project.managed" :title='tUi("启动此服务的全部容器副本")' @click="runServiceAction(group.name, 'start')"><Play :size="13" /><span>{{ tUi("启动") }}</span></button>
               <button class="service-action" :disabled="locked || !project.managed" :title='tUi("重启此服务的全部容器副本")' @click="runServiceAction(group.name, 'restart')"><RotateCw :size="13" /><span>{{ tUi("重启") }}</span></button>
@@ -116,7 +117,7 @@ import CapabilityLink from '../common/CapabilityLink.vue';
 import BaseModal from '../common/BaseModal.vue';
 import { useRoute } from 'vue-router';
 import { projectAttention, needsAttention, operationalIntentLabels } from '../../lib/project-health.js';
-import { projectToolLocation } from '../../lib/project-navigation.js';
+import { projectToolLocation, projectServiceLocation } from '../../lib/project-navigation.js';
 import { api, streamProjectStats } from '../../api/client.js';
 import ConfirmDialog from '../common/ConfirmDialog.vue';
 import { useToastStore } from '../../stores/toast.js';

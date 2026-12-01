@@ -36,3 +36,13 @@ export function eventContainerLink(event, path) {
   const query = Object.fromEntries(new URLSearchParams(target.split('?')[1]));
   return deepLink(path, { ...query, from: 'events' });
 }
+
+/** A user-selected node starts a fresh resource context; never carry an old native ID. */
+export function hostSwitchLocation(route, hostId) {
+  const scoped = ['/configuration','/service-platform','/dashboard','/logs','/services','/shell','/agent','/resources','/review','/compose','/monitor'];
+  if (!scoped.includes(route.path)) return null;
+  const query = { ...route.query, hostId };
+  for (const key of ['projectId','containerId','service','composeService','focus','project','returnTo','job']) delete query[key];
+  if (route.path === '/dashboard') query.resource = 'host';
+  return { path: route.path, query };
+}

@@ -34,6 +34,7 @@
 </template>
 
 <script setup>
+import { hostSwitchLocation } from '../lib/deep-links.js';
 import { msg as tUi } from '../i18n/index.js';
 
 import { computed, onMounted, ref, watch } from 'vue';
@@ -71,7 +72,8 @@ async function select(host) {
   try {
     await store.switchHost(host.id);
     const route = router.currentRoute.value;
-    if (route.path === '/dashboard') await router.replace({ query: { ...route.query, hostId: host.id, resource: 'host' } });
+    const location = hostSwitchLocation(route, host.id);
+    if (location) await router.replace(location);
     toast.success(`已切换到节点 ${host.name},项目列表正在刷新`);
     open.value = false;
   } catch (e) {

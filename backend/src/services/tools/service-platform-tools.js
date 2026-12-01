@@ -26,7 +26,7 @@ export function registerServicePlatformTools(agent) {
   register('storage.analyze', '只读分析指定主机磁盘、Docker 资源、服务挂载关联、备份与有界目录统计。估算不等于实际释放空间；不删除任何数据。Storage disk capacity and service ownership analysis.', schema({ hostId }, ['hostId']), async p => {
     const [overview,analysis] = await Promise.all([storageOverview(p.hostId),storageAnalysis(p.hostId)]);
     const data = {...overview,...analysis};
-    return { hostId: data.hostId, scannedAt: data.scannedAt, disks: data.disks, native: data.native, paths: data.paths.slice(0,100), backupBytes: data.backupBytes, backupLimit: data.backupLimit,
+    return { hostId: data.hostId, scannedAt: data.scannedAt, disks: data.disks, native: data.native, sources: [...overview.sources,...analysis.sources], scanVersion: overview.scanVersion, paths: data.paths.slice(0,100), backupBytes: data.backupBytes, backupLimit: data.backupLimit, usage: data.usage, containers: (data.containers || []).slice(0,100), volumes: (data.volumes || []).slice(0,100),
       recommendations: data.recommendations.slice(0,50), totalRecommendations: data.recommendations.length, readOnly: true };
   });
   register(

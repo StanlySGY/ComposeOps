@@ -1,0 +1,9 @@
+{
+  "menuKeyboard": true,
+  "viewportBounds": true,
+  "escapeRestoresFocus": true,
+  "livePreference": true,
+  "draftPreserved": true,
+  "refreshPreference": true,
+  "composeLinkVerified": true
+}

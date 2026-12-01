@@ -1,3 +1,4 @@
+import { formatBytes, formatPercent } from '../i18n/index.js';
 export const runtimeLabels = {
   docker: 'Docker',
   systemd: 'Systemd',
@@ -16,9 +17,8 @@ export const statusLabels = {
   unknown: '待确认',
   transitioning: '切换中',
 };
-export const bytes = (n) =>
-  Number.isFinite(n) ? (n >= 1024 ** 3 ? (n / 1024 ** 3).toFixed(1) + ' GB' : (n / 1024 ** 2).toFixed(1) + ' MB') : '—';
-export const cpu = (n) => (Number.isFinite(n) ? n.toFixed(1) + '%' : '—');
+export const bytes = formatBytes;
+export const cpu = formatPercent;
 export const stateTone = (s) => (s === 'running' ? 'ok' : ['failed', 'degraded'].includes(s) ? 'warn' : 'muted');
 
 export const operationLabels = { start: '启动', stop: '停止', restart: '重启', pause: '暂停', resume: '恢复', reload: '重载配置', enable: '启用开机启动', disable: '关闭开机启动' };

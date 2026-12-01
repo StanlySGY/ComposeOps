@@ -9,7 +9,7 @@
       <router-link
         v-if="service.projectId"
         class="btn-secondary btn-sm"
-        :to="{ path: '/compose', query: { projectId: service.projectId, hostId: service.hostId, service: service.metadata.service || service.name } }"
+        :to="{ path: '/compose', query: { projectId: service.projectId, hostId: service.hostId, service: service.metadata.service || service.name, returnTo: projectReturnTo } }"
         >{{ tUi("打开 Compose 配置") }}</router-link
       >
       <button
@@ -65,6 +65,7 @@ import { computed } from 'vue';
 import { configurationAccess, scopeLabels } from '../../lib/service-configuration.js';
 const props = defineProps({ service: { type: Object, required: true } });
 defineEmits(['register']);
+const projectReturnTo = computed(() => '/services?' + new URLSearchParams({hostId:props.service.hostId,service:props.service.metadata.service || props.service.name}).toString());
 const access = computed(() => configurationAccess(props.service));
 const fieldLabels = {
   scope: '服务范围',

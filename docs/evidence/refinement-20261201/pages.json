@@ -1,0 +1,770 @@
+[
+  {
+    "suite": "desktop-en",
+    "route": "#/dashboard",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/services",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/service-platform",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/configuration",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/compose",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/resources",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/resources?tab=images",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/resources?tab=volumes",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/resources?tab=backups",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/logs",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/shell",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/monitor",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/settings",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/settings?tab=hosts",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/agent",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/oncall",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/reliability",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/maintenance",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/inspection",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/topology",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/review",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/ops-center",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/tickets",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/maintenance-plan",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/node-groups",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/cmdb",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/events",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/workflows",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/cron",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/gitops",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/cost",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-en",
+    "route": "#/marketplace",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/dashboard",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/services",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/service-platform",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/configuration",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/compose",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/resources",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/resources?tab=images",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/resources?tab=volumes",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/resources?tab=backups",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/logs",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/shell",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/monitor",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/settings",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/settings?tab=hosts",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/agent",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/oncall",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/reliability",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/maintenance",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/inspection",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/topology",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/review",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/ops-center",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/tickets",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/maintenance-plan",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/node-groups",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/cmdb",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/events",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/workflows",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/cron",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/gitops",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/cost",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "desktop-zh-CN",
+    "route": "#/marketplace",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/dashboard",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/services",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/service-platform",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/configuration",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/compose",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/resources",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/resources?tab=images",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/resources?tab=volumes",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/resources?tab=backups",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/logs",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/shell",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/monitor",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/settings",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/settings?tab=hosts",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/agent",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/oncall",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/reliability",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/maintenance",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/inspection",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/topology",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/review",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/ops-center",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/tickets",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/maintenance-plan",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/node-groups",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/cmdb",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/events",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/workflows",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/cron",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/gitops",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/cost",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-en",
+    "route": "#/marketplace",
+    "lang": "en",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/dashboard",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/services",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/service-platform",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/configuration",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/compose",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/resources",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/resources?tab=images",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/resources?tab=volumes",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/resources?tab=backups",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/logs",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/shell",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/monitor",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/settings",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/settings?tab=hosts",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/agent",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/oncall",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/reliability",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/maintenance",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/inspection",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/topology",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/review",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/ops-center",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/tickets",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/maintenance-plan",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/node-groups",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/cmdb",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/events",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/workflows",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/cron",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/gitops",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/cost",
+    "lang": "zh-CN",
+    "overflow": false
+  },
+  {
+    "suite": "mobile-zh-CN",
+    "route": "#/marketplace",
+    "lang": "zh-CN",
+    "overflow": false
+  }
+]

@@ -77,6 +77,7 @@ export function groupDockerServices(containers, hostId, revision, portsById = {}
       },
       dependencies: [],
       metadata: {
+        service: compose ? first.service : null,
         containers: rows.map(({ raw: _raw, ...c }) => c),
         containerIds: rows.map((c) => c.id).sort(),
         hostRevision: revision,

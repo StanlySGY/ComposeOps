@@ -22,6 +22,8 @@ let wrapper;
 const snapshot = (hostId) => ({
   hostId,
   revision: 'r',
+  scanVersion: 'scan',
+  scannedAt: 1234,
   disks: { disks: [] },
   native: { status: 'unavailable' },
   images: [],
@@ -115,4 +117,12 @@ it('project context includes only its own mounts and fills volume usage from det
   expect(wrapper.text()).toContain('1 MiB');
   expect(wrapper.text()).not.toContain('/other');
   expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(0);
+});
+
+it('cleanup preview carries scan identity and freshness and history remains read-only', async () => {
+  wrapper=mountPanel();await flushPromises();
+  await wrapper.get('input[type=checkbox]').setValue(true);
+  await wrapper.findAll('button').find(x=>x.text().includes('预览清理')).trigger('click');await flushPromises();
+  expect(api.previewStorageCleanup).toHaveBeenCalledWith(expect.objectContaining({hostId:'local',revision:'r',scanVersion:'scan',scannedAt:1234}));
+  expect(api.executeStorageCleanup).not.toHaveBeenCalled();
 });

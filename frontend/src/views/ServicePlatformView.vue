@@ -386,6 +386,7 @@ import { currentLocale as uiLocale } from '../i18n/index.js';
 import { msg as tUi } from '../i18n/index.js';
 
 import { computed, ref, watch, onBeforeUnmount, onDeactivated, onActivated } from 'vue';
+import { resolveProjectService } from '../lib/project-navigation.js';
 import { readReceipt, saveReceipt, finishReceipt, clearServiceReceipts } from '../lib/service-operation-receipt.js';
 import { getAuthEpoch, onAuthEpochChange } from '../lib/auth-context.js';
 import { useRoute, useRouter } from 'vue-router';
@@ -496,7 +497,7 @@ async function toggleFavorite(service) {
   } catch (error) { detailError.value = error.message; }
 }
 async function selectService(id) {
-  if (!viewActive) return;
+  if (!viewActive || (route.query.hostId && route.query.hostId !== (hosts.activeHostId || 'local'))) return;
   const epoch = ++detailGeneration;
   detailController?.abort();
   detailController = new AbortController();
@@ -520,6 +521,9 @@ function closeDetail() {
   detail.value = null;
   const q = { ...route.query };
   delete q.service;
+  delete q.composeService;
+  delete q.containerId;
+  delete q.projectId;
   router.replace({ query: q });
 }
 async function refresh() {
@@ -536,6 +540,16 @@ watch(
       detailController?.abort();
       detail.value = null;
     }
+  },
+  { immediate: true }
+);
+watch(
+  [() => data.value, () => route.query.composeService, () => route.query.containerId, () => route.query.projectId],
+  () => {
+    if (!viewActive || route.query.service || !data.value) return;
+    const match = resolveProjectService(data.value.services || [], route.query, hosts.activeHostId || 'local');
+    if (match) void selectService(match.id);
+    else if (route.query.composeService || route.query.containerId) detailError.value = '未找到对应服务，请刷新服务目录后重试。';
   },
   { immediate: true }
 );
@@ -558,7 +572,7 @@ watch(
   () => hosts.activeHostId,
   () => {
     stop();
-    closeDetail();
+    detail.value = null;
     selected.value = new Set();
     batchAction.value = '';
     registration.value = false;

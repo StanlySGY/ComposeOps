@@ -2786,7 +2786,7 @@ a.card:hover, button.card:hover, .service-project-card:hover {
 /* KPI anatomy shared by dashboard, monitor, resources and task center. */
 .metric-tile { min-height: 112px; padding: 18px; gap: 14px; }
 .metric-tile .metric-copy { display: flex; min-width: 0; flex-direction: column; gap: 6px; flex: 1; }
-.metric-tile small { white-space: nowrap; margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--color-text-secondary); }
+.metric-tile small { white-space: normal; overflow-wrap: anywhere; line-height: 1.4; margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--color-text-secondary); }
 .metric-tile strong { font-size: clamp(23px, 2vw, 28px); line-height: 1.15; font-weight: 600; }
 .metric-caption { font-size: 11px; line-height: 1.5; color: var(--color-text-secondary); }
 .metric-tile:not(.metric-action):hover { transform: none; }
@@ -2997,4 +2997,8 @@ a.card:hover, button.card:hover, .service-project-card:hover {
 @media (max-width: 379px) {
   .app-header .host-name-short, .app-header .host-switch > .header-chevron { display: none; }
   .app-header .host-switch { width: 40px; }
+}
+
+@media (max-width: 360px) {
+  .metric-tile .metric-icon { display: none; }
 }

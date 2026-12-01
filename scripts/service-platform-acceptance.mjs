@@ -202,7 +202,7 @@ try {
   const target = storage.volumes.find(v => v.name === storageFixture);
   assert(target && target.risk.level === 'high');
   assert(storage.containers.some(c => c.name === container));
-  const plan = await storageManager.preview({hostId:'local', revision:storage.revision, targets:[{kind:'volume',id:target.name,identity:target.identity}]});
+  const plan = await storageManager.preview({hostId:'local', revision:storage.revision, scanVersion:storage.scanVersion, scannedAt:storage.scannedAt, targets:[{kind:'volume',id:target.name,identity:target.identity}]});
   const request = {planId:plan.id,fingerprint:plan.fingerprint,requestId:randomUUID(),confirm:'CLEAN_SELECTED_RESOURCES',volumeConfirmation:storageFixture};
   const cleaned = await storageManager.execute(request,'isolated-acceptance');
   assert.equal(cleaned.status,'succeeded');

@@ -12,7 +12,7 @@ beforeEach(() => {
   api.getCostSuggestions.mockResolvedValue([]);
   api.getCostTrends.mockResolvedValue([{ timestamp: 1793500000000, totalCPUPercent: 4, totalMemoryMB: 600 }]);
 });
-afterEach(() => wrapper?.unmount());
+afterEach(async () => { wrapper?.unmount(); const {setLocale}=await import('../src/i18n/index.js'); await setLocale('zh-CN'); });
 async function start() { wrapper = mount(CostAnalysisView, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } }); await flushPromises(); }
 describe('成本快照反馈', () => {
   it('切换节点立即重载，旧请求迟到不能覆盖新报告', async () => {
@@ -40,4 +40,10 @@ describe('成本快照反馈', () => {
     await wrapper.findAll('button').find(button => button.text() === '记录快照').trigger('click'); await flushPromises();
     expect(toast.error).toHaveBeenCalledWith(failure); expect(toast.success).not.toHaveBeenCalled();
   });
+});
+
+it('renders runtime cost descriptions and recommendations in the selected language', async () => {
+ const {setLocale}=await import('../src/i18n/index.js'); await setLocale('en');
+ api.getCostSuggestions.mockResolvedValue([{title:'构建缓存占用较大',description:'构建缓存占用 15059 MB',action:'定期清理构建缓存',severity:'medium'}]);
+ await start();expect(wrapper.text()).toContain('Build cache uses 15059 MB');expect(wrapper.text()).toContain('Review and clean build cache periodically');expect(wrapper.text()).not.toMatch(/[\u3400-\u9fff]/);
 });

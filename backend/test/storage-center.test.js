@@ -6,7 +6,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 const dir = await mkdtemp(path.join(tmpdir(), "storage-center-"));
 process.env.DB_PATH = path.join(dir, "test.db");
-const { createStorageManager, storageRisk, resourceIdentity } =
+const { createStorageManager, storageRisk, resourceIdentity, storageScanVersion } =
   await import("../src/services/storage-center.js");
 const { scanDirectory } =
   await import("../../scripts/service-host/storage.mjs");
@@ -26,12 +26,14 @@ function fixture() {
       row.identity = resourceIdentity(kind, row);
       row.risk = storageRisk(kind, row);
     }
+  let engineId = "engine-one", scannedAt;
   let writes = 0,
     fail = false;
   const snapshot = () =>
     structuredClone({
       hostId: "fixture",
       revision: "connection-1",
+      engineId, scannedAt,
       images,
       volumes,
       networks,
@@ -59,6 +61,8 @@ function fixture() {
     volumes,
     snapshot,
     writes: () => writes,
+    switchEngine: () => { engineId = "engine-two"; },
+    timestamp: () => { scannedAt = Date.now(); },
     fail: () => {
       fail = true;
     },
@@ -68,6 +72,7 @@ const preview = (f, kind = "image") =>
   f.manager.preview({
     hostId: "fixture",
     revision: "connection-1",
+    scanVersion: storageScanVersion(f.snapshot()),
     targets: [
       {
         kind,
@@ -235,10 +240,42 @@ test("rollback image tags remain protected even without container references",()
 test('volume confirmation accepts line order and surrounding whitespace but rejects missing or extra names', async () => {
   const f = fixture(), extra = {name:'second-data',size:1,createdAt:2,refCount:0};
   extra.identity=resourceIdentity('volume',extra);extra.risk=storageRisk('volume',extra);f.volumes.push(extra);
-  const plan=await f.manager.preview({hostId:'fixture',revision:'connection-1',targets:f.volumes.map(v=>({kind:'volume',id:v.name,identity:v.identity}))});
+  const plan=await f.manager.preview({hostId:'fixture',revision:'connection-1',scanVersion:storageScanVersion(f.snapshot()),targets:f.volumes.map(v=>({kind:'volume',id:v.name,identity:v.identity}))});
   await assert.rejects(f.manager.execute({...input(plan),volumeConfirmation:'data'}),/逐项/);
   await assert.rejects(f.manager.execute({...input(plan),volumeConfirmation:'second-data\ndata\nextra'}),/逐项/);
   assert.equal(f.writes(),0);
   assert.equal((await f.manager.execute({...input(plan),volumeConfirmation:' second-data \r\n data\n'})).status,'succeeded');
   assert.equal(f.writes(),2);
+});
+
+test('scan version refuses changed ownership before preview and execute', async () => {
+  const f=fixture(), scan=storageScanVersion(f.snapshot());
+  f.images[0].associations=[{containerId:'new-owner'}];
+  await assert.rejects(f.manager.preview({hostId:'fixture',revision:'connection-1',scanVersion:scan,targets:[{kind:'image',id:'sha256:a',identity:f.images[0].identity}]}), /扫描/);
+  const plan=await preview(f); f.images[0].associations=[];
+  await assert.rejects(f.manager.execute(input(plan)),/引用/);assert.equal(f.writes(),0);
+});
+test('partial cleanup records completed and uncertain targets without retrying', async () => {
+  const f=fixture(); const second={...f.images[0],id:'sha256:b'};second.identity=resourceIdentity('image',second);f.images.push(second);
+  const plan=await f.manager.preview({hostId:'fixture',revision:'connection-1',scanVersion:storageScanVersion(f.snapshot()),targets:f.images.map(r=>({kind:'image',id:r.id,identity:r.identity}))});
+  let calls=0;
+  const manager=createStorageManager({overview:async()=>f.snapshot(),read:k=>f.saved.get(k),save:(k,v)=>f.saved.set(k,structuredClone(v)),audit:()=>{},remove:async()=>{if(++calls===1) f.images.shift();else throw Error('unknown native result');}});
+  const req=input(plan), result=await manager.execute(req);
+  assert.equal(result.status,'outcome_unknown');assert.equal(result.partial,true);assert.equal(result.progress.completed,1);assert.equal(result.results[0].id,'sha256:a');assert.equal(result.remaining[0].dispatched,true);
+  await manager.execute(req);assert.equal(calls,2);
+});
+test('mount parser distinguishes disk mounts, escaped paths and temporary filesystems', async()=>{
+ const {parseStorageMounts}=await import('../../scripts/service-host/storage.mjs');
+ const rows=parseStorageMounts('1 0 8:1 / / rw - ext4 /dev/sda1 rw\n2 1 0:2 / /proc rw - proc proc rw\n3 1 8:2 / /media/My\\040Disk ro - ext4 /dev/sdb1 ro\n4 1 0:3 / /run rw - tmpfs tmpfs rw');
+ assert.equal(rows.length,3);assert.equal(rows[1].mountpoint,'/media/My Disk');assert.equal(rows[1].readOnly,true);assert.equal(rows[2].volatile,true);
+});
+
+test('cleanup rejects an Engine replacement at the same configured endpoint', async () => {
+ const f=fixture(),plan=await preview(f);f.switchEngine();
+ await assert.rejects(f.manager.execute(input(plan)),/引用已变化/);assert.equal(f.writes(),0);
+});
+test('stale inventory timestamps require another scan before preview',async()=>{
+ const f=fixture();f.timestamp();
+ await assert.rejects(f.manager.preview({hostId:'fixture',revision:'connection-1',scanVersion:storageScanVersion(f.snapshot()),scannedAt:Date.now()-301000,targets:[{kind:'image',id:f.images[0].id,identity:f.images[0].identity}]}),/过期/);
+ assert.equal(f.writes(),0);
 });

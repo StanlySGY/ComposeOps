@@ -71,7 +71,7 @@ import { useToastStore } from './stores/toast.js';
 import { useAgentConsole } from './composables/useAgentConsole.js';
 import { notifyDataChanged } from './lib/data-changes.js';
 import { usePullRefresh } from './composables/usePullRefresh.js';
-import { preloadRouteChunks } from './router.js';
+import { preloadRouteChunks, cancelRoutePreload } from './router.js';
 
 // keep-alive 白名单(SFC 文件名即组件名):
 // 保住筛选、展开、输入与重组件状态；共享滚动容器的位置由下方按路由单独恢复。
@@ -193,12 +193,10 @@ onMounted(() => {
   auth.check();
 });
 watch(() => auth.authenticated, authenticated => {
-  if (!authenticated) return;
-  const warm = () => { if (auth.authenticated) preloadRouteChunks(); };
-  if ('requestIdleCallback' in window) requestIdleCallback(warm);
-  else setTimeout(warm, 1500);
+  if (authenticated) preloadRouteChunks(); else cancelRoutePreload();
 });
 onBeforeUnmount(() => {
+  cancelRoutePreload();
   stopPageTracking();
   window.removeEventListener('composeops:runtime-error', onRuntimeError);
   window.removeEventListener('composeops:operation-started', onOperationStarted);

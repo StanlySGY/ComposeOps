@@ -1,6 +1,8 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { useHostsStore } from './stores/hosts.js';
 import { useToastStore } from './stores/toast.js';
+import { createRoutePreloader } from './lib/route-preload.js';
+import { onAuthEpochChange } from './lib/auth-context.js';
 import { navigationRecovery } from './lib/navigation-recovery.js';
 
 const routes = [
@@ -56,19 +58,10 @@ navigationRecovery(router);
  * Warm the common workspaces serially during idle time. Heavy tools remain lazy.
  * Do not compete with navigation, hidden tabs or constrained connections.
  */
-export function preloadRouteChunks() {
-  if (document.hidden || navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || '')) return;
-  const queue = ['service-platform', 'services', 'resources'].filter(name => name !== router.currentRoute.value.name);
-  const next = () => {
-    if (document.hidden || !queue.length) return;
-    const route = routes.find(item => item.name === queue.shift());
-    Promise.resolve(route.component()).catch(() => {}).finally(() => {
-      if ('requestIdleCallback' in window) requestIdleCallback(next);
-      else setTimeout(next, 1000);
-    });
-  };
-  next();
-}
+const routePreloader = createRoutePreloader({ routes, current: () => router.currentRoute.value.name });
+onAuthEpochChange(() => routePreloader.cancel());
+export const preloadRouteChunks = () => routePreloader.start();
+export const cancelRoutePreload = () => routePreloader.cancel();
 
 // Container alert links may target another node. Switch before loading the destination.
 router.beforeEach(async (to) => {

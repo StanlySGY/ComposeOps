@@ -70,6 +70,17 @@ export function storageRisk(kind, resource) {
     };
   throw fail("不支持清理此类数据");
 }
+export function storageScanVersion(snapshot) {
+  const rows = ['images','volumes','networks'].flatMap(kind => (snapshot[kind] || []).map(row => ({
+    kind, id: row.id || row.name, identity:row.identity, refs:row.refCount ?? row.attached ?? row.inUse,
+    owners:(row.associations || []).map(owner=>owner.containerId).sort(), protected:row.risk?.protected,
+  }))).sort((a,b)=>(a.kind+a.id).localeCompare(b.kind+b.id));
+  return hash({hostId:snapshot.hostId,revision:snapshot.revision,engineId:snapshot.engineId,rows});
+}
+function backupEvidence(kind, id, backups = []) {
+  const matches = kind === 'volume' ? backups.filter(b=>b.volume === id) : [];
+  return { status:matches.length ? 'recorded_unverified' : 'unknown', count:matches.length, latestAt:matches.map(b=>b.createdAt).sort().at(-1) || null, restorableVerified:false };
+}
 function refs(container) {
   const labels = container.Labels || {};
   return {
@@ -89,7 +100,7 @@ export async function storageOverview(hostId = "local") {
     all: true,
     abortSignal: AbortSignal.timeout(10000),
   });
-  const [inventory, containers, native] = await Promise.all([
+  const [inventory, containers, native, engine] = await Promise.all([
     withDockerHostScope(hostId, () =>
       listDockerResources({ containers: containersRequest }),
     ),
@@ -100,6 +111,7 @@ export async function storageOverview(hostId = "local") {
           reason: "宿主存储分析尚未接入；Docker 与已有宿主指标仍可使用。",
         }))
       : { status: "unavailable", reason: "远程宿主目录分析尚未接入。" },
+    docker.info({abortSignal: AbortSignal.timeout(10000)}),
   ]);
   if (revision !== hostConnectionRevision(hostId))
     throw fail("节点连接已变化，请重新扫描", 409);
@@ -190,9 +202,10 @@ export async function storageOverview(hostId = "local") {
       risk: row.risk,
       associations: row.associations,
     }));
-  return {
+  const snapshot = {
     hostId,
     hostName: getHost(hostId).name,
+    engineId: engine.ID,
     revision,
     scannedAt: Date.now(),
     disks: infrastructureStorage(hostId),
@@ -211,7 +224,14 @@ export async function storageOverview(hostId = "local") {
     backupBytes: backups.reduce((n, b) => n + b.bytes, 0),
     recommendations,
     warnings: inventory.warnings,
+    sources: [
+      {kind:'host',source:'host-connector',scope:'visible-host-mounts',hostId,collectedAt:native.scannedAt || null,complete:native.complete === true,status:native.status},
+      {kind:'docker',source:'docker-engine',scope:'all-containers-images-volumes-networks',hostId,collectedAt:Date.now(),complete:!(inventory.warnings?.length),status:inventory.warnings?.length ? 'partial' : 'ready'},
+      {kind:'backups',source:'composeops-catalog',scope:'latest-500-registered-volume-backups',hostId,collectedAt:Date.now(),complete:backups.length<500,status:'ready'},
+    ],
   };
+  snapshot.scanVersion = storageScanVersion(snapshot);
+  return snapshot;
 }
 const analyses = new Map();
 export function storageAnalysis(hostId = "local") {
@@ -247,6 +267,8 @@ export function storageAnalysis(hostId = "local") {
     return {
       hostId,
       revision,
+      collectedAt: Date.now(),
+      sources: [{kind:'docker-usage',source:'docker-engine',scope:'disk-usage-and-writable-layers',hostId,collectedAt:Date.now(),complete:usage.status==='ready' && containers!==null,status:usage.status}, {kind:'directories',source:'host-connector',scope:'fixed-roots-bounded',hostId,collectedAt:native.scannedAt || null,complete:native.status==='ready' && (native.directories || []).every(d=>d.status==='ready'&&!d.truncated),status:native.status}],
       usage,
       containers,
       native,
@@ -272,13 +294,14 @@ export const storageHistory = () =>
 async function inspectCleanupTarget(hostId, target) {
   const revision = hostConnectionRevision(hostId),
     docker = getDockerForHost(hostId);
-  const [containers, resource] = await Promise.all([
+  const [containers, resource, engine] = await Promise.all([
     docker.listContainers({ all: true }),
     target.kind === "image"
       ? docker.getImage(target.id).inspect()
       : target.kind === "volume"
         ? docker.getVolume(target.id).inspect()
         : docker.getNetwork(target.id).inspect(),
+    docker.info({abortSignal: AbortSignal.timeout(10000)}),
   ]);
   if (revision !== hostConnectionRevision(hostId))
     throw fail("节点连接已变化", 409);
@@ -296,6 +319,7 @@ async function inspectCleanupTarget(hostId, target) {
         : normalizeNetwork(resource, containers);
   return {
     revision,
+    engineId: engine.ID,
     row: {
       ...row,
       identity: resourceIdentity(target.kind, row),
@@ -319,7 +343,7 @@ export function createStorageManager(overrides = {}) {
   if (overrides.overview && !overrides.inspectTarget)
     deps.inspectTarget = async (hostId, target) => {
       const snapshot = await deps.overview(hostId);
-      return { revision: snapshot.revision, row: selected(snapshot, target) };
+      return { revision: snapshot.revision, engineId: snapshot.engineId, row: selected(snapshot, target) };
     };
   function selected(snapshot, target) {
     if (!["image", "volume", "network"].includes(target.kind))
@@ -383,6 +407,9 @@ export function createStorageManager(overrides = {}) {
       )
         throw fail("请选择 1 至 100 个不同清理目标");
       const snapshot = await deps.overview(input.hostId);
+      if (snapshot.scannedAt && (!Number.isFinite(input.scannedAt) || Date.now()-input.scannedAt > 300000 || input.scannedAt>Date.now()+5000)) throw fail('存储扫描已过期，请重新扫描',409);
+      const scanVersion = snapshot.scanVersion || storageScanVersion(snapshot);
+      if (input.scanVersion !== scanVersion) throw fail('存储扫描已变化，请刷新清单后重新预览', 409);
       if (snapshot.revision !== input.revision)
         throw fail("节点连接已变化，请重新扫描", 409);
       const targets = input.targets.map((target) => {
@@ -395,6 +422,11 @@ export function createStorageManager(overrides = {}) {
           identity: row.identity,
           estimatedBytes: row.size ?? null,
           risk: row.risk,
+          associations: row.associations || [],
+          ownership: row.associations?.length ? 'known' : 'unknown',
+          affectsRunningServices: (row.associations || []).some(owner=>owner.state==='running'),
+          persistentData: target.kind === 'volume',
+          backup: backupEvidence(target.kind, target.id, snapshot.backups),
           name: row.tags?.join(", ") || row.name || row.id,
         };
       });
@@ -402,6 +434,9 @@ export function createStorageManager(overrides = {}) {
         id: randomUUID(),
         hostId: snapshot.hostId,
         revision: snapshot.revision,
+        scanVersion,
+        engineId: snapshot.engineId,
+        hostName: snapshot.hostName || snapshot.hostId,
         createdAt: Date.now(),
         expiresAt: Date.now() + 300000,
         targets,
@@ -461,6 +496,7 @@ export function createStorageManager(overrides = {}) {
       let record;
       try {
         const before = await deps.overview(plan.hostId);
+        if ((before.scanVersion || storageScanVersion(before)) !== plan.scanVersion) throw fail('资源身份或引用已变化，请重新预览清理范围', 409);
         if (before.revision !== plan.revision)
           throw fail("节点连接已变化", 409);
         for (const target of plan.targets)
@@ -476,6 +512,8 @@ export function createStorageManager(overrides = {}) {
           status: "outcome_unknown",
           targets: plan.targets,
           results: [],
+          progress: { completed:0, total:plan.targets.length },
+          scanVersion: plan.scanVersion,
           canReplay: false,
         };
         deps.save("claim." + plan.id, input.requestId);
@@ -492,6 +530,7 @@ export function createStorageManager(overrides = {}) {
             throw fail("资源仍被引用或属于受保护数据，拒绝清理", 409);
           if (
             current.revision !== plan.revision ||
+            current.engineId !== plan.engineId ||
             current.row.identity !== target.identity
           )
             throw fail("资源或节点已变化，已停止后续清理", 409);
@@ -504,6 +543,7 @@ export function createStorageManager(overrides = {}) {
             removed: true,
           });
           record.current = null;
+          record.progress.completed = record.results.length;
           deps.save("run." + input.requestId, record);
         }
         const after = await deps.overview(plan.hostId);
@@ -519,11 +559,9 @@ export function createStorageManager(overrides = {}) {
               ] || []
             ).some((r) => (r.id || r.name) === t.id),
         );
-        record.status = absent ? "succeeded" : "unverified";
-        record.verified = absent;
         const beforeDisk = before.native?.rootDisk,
           afterDisk = after.native?.rootDisk;
-        record.observedFreedBytes =
+        const observedFreedBytes =
           beforeDisk &&
           afterDisk &&
           after.native.scannedAt > before.native.scannedAt &&
@@ -531,8 +569,9 @@ export function createStorageManager(overrides = {}) {
           Number.isFinite(afterDisk.free)
             ? afterDisk.free - beforeDisk.free
             : null;
+        record = { ...record, status: absent ? "succeeded" : "unverified", verified: absent, observedFreedBytes };
         record.measurementScope =
-          record.observedFreedBytes === null ? null : "host-root-filesystem";
+          observedFreedBytes === null ? null : "host-root-filesystem";
         record.measurementNote =
           "空间差值来自宿主采样，可能受并发写入和共享层影响；未采样时不伪造释放量。";
       } catch (error) {
@@ -541,6 +580,8 @@ export function createStorageManager(overrides = {}) {
           record.current || record.results.length
             ? "outcome_unknown"
             : "failed";
+        record.partial = record.results.length > 0;
+        record.remaining = plan.targets.slice(record.results.length).map(t=>({kind:t.kind,id:t.id,dispatched:record.current?.id===t.id}));
         record.error = "清理未完整验收，请查询原记录并核对资源；不会自动重放。";
       } finally {
         if (!record) locks.delete(plan.hostId);

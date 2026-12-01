@@ -10,7 +10,7 @@
       <CapabilityLink v-for="item in tabs" :key="item.name" :to="location(item.name)" :disabled="item.disabled" :reason="item.reason" :aria-current="route.name === item.name ? 'page' : undefined">
         <component :is="item.icon" :size="15" />{{ tUi(item.label) }}
       </CapabilityLink>
-    <RouterLink :to="{ path: '/resources', query: { project: project.projectName } }"><HardDrive :size="15" />{{ tUi('存储') }}</RouterLink>
+    <RouterLink :to="{ path: '/resources', query: { project: project.projectName, hostId: project.hostId || 'local' } }"><HardDrive :size="15" />{{ tUi('存储') }}</RouterLink>
     </nav>
   </section>
 </template>
@@ -27,7 +27,7 @@ import { projectReturnLocation, projectToolLocation } from '../../lib/project-na
 const props = defineProps({ project: { type: Object, default: null }, containerId: { type: String, default: '' }, disabled: Boolean });
 const route = useRoute();
 const container = computed(() => props.project?.containers?.find(item => item.id === props.containerId));
-const returnLocation = computed(() => projectReturnLocation(route.query.returnTo, props.project?.id));
+const returnLocation = computed(() => projectReturnLocation(route.query.returnTo, props.project?.id, props.project, props.containerId));
 const tabs = computed(() => [
   { name: 'logs', label: '日志', icon: ScrollText, disabled: props.disabled || !props.project?.managed, reason: '项目纳管后可查看日志' },
   { name: 'compose', label: '配置', icon: FileCode2, disabled: props.disabled || !props.project?.editable, reason: '配置编辑需要可访问的 Compose 目录' },

@@ -1,0 +1,25 @@
+{
+  "scope": "Real model, isolated real Docker, actual Tool Loop and durable approval; automated fixture-only approval. Host scan deliberately unavailable.",
+  "model": "qwen3.8-flash-next-iq3_xxs",
+  "reports": [
+    {
+      "id": "automatic-service-context-diagnosis",
+      "passed": true,
+      "durationMs": 11900
+    },
+    {
+      "id": "authorized-native-service-restart",
+      "passed": true,
+      "durationMs": 26850
+    },
+    {
+      "id": "storage-analysis-context",
+      "passed": true,
+      "durationMs": 33114
+    },
+    {
+      "id": "cleanup-and-isolation",
+      "passed": true
+    }
+  ]
+}

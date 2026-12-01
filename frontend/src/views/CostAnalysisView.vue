@@ -24,8 +24,8 @@
         <div v-if="suggestions.length" class="grid gap-3 lg:grid-cols-2">
           <article v-for="(suggestion, index) in suggestions" :key="index" class="panel-card space-y-3">
             <div class="flex flex-wrap items-center gap-2"><RiskBadge :risk="suggestion.severity" /><h3 class="text-sm font-medium text-surface-100">{{ tUi(suggestion.title) }}</h3></div>
-            <p class="text-sm leading-6 text-surface-300">{{ suggestion.description }}</p>
-            <p class="text-muted">{{ tUi("建议：{0}", [suggestion.action]) }}</p>
+            <p class="text-sm leading-6 text-surface-300">{{ tUi(suggestion.description) }}</p>
+            <p class="text-muted">{{ tUi("建议：{0}", [tUi(suggestion.action)]) }}</p>
           </article>
         </div>
         <EmptyState v-else compact icon="CircleCheckBig" :title='tUi("当前没有优化建议")' :description='tUi("记录快照可以持续观察资源变化。")' :action-label='tUi("记录快照")' :action-disabled="loading" @action="recordSnapshot" />

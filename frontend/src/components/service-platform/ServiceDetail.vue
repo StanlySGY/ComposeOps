@@ -8,7 +8,7 @@
   >
     <header class="detail-heading">
       <div>
-        <p class="eyebrow">{{ tUi(runtimeLabels[service.runtime]) }} · {{ categoryLabels[service.category] || tUi("服务") }}</p>
+        <p class="eyebrow">{{ tUi(runtimeLabels[service.runtime]) }} · {{ tUi(categoryLabels[service.category] || "服务") }}</p>
         <h2>{{ service.displayName || service.name }}</h2>
         <p>
           <span :class="['state', stateTone(service.status)]">{{ tUi(statusLabels[service.status]) }}</span

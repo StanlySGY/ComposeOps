@@ -153,3 +153,10 @@ export const formatDate = (value, options = {}) => {
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(i18n.global.locale.value, options).format(date);
 };
+
+export function formatBytes(value, { maximumFractionDigits = 1 } = {}) {
+  if (!Number.isFinite(value)) return '—';
+  const unit = Math.min(4, Math.max(0, Math.floor(Math.log(Math.max(1, Math.abs(value))) / Math.log(1024))));
+  return formatNumber(value / 1024 ** unit, { maximumFractionDigits }) + ' ' + ['B','KiB','MiB','GiB','TiB'][unit];
+}
+export const formatPercent = (value, options = {}) => Number.isFinite(value) ? formatNumber(value / 100, { style:'percent', maximumFractionDigits:1, ...options }) : '—';

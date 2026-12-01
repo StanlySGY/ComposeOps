@@ -22,13 +22,13 @@
     <template v-if="data">
       <p v-if="scoped" class="notice">
         {{ tUi('仅显示与当前服务或项目有明确关联的挂载。清理操作请进入存储管理中心审阅。') }}
-        <router-link class="text-link" :to="{ path: '/resources', query: { tab: 'overview' } }">{{
+        <router-link class="text-link" :to="{ path: '/resources', query: { tab: 'overview', hostId: hosts.activeHostId || 'local' } }">{{
           tUi('打开存储管理')
         }}</router-link>
       </p>
       <template v-if="!scoped">
         <div class="storage-capacity">
-          <article v-for="disk in disks" :key="disk.mountpoint" class="capacity-row">
+          <article v-for="disk in (showMounts ? disks : disks.slice(0, 1))" :key="disk.mountId || disk.mountpoint" class="capacity-row">
             <div>
               <strong>{{ disk.mountpoint }}</strong
               ><span>{{ disk.fsType || disk.fstype || disk.source }}</span>
@@ -42,6 +42,18 @@
           </article>
           <p v-if="!disks.length" class="notice">{{ tUi('主机容量尚未接入；不以面板容器的根盘代替宿主磁盘。') }}</p>
         </div>
+        <button v-if="disks.length > 1" class="text-link text-xs" @click="showMounts = !showMounts">{{ tUi(showMounts ? '收起挂载点' : '查看全部 {0} 个挂载点', [disks.length]) }}</button>
+        <p class="text-xs text-muted">{{ tUi('挂载可能共用同一设备，容量不能直接累加。') }}</p>
+        <details class="storage-provenance">
+          <summary>{{ tUi('数据来源与采集范围') }} · {{ data.hostName || data.hostId }} · {{ formatDate(data.scannedAt, {timeStyle:'medium'}) }}</summary>
+          <div v-for="source in data.sources || []" :key="source.kind" class="storage-source-row">
+            <strong>{{ tUi(sourceLabels[source.kind] || source.kind) }}</strong>
+            <span>{{ tUi(source.complete ? '范围内完整' : '部分或不可用') }}</span>
+            <span>{{ source.source }} · {{ source.hostId }} · {{ formatDate(source.collectedAt, {timeStyle:'medium'}) }}</span>
+            <small>{{ tUi(scopeLabels[source.scope] || source.scope) }}</small>
+          </div>
+          <p>{{ tUi('应用日志、数据库和业务数据可能包含在挂载与目录中；未确认的归属和容量保持未知，不重复累加。') }}</p>
+        </details>
         <div class="storage-totals">
           <div><span>{{ tUi('Docker 数据卷') }}</span><strong>{{ bytes(data.usage?.value?.volumes?.total) }}</strong><small>{{ tUi('持久数据，禁止自动清理') }}</small></div>
           <div><span>{{ tUi('构建缓存') }}</span><strong>{{ bytes(data.usage?.value?.buildCache?.total) }}</strong><router-link to="/settings?tab=maintenance" class="text-link">{{ tUi('审阅缓存清理') }}</router-link></div>
@@ -170,6 +182,11 @@
                 }[run.status] || run.status
               )
             }}</strong>
+            <details v-if="run.results.length || run.remaining?.length" class="mt-2">
+              <summary>{{ tUi('逐项执行结果') }}</summary>
+              <p v-for="item in run.results" :key="item.kind + item.id" class="break-all">{{ item.id }} · {{ tUi('删除请求已返回') }}</p>
+              <p v-for="item in run.remaining || []" :key="item.kind + item.id" class="break-all">{{ item.id }} · {{ tUi(item.dispatched ? '已派发，结果待核对' : '尚未派发') }}</p>
+            </details>
             <p>{{ formatDate(run.startedAt, { dateStyle: 'short', timeStyle: 'medium' }) }} · {{ run.requestId }}</p>
             <p>
               {{ tUi('已移除 {0} / {1} 项', [run.results.length, run.targets.length]) }} ·
@@ -204,9 +221,15 @@
       @cancel="plan = null"
       @confirm="execute"
     >
+      <p v-if="plan" class="text-xs text-muted">{{ tUi('预览有效期至 {0}', [formatDate(plan.expiresAt, {timeStyle:'medium'})]) }}</p>
+      <p v-if="busy && executionProgress" role="status">{{ tUi('正在清理 {0} / {1} 项；结果以最终核验为准。', [executionProgress.completed, executionProgress.total]) }}</p>
       <ul class="space-y-2 text-xs max-h-48 overflow-auto">
         <li v-for="target in plan?.targets || []" :key="target.id" class="break-all">
-          {{ target.name }} · {{ bytes(target.estimatedBytes) }} · {{ tUi(target.risk.reason) }}
+          <strong>{{ target.name }}</strong> · {{ bytes(target.estimatedBytes) }} · {{ tUi(target.risk.reason) }}
+          <p>{{ tUi(target.ownership === 'known' ? '归属已确认' : '归属未知，不会自动清理') }} · {{ tUi(target.persistentData ? '涉及持久化数据' : '运行时资源') }}</p>
+          <p>{{ tUi(target.affectsRunningServices ? '影响运行中服务' : '当前无运行中服务引用，执行前将再次核对') }}</p>
+          <p>{{ tUi(target.backup?.status === 'recorded_unverified' ? '存在登记备份，尚未验证可恢复性' : '没有已验证的可用备份') }}</p>
+          <p v-for="owner in target.associations || []" :key="owner.containerId">{{ owner.projectName || owner.name }} / {{ owner.service }}</p>
         </li>
       </ul>
       <label v-if="plan?.highRisk" class="form-grid-label mt-4"
@@ -236,13 +259,16 @@ import { api } from '../../api/client.js';
 import { useHostsStore } from '../../stores/hosts.js';
 import { onAuthEpochChange } from '../../lib/auth-context.js';
 import { useAgentConsole } from '../../composables/useAgentConsole.js';
-import { msg as tUi, formatDate, formatNumber } from '../../i18n/index.js';
+import { msg as tUi, formatDate, formatBytes as bytes } from '../../i18n/index.js';
 import ConfirmDialog from '../common/ConfirmDialog.vue';
 const props = defineProps({ serviceId: String, projectName: String, containerIds: { type: Array, default: () => [] } });
 const scoped = computed(() => !!(props.serviceId || props.projectName));
 const hosts = useHostsStore(),
   route = useRoute(),
   { openAgent } = useAgentConsole();
+const showMounts = ref(false), executionProgress = ref(null);
+const sourceLabels = {host:'宿主文件系统',docker:'Docker 资源清单',backups:'备份登记', 'docker-usage':'Docker 用量', directories:'目录分析'};
+const scopeLabels = {'visible-host-mounts':'宿主可见挂载点（最多 64 个）','all-containers-images-volumes-networks':'含停止容器的镜像、卷与网络','latest-500-registered-volume-backups':'最近 500 份登记卷备份','disk-usage-and-writable-layers':'Engine 磁盘统计与容器可写层','fixed-roots-bounded':'固定目录，有时间、深度和条目上限'};
 const analyzing = ref(false),
   analysisError = ref('');
 const data = ref(null),
@@ -266,13 +292,10 @@ let generation = 0,
   active = true,
   controller,
   request = null;
-const bytes = (n) => {
-  if (!Number.isFinite(n)) return '—';
-  const unit = Math.min(4, Math.max(0, Math.floor(Math.log(Math.max(1, Math.abs(n))) / Math.log(1024))));
-  return formatNumber(n / 1024 ** unit, { maximumFractionDigits: 1 }) + ' ' + ['B', 'KiB', 'MiB', 'GiB', 'TiB'][unit];
-};
 const disks = computed(() =>
-  data.value?.disks?.disks?.length
+  data.value?.native?.disks?.length
+    ? data.value.native.disks.filter(d=>!d.volatile)
+    : data.value?.disks?.disks?.length
     ? data.value.disks.disks
     : data.value?.native.rootDisk
       ? [data.value.native.rootDisk]
@@ -324,6 +347,7 @@ async function analyze(snapshot, epoch) {
     data.value = {
       ...data.value,
       usage: result.usage,
+      sources: [...(data.value.sources || []).filter(s=>!['docker-usage','directories'].includes(s.kind)), ...(result.sources || [])],
       native: result.native,
       containers: result.containers || data.value.containers,
       paths: data.value.paths.map(row => ({ ...row, bytes: row.type === 'volume' ? result.volumes?.find(v => v.name === row.name)?.bytes ?? row.bytes : row.bytes })),
@@ -347,6 +371,8 @@ async function preview() {
     const value = await api.previewStorageCleanup({
       hostId: data.value.hostId,
       revision: data.value.revision,
+      scanVersion: data.value.scanVersion,
+      scannedAt: data.value.scannedAt,
       targets,
     });
     if (epoch === generation && active) {
@@ -368,8 +394,22 @@ async function preview() {
 async function execute() {
   if (!request || busy.value || scoped.value) return;
   const epoch = generation;
+  const execution = activeExecution = {};
   busy.value = true;
   error.value = '';
+  executionProgress.value = {completed:0, total:plan.value?.targets.length || 0};
+  let polling = false;
+  const timer = progressTimer = setInterval(async () => {
+    if (polling || epoch !== generation || !active) return;
+    polling = true;
+    try {
+      const records = await api.getStorageCleanupHistory();
+      if (epoch !== generation || !active) return;
+      const run = records.operations.find(item=>item.requestId === request?.requestId);
+      if (run?.progress) executionProgress.value = run.progress;
+    } catch { /* Keep the submitted operation pending; never retry execution. */ }
+    finally { polling = false; }
+  }, 1500);
   try {
     const result = await api.executeStorageCleanup({ ...request, volumeConfirmation: volumeConfirmation.value });
     if (epoch === generation && active) {
@@ -389,7 +429,8 @@ async function execute() {
       await load(true);
     }
   } finally {
-    if (active) busy.value = false;
+    clearInterval(timer);
+    if (activeExecution === execution) { activeExecution = null; executionProgress.value = null; busy.value = false; }
   }
 }
 async function reconcile() {
@@ -418,8 +459,13 @@ function diagnose() {
     summary: '分析当前节点存储容量、资源归属与清理建议。先只读分析，不自动删除数据。',
   });
 }
+let progressTimer = null, activeExecution = null;
 function invalidate(clear = false) {
+  clearInterval(progressTimer);
+  progressTimer = null;
+  activeExecution = null;
   generation++;
+  executionProgress.value = null;
   analyzing.value = false;
   analysisError.value = '';
   controller?.abort();
@@ -465,6 +511,10 @@ onBeforeUnmount(() => {
 });
 </script>
 <style scoped>
+.storage-provenance { margin-block: 12px; font-size: 12px; color: var(--text-muted); }
+.storage-provenance summary { cursor: pointer; padding-block: 8px; }
+.storage-source-row { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 0; border-bottom: 1px solid var(--line-subtle); }
+.storage-source-row small { width: 100%; }
 .storage-center {
   display: flex;
   flex-direction: column;

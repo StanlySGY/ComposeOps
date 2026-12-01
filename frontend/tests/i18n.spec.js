@@ -32,10 +32,12 @@ describe('shared product localization', () => {
     expect(currentLocale()).toBe('zh-CN');
   });
   it('provides accessible Chinese and English options without requiring a page reload', async () => {
-    wrapper = mount(LanguageSelect);
-    await wrapper.get('select').setValue('en'); await flushPromises();
+    wrapper = mount(LanguageSelect, { attachTo: document.body });
+    await wrapper.get('.language-trigger').trigger('click');
+    document.querySelector('[data-locale=en]').click(); await flushPromises();
     expect(currentLocale()).toBe('en');
-    expect(wrapper.findAll('option').map(option => option.attributes('value'))).toEqual(['zh-CN', 'en']);
+    expect(wrapper.find('select').exists()).toBe(false);
+    expect(wrapper.get('.language-trigger').attributes('aria-haspopup')).toBe('menu');
     expect(formatNumber(1234567)).toBe('1,234,567');
     expect(formatDate('invalid')).toBe('—');
   });
@@ -64,4 +66,10 @@ it('unrecognized backend diagnostics stay available without becoming untranslate
   const {userError} = await import('../src/lib/user-error.js');
   await setLocale('en');const error=userError('仅在新运行时产生的未知错误提示',{status:409,code:'future_runtime_error'});
   expect(error.message).not.toMatch(/[\u3400-\u9fff]/);expect(error.details).toContain('仅在新运行时产生的未知错误提示');expect(error.code).toBe('future_runtime_error');
+});
+
+it('backend-generated cost recommendations translate variable numbers without translating resource names', async () => {
+ await setLocale('en');
+ for (const text of ['未引用镜像占用较多','构建缓存占用 15059 MB','发现 78 个已停止容器','发现 20 个超过 1GB 的镜像']) expect(msg(text)).not.toMatch(/[\u3400-\u9fff]/);
+ expect(msg('项目甲 内存使用超过 2GB')).toBe('项目甲 uses more than 2 GB of memory');
 });

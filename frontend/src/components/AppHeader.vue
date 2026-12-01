@@ -68,7 +68,7 @@ import { currentLocale as uiLocale } from '../i18n/index.js';
 import { msg as tUi } from '../i18n/index.js';
 
 import { pageCommands } from '../lib/page-navigation.js';
-import { deepLink } from '../lib/deep-links.js';
+import { deepLink, hostSwitchLocation } from '../lib/deep-links.js';
 import { computed, nextTick, ref, watch, onMounted, onUnmounted } from 'vue';
 import BrandMark from './common/BrandMark.vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -283,7 +283,8 @@ async function runCommand(item) {
 async function switchNode(host) {
   try {
     await hostsStore.switchHost(host.id);
-    if (route.path === '/dashboard') await router.replace({ query: { ...route.query, hostId: host.id, resource: 'host' } });
+    const location = hostSwitchLocation(route, host.id);
+    if (location) await router.replace(location);
   } catch (error) {
     toast.error(`切换到 ${host.name} 失败：${error?.message || '未知错误'}`);
   }
