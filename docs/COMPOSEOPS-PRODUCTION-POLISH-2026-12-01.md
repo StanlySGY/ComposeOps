@@ -131,3 +131,7 @@
 - GitHub提交/推送记录另见最终交接追加；本轮不部署生产、不重启面板或业务服务。最终运行版本仍8ff3006。
 
 公开汇总：`test-results.json`、`test-log-hashes.json`、`cleanup.json`。
+
+## Git交付记录
+
+候选代码提交 `c3647a7ca266c6470fcc0eb2c32a104e4fafbc28` 已推送 `origin/main`，推送后本地与远端差异0/0、工作区干净。后续文档提交仅记录此结果，不改变构建代码。生产最终检查 healthy、RestartCount=0、仍为8ff3006；本轮候选未部署。

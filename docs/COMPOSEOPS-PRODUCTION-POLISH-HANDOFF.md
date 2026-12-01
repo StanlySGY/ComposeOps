@@ -40,3 +40,7 @@
 ## 本轮最终检查
 
 完整前端1542通过，后端1839通过/1显式集成项跳过，Lint零错误/6既有warning，Build通过。专用生产会话已撤销且401，临时7端口均关闭；候选未部署。证据见 `docs/evidence/production-polish-20261201/test-results.json` 和 `cleanup.json`。
+
+## Git交付记录
+
+候选代码提交 `c3647a7ca266c6470fcc0eb2c32a104e4fafbc28` 已推送 `origin/main`，推送后本地与远端差异0/0、工作区干净。后续文档提交仅记录此结果，不改变构建代码。生产最终检查 healthy、RestartCount=0、仍为8ff3006；本轮候选未部署。

@@ -5,5 +5,7 @@
   "imageCreated": "2026-12-01T18:35:35.642243182+08:00",
   "status": "healthy",
   "restartCount": 0,
-  "candidateDeployed": false
+  "candidateDeployed": false,
+  "candidateCodeRevision": "c3647a7ca266c6470fcc0eb2c32a104e4fafbc28",
+  "candidatePushed": true
 }
