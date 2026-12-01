@@ -56,7 +56,11 @@ describe('Autonomous Ops unified task model', () => {
     expect(taskMatchesFilter(task, { status: 'failed' })).toBe(false);
     expect(taskMatchesFilter(task, { source: 'agent-plan', query: 'content-factory' })).toBe(true);
     expect(taskMatchesFilter(task, { tab: 'approvals' })).toBe(false);
-    expect(taskMatchesFilter({ ...task, status: 'failed' }, { tab: 'review' })).toBe(true);
+    expect(taskMatchesFilter({ ...task, status: 'failed' }, { tab: 'review' })).toBe(false);
+    expect(normalizeTaskStatus('interrupted')).toBe('interrupted');
+    expect(taskMatchesFilter({ ...task, status: 'interrupted' }, { tab: 'history' })).toBe(true);
+    expect(taskMatchesFilter({ ...task, status: 'outcome_unknown', updatedMs: 1 }, { since: Date.now() })).toBe(true);
+    expect(taskMatchesFilter({ ...task, status: 'failed', updatedMs: 1 }, { since: Date.now() })).toBe(false);
   });
 
   it('only joins events by explicit source identifiers, never by timestamp proximity', () => {

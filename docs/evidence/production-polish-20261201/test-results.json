@@ -1,0 +1,33 @@
+{
+  "frontend": {
+    "files": 184,
+    "passed": 1542,
+    "failed": 0
+  },
+  "backend": {
+    "total": 1840,
+    "passed": 1839,
+    "failed": 0,
+    "skipped": 1
+  },
+  "lint": {
+    "errors": 0,
+    "warnings": 6,
+    "existingTestComponentWarnings": true
+  },
+  "build": {
+    "passed": true
+  },
+  "runtime": {
+    "isolatedCases": 12,
+    "passed": 12
+  },
+  "schema": {
+    "buildCases": 6,
+    "devCases": 6,
+    "externalRequests": 0,
+    "consoleErrors": 0
+  },
+  "productionWrites": "dedicated verification session creation/revocation only; no business lifecycle/configuration/storage operations",
+  "deployed": false
+}

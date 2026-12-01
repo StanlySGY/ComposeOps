@@ -64,3 +64,20 @@ it('统计读取失败独立提示，重试恢复后不残留错误', async () =
   expect(store.statsError).toBe('');
   expect(store.stats.total).toBe(1);
 });
+
+it('session change clears pagination and late page responses', async () => {
+  const {advanceAuthEpoch}=await import('../src/lib/auth-context.js');
+  const store=useEventStore();
+  api.getEvents.mockResolvedValueOnce({events:[{id:1}],total:900,offset:50,limit:50,hasMore:true});
+  await store.load();
+  let resolve;
+  api.getEvents.mockReturnValueOnce(new Promise(r=>{resolve=r;}));
+  const pending=store.load();advanceAuthEpoch();resolve({events:[{id:2}],total:900});await pending;
+  expect(store.events).toEqual([]);expect(store.page.total).toBe(0);
+});
+it('active scope removes resolved events even when the refresh fails', async () => {
+  const store=useEventStore();api.getEvents.mockResolvedValueOnce({events:[{id:7,status:'open'}]});
+  await store.load({view:'active'});api.updateEvent.mockResolvedValueOnce({event:{id:7,status:'resolved'}});
+  api.getEvents.mockRejectedValueOnce(new Error('offline'));await store.update(7,{status:'resolved'});
+  expect(store.events).toEqual([]);expect(store.error).toBe('offline');
+});

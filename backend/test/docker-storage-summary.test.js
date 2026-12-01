@@ -18,3 +18,11 @@ test('未知卷引用数或大小不能作为孤儿可释放空间，paused容�
 test('非法空统计不能伪装成0占用', () => {
   assert.throws(() => summarizeDockerDiskUsage({ message: 'failed' }), { statusCode: 502 });
 });
+test('区分真实零、未提供分类和部分未知容量', () => {
+  const zero = summarizeDockerDiskUsage({Images:[],Containers:[],Volumes:[],BuildCache:[]});
+  assert.equal(zero.volumes.total,0);assert.equal(zero.volumes.state,'ready');
+  const missing=summarizeDockerDiskUsage({Images:[],Containers:[]});
+  assert.equal(missing.volumes.total,null);assert.equal(missing.volumes.state,'unsupported');
+  const partial=summarizeDockerDiskUsage({Images:[],Containers:[],Volumes:[{UsageData:{Size:12}},{UsageData:{Size:-1}}]});
+  assert.equal(partial.volumes.total,null);assert.equal(partial.volumes.knownBytes,12);assert.equal(partial.volumes.state,'partial');
+});

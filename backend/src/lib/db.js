@@ -988,6 +988,22 @@ const MIGRATIONS = [
   { version: 35, name: 'Agent 持久目标与副作用核对', up: installAgentRunsSchema },
   { version: 36, name: '成员账号与精确项目授权', up: installAccountsSchema },
   { version: 37, name: '成员任务查询与归档索引', up: database => { database.exec('CREATE INDEX IF NOT EXISTS idx_agent_runs_owner ON agent_runs(owner_id,created_at); CREATE INDEX IF NOT EXISTS idx_agent_run_events_created ON agent_run_events(created_at);'); } },
+  { version: 38, name: '事件处置与非删除归档', up: database => { database.exec(`
+    CREATE TABLE IF NOT EXISTS event_dispositions (
+      event_key TEXT PRIMARY KEY, status TEXT, resolved_at TEXT, archived_at TEXT, resolution TEXT
+    );
+    CREATE TABLE IF NOT EXISTS event_disposition_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, event_key TEXT NOT NULL, action TEXT NOT NULL,
+      actor TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS task_review_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, task_key TEXT NOT NULL, source TEXT NOT NULL, source_id TEXT NOT NULL,
+      fingerprint TEXT NOT NULL, reason TEXT NOT NULL, actor TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(task_key,fingerprint)
+    );
+    CREATE INDEX IF NOT EXISTS idx_event_dispositions_history ON event_disposition_history(event_key,id);
+    CREATE INDEX IF NOT EXISTS idx_event_records_source_status ON event_records(source,status,created_at);
+  `); } },
 ];
 
 /** 幂等加列:列已存在时直接返回 false,不抛错。 */
@@ -1618,7 +1634,7 @@ export function addAlertEvent({ key, title, detail, priority = 'warning', to = n
 
 export function listAlertEvents(limit = 50) {
   const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
-  return db.prepare('SELECT * FROM alert_events ORDER BY id DESC LIMIT ?').all(safeLimit);
+  return db.prepare("SELECT * FROM alert_events WHERE NOT EXISTS (SELECT 1 FROM event_dispositions d WHERE d.event_key='legacy-alert-' || alert_events.id AND d.archived_at IS NOT NULL) ORDER BY id DESC LIMIT ?").all(safeLimit);
 }
 
 export function updateAlertEvent(id, patch = {}) {
@@ -1632,7 +1648,7 @@ export function updateAlertEvent(id, patch = {}) {
 
 export function pruneAlertEvents(days = 7) {
   const safeDays = Math.max(1, Number(days) || 7);
-  return db.prepare("DELETE FROM alert_events WHERE julianday('now') - julianday(created_at) > ?").run(safeDays);
+  return archiveSettledRecords('alert_events', 'legacy-alert-', "read=1 AND muted=1", safeDays);
 }
 
 /** 守护模式:写入某条告警事件的 AI 诊断结果。 */
@@ -2413,7 +2429,20 @@ export function updateEventRecord(id, patch = {}) {
 
 export function pruneEventRecords(days = 30) {
   const safeDays = Math.max(1, Number(days) || 30);
-  return db.prepare("DELETE FROM event_records WHERE julianday('now') - julianday(created_at) > ?").run(safeDays);
+  return archiveSettledRecords('event_records', 'event-', "status IN ('resolved','closed','recorded')", safeDays);
+}
+
+function archiveSettledRecords(table, prefix, settled, days) {
+  // Callers above fix table and predicates; no user-provided SQL identifiers.
+  return db.transaction(() => {
+    const rows=db.prepare(`SELECT id FROM ${table} WHERE ${settled} AND julianday('now')-julianday(created_at)>? AND NOT EXISTS (SELECT 1 FROM event_dispositions d WHERE d.event_key=? || ${table}.id AND (d.archived_at IS NOT NULL OR d.status IN ('open','acknowledged')))` ).all(days,prefix);
+    for(const row of rows) {
+      const key=prefix+row.id;
+      db.prepare("INSERT INTO event_dispositions(event_key,archived_at) VALUES(?,datetime('now')) ON CONFLICT(event_key) DO UPDATE SET archived_at=excluded.archived_at").run(key);
+      db.prepare("INSERT INTO event_disposition_history(event_key,action,actor,detail) VALUES(?,'archived','retention',?)").run(key,JSON.stringify({retained:true,days}));
+    }
+    return {changes:rows.length};
+  })();
 }
 
 function mapEventRecordRow(row) {

@@ -1,0 +1,9 @@
+{
+  "baselineSourceRevision": "3eca804e235b2cbd824b12fc20d61d9f71cb95c2",
+  "runningRevision": "8ff3006fcef2c3db397150571a47afccec80cd01",
+  "runningImage": "sha256:ac7965fa31577332c33f22a85aac4b8da05ca3f9a8ed9895bd2ba2985aa0a5bf",
+  "imageCreated": "2026-12-01T18:35:35.642243182+08:00",
+  "status": "healthy",
+  "restartCount": 0,
+  "candidateDeployed": false
+}

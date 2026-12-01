@@ -1,0 +1,164 @@
+[
+  {
+    "variant": "before",
+    "ms": 7152,
+    "directories": [
+      {
+        "category": "logs",
+        "entries": 228,
+        "complete": false
+      },
+      {
+        "category": "temporary",
+        "entries": 1096,
+        "complete": false
+      },
+      {
+        "category": "cache",
+        "entries": 819,
+        "complete": false
+      },
+      {
+        "category": "application",
+        "entries": 1432,
+        "complete": false
+      }
+    ],
+    "dockerMs": 1606
+  },
+  {
+    "variant": "after",
+    "ms": 3026,
+    "directories": [
+      {
+        "category": "logs",
+        "entries": 228,
+        "complete": false
+      },
+      {
+        "category": "temporary",
+        "entries": 172,
+        "complete": false
+      },
+      {
+        "category": "cache",
+        "entries": 834,
+        "complete": false
+      },
+      {
+        "category": "application",
+        "entries": 1615,
+        "complete": false
+      }
+    ],
+    "dockerMs": 1579
+  },
+  {
+    "variant": "after",
+    "ms": 3059,
+    "directories": [
+      {
+        "category": "logs",
+        "entries": 228,
+        "complete": false
+      },
+      {
+        "category": "temporary",
+        "entries": 204,
+        "complete": false
+      },
+      {
+        "category": "cache",
+        "entries": 1199,
+        "complete": false
+      },
+      {
+        "category": "application",
+        "entries": 1839,
+        "complete": false
+      }
+    ],
+    "dockerMs": 1518
+  },
+  {
+    "variant": "before",
+    "ms": 6991,
+    "directories": [
+      {
+        "category": "logs",
+        "entries": 228,
+        "complete": false
+      },
+      {
+        "category": "temporary",
+        "entries": 1098,
+        "complete": false
+      },
+      {
+        "category": "cache",
+        "entries": 880,
+        "complete": false
+      },
+      {
+        "category": "application",
+        "entries": 1356,
+        "complete": false
+      }
+    ],
+    "dockerMs": 1322
+  },
+  {
+    "variant": "before",
+    "ms": 7248,
+    "directories": [
+      {
+        "category": "logs",
+        "entries": 228,
+        "complete": false
+      },
+      {
+        "category": "temporary",
+        "entries": 1497,
+        "complete": false
+      },
+      {
+        "category": "cache",
+        "entries": 1860,
+        "complete": false
+      },
+      {
+        "category": "application",
+        "entries": 2820,
+        "complete": false
+      }
+    ],
+    "dockerMs": 1686
+  },
+  {
+    "variant": "after",
+    "ms": 3015,
+    "directories": [
+      {
+        "category": "logs",
+        "entries": 228,
+        "complete": false
+      },
+      {
+        "category": "temporary",
+        "entries": 135,
+        "complete": false
+      },
+      {
+        "category": "cache",
+        "entries": 856,
+        "complete": false
+      },
+      {
+        "category": "application",
+        "entries": 1337,
+        "complete": false
+      }
+    ],
+    "dockerMs": 1413
+  }
+]

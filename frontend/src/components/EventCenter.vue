@@ -48,18 +48,19 @@
       <footer class="flex items-center justify-between border-t border-surface-800 px-4 py-2.5 text-muted">
         <span>{{ tUi("{0} 未读 · {1} 个需要关注", [unreadCount, eventCount]) }}</span>
         <div class="flex items-center gap-2">
-          <button class="text-muted hover:text-surface-200 text-xs" @click="pruneAll">{{ tUi("清空 7 天前") }}</button>
+          <button class="text-muted hover:text-surface-200 text-xs" @click="pruneAll">{{ tUi("归档历史告警") }}</button>
           <router-link to="/events?tab=operations" class="text-status-info hover:text-blue-300" @click="closePanel">{{ tUi("操作与任务") }}</router-link>
         </div>
       </footer>
     </section>
-    <ConfirmDialog :show="pruneDialog" :title='tUi("清理历史告警")' :message='tUi("确认清空 7 天前的告警事件?此操作不可恢复。")' tone="warning" :confirm-text='tUi("清空历史")' @confirm="confirmPrune" @cancel="pruneDialog = false" />
+    <ConfirmDialog :show="pruneDialog" :title='tUi("归档历史告警")' :message='tUi("归档已处理的历史告警。活动告警保留，原始证据不会删除。")' tone="warning" :confirm-text='tUi("归档历史")' :busy="pruneBusy" @confirm="confirmPrune" @cancel="pruneDialog = false" />
   </div>
 </template>
 
 <script setup>
 import { msg as tUi } from '../i18n/index.js';
 
+import { getAuthEpoch } from '../lib/auth-context.js';
 import { notifyDataChanged } from '../lib/data-changes.js';
 import { deepLink, eventContainerLink } from '../lib/deep-links.js';
 import { computed, markRaw, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
@@ -78,6 +79,7 @@ const eventCenterTrigger = ref(null);
 const eventCenterPanel = ref(null);
 const loading = ref(false);
 const loadError = ref(false);
+const pruneBusy = ref(false);
 const toast = useToastStore();
 const projects = ref([]);
 const operations = ref([]);
@@ -292,21 +294,23 @@ const unreadCount = computed(() => persistedEvents.value.filter((event) => !even
 async function load() {
   if (loading.value) return;
   loading.value = true;
+  const epoch = getAuthEpoch();
   loadError.value = false;
   try {
     const [projectData, operationData, updateData, jobData, alertData] = await Promise.all([
       api.getProjects(), api.getOperations(), api.getUpdateSettings(), api.listJobs(20), api.getAlertEvents(50),
     ]);
+    if (epoch !== getAuthEpoch()) return;
     projects.value = projectData.projects || [];
     operations.value = operationData.operations || [];
     updates.value = updateData || { lastResults: [] };
     jobs.value = jobData.jobs || [];
     alertEvents.value = alertData.events || [];
   } catch {
-    loadError.value = true;
+    if (epoch === getAuthEpoch()) loadError.value = true;
   }
   finally { loading.value = false; }
-  loadGuardian();
+  if (epoch === getAuthEpoch() && open.value) loadGuardian();
 }
 function connectEventStream() {
   eventStream.connect();
@@ -372,9 +376,10 @@ async function pruneAll() {
   pruneDialog.value = true;
 }
 async function confirmPrune() {
-  pruneDialog.value = false;
-  await api.pruneAlertEvents(7).catch(() => {});
-  await load();
+  if (pruneBusy.value) return;
+  pruneBusy.value = true;
+  try { await api.pruneAlertEvents(7); pruneDialog.value = false; await load(); } catch (error) { toast.error(error); }
+  finally { pruneBusy.value = false; }
 }
 function toggleLogs(eventItem) {
   expandedLogEventId.value = expandedLogEventId.value === eventItem.id ? null : eventItem.id;
@@ -383,6 +388,20 @@ function toggle() { open.value = !open.value; }
 function closePanel() { open.value = false; }
 useEscapeKey({ active: open, onClose: closePanel, layer: 'event' });
 
-onMounted(() => { load(); timer = setInterval(load, 60000); });
-onUnmounted(() => { clearInterval(timer); eventStream.close(); });
+let badgePending = false;
+async function refreshVisibleEvents() {
+  if (document.visibilityState === 'hidden') return;
+  if (open.value) return load();
+  if (badgePending) return;
+  const epoch = getAuthEpoch(); badgePending = true;
+  try { const result = await api.getAlertEvents(50); if (epoch === getAuthEpoch()) alertEvents.value = result.events || []; }
+  catch { /* Expanded panel reports errors and retains its last data. */ }
+  finally { badgePending = false; }
+}
+function visibilityChanged() {
+  if (document.visibilityState === 'hidden') eventStream.close();
+  else { void refreshVisibleEvents(); if (open.value) connectEventStream(); }
+}
+onMounted(() => { void refreshVisibleEvents(); timer = setInterval(refreshVisibleEvents, 60000); document.addEventListener('visibilitychange', visibilityChanged); });
+onUnmounted(() => { clearInterval(timer); eventStream.close(); document.removeEventListener('visibilitychange', visibilityChanged); });
 </script>

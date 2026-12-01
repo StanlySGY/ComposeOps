@@ -1,0 +1,61 @@
+{
+  "rows": [
+    {
+      "case": "Compose picker spacing and keyboard focus",
+      "size": "desktop",
+      "locale": "zh-CN",
+      "screenshot": "delivery-compose-desktop-zh-CN.png",
+      "passed": true
+    },
+    {
+      "case": "Unsaved channel draft password form association",
+      "size": "desktop",
+      "locale": "zh-CN",
+      "screenshot": "delivery-channel-desktop-zh-CN.png",
+      "passed": true
+    },
+    {
+      "case": "Compose picker spacing and keyboard focus",
+      "size": "desktop",
+      "locale": "en",
+      "screenshot": "delivery-compose-desktop-en.png",
+      "passed": true
+    },
+    {
+      "case": "Unsaved channel draft password form association",
+      "size": "desktop",
+      "locale": "en",
+      "screenshot": "delivery-channel-desktop-en.png",
+      "passed": true
+    },
+    {
+      "case": "Compose picker spacing and keyboard focus",
+      "size": "mobile",
+      "locale": "zh-CN",
+      "screenshot": "delivery-compose-mobile-zh-CN.png",
+      "passed": true
+    },
+    {
+      "case": "Unsaved channel draft password form association",
+      "size": "mobile",
+      "locale": "zh-CN",
+      "screenshot": "delivery-channel-mobile-zh-CN.png",
+      "passed": true
+    },
+    {
+      "case": "Compose picker spacing and keyboard focus",
+      "size": "mobile",
+      "locale": "en",
+      "screenshot": "delivery-compose-mobile-en.png",
+      "passed": true
+    },
+    {
+      "case": "Unsaved channel draft password form association",
+      "size": "mobile",
+      "locale": "en",
+      "screenshot": "delivery-channel-mobile-en.png",
+      "passed": true
+    }
+  ],
+  "errors": []
+}

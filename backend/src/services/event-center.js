@@ -1,11 +1,10 @@
 import {
   addEventRecord,
-  listEventRecords,
-  listLegacyEventRecords,
   updateEventRecord,
-  pruneEventRecords,
 } from '../lib/db.js';
-import { emitEvent, updateAlertEvent, pruneAlertEvents } from './events.js';
+import { emitEvent, updateAlertEvent } from './events.js';
+import { queryEventPage, aggregateEventStats, recordDisposition, archiveEventHistory } from '../lib/event-query.js';
+export { queryEventPage } from '../lib/event-query.js';
 
 /**
  * 统一事件中心(Event Center 2.0):
@@ -28,21 +27,10 @@ export function recordEvent({ eventType = 'alert', source = 'system', title, det
   return record;
 }
 
-export function queryEvents({ eventType = '', severity = '', status = '', limit = 100 } = {}) {
-  const safeLimit = Math.max(1, Math.min(Number(limit) || 100, 500));
-  // Filter each persisted source before applying its window. A burst of other
-  // event types must not hide rare failures, and migrated legacy alerts must
-  // stay suppressed even when their unified records are outside this window.
-  const unified = listEventRecords({ eventType, severity, status, limit: safeLimit });
-  const legacy = !eventType || eventType === 'alert'
-    ? listLegacyEventRecords({ severity, status, limit: safeLimit }).map(mapLegacyAlertEvent)
-    : [];
-  return [...unified, ...legacy]
-    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
-    .slice(0, safeLimit);
-}
+export function queryEvents(options = {}) { return queryEventPage(options).events; }
 
-export function updateEvent(id, patch = {}) {
+export function updateEvent(id, patch = {}, actor = 'administrator') {
+  if (patch.status !== undefined && !['open', 'acknowledged', 'resolved', 'closed', 'recorded'].includes(patch.status)) throw Object.assign(new Error('Invalid event status'), { statusCode: 400 });
   const legacyId = parseLegacyAlertId(id);
   if (legacyId) {
     const status = patch.status;
@@ -50,42 +38,23 @@ export function updateEvent(id, patch = {}) {
     if (patch.read !== undefined) legacyPatch.read = patch.read;
     if (['acknowledged', 'resolved', 'closed'].includes(status)) {
       legacyPatch.read = true;
-      legacyPatch.muted = true;
+      legacyPatch.muted = status !== 'acknowledged';
     } else if (status === 'open') {
       legacyPatch.read = false;
       legacyPatch.muted = false;
     }
-    const updated = updateAlertEvent(legacyId, legacyPatch);
-    return updated ? mapLegacyAlertEvent(updated, status) : null;
+    const mutate = () => updateAlertEvent(legacyId, legacyPatch);
+    const updated = status ? recordDisposition(id, { status, actor }, mutate) : mutate();
+    if (!updated) return null;
+    return { ...mapLegacyAlertEvent(updated, status), resolvedAt: status === 'resolved' ? new Date().toISOString() : null };
   }
-  return updateEventRecord(id, patch);
+  const mutate = () => updateEventRecord(id, patch);
+  return patch.status ? recordDisposition(id, { status: patch.status, actor }, mutate) : mutate();
 }
 
-export function pruneEvents(days = 30) {
-  const unified = pruneEventRecords(days);
-  const legacy = pruneAlertEvents(days);
-  return { changes: unified.changes + legacy.changes };
-}
-
-/** 事件中心统计:按类型/级别/状态聚合,供前端概览。 */
-export function eventStats() {
-  const events = queryEvents({ limit: 500 });
-  const byType = {};
-  const bySeverity = {};
-  const byStatus = {};
-  for (const event of events) {
-    byType[event.eventType] = (byType[event.eventType] || 0) + 1;
-    bySeverity[event.severity] = (bySeverity[event.severity] || 0) + 1;
-    byStatus[event.status] = (byStatus[event.status] || 0) + 1;
-  }
-  return {
-    total: events.length,
-    open: byStatus.open || 0,
-    byType,
-    bySeverity,
-    byStatus,
-  };
-}
+// Compatibility endpoint now archives only settled history; raw evidence remains.
+export function pruneEvents(days = 30, actor = 'administrator') { return archiveEventHistory(days, actor); }
+export function eventStats(options = {}) { return aggregateEventStats(options); }
 
 function parseLegacyAlertId(value) {
   const match = /^legacy-alert-(\d+)$/.exec(String(value || ''));

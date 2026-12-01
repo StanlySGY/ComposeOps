@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 const monacoYamlEntry = createRequire(import.meta.url).resolve('monaco-yaml');
 
 export default defineConfig({
+  worker: { format: 'es' },
   root: 'preview',
   base: './',
   plugins: [vue()],

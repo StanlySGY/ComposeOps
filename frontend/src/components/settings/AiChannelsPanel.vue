@@ -7,6 +7,7 @@
     <p v-if="orderMessage" class="text-xs text-surface-300" :role="orderMessageError ? 'alert' : 'status'" :aria-live="orderMessageError ? 'assertive' : 'polite'" aria-atomic="true">{{ tUi(orderMessage) }}</p>
     <EmptyState v-if="!channels.length" compact icon="Bot" :title='tUi("还没有 AI 渠道")' :description='tUi("添加模型接口的地址和令牌，开始使用 AI 助手。")' :action-label='tUi("添加第一个渠道")' :action-disabled="ordering" @action="addChannel" />
     <article v-for="(channel, index) in channels" :key="channel.id" class="card min-w-0 space-y-4 p-4 sm:p-5" :data-channel-id="channel.id" :aria-busy="!!busy[channel.id]">
+      <form :id="'ai-channel-' + channel.id" @submit.prevent="saveChannel(channel)"></form>
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-surface-800 pb-3">
         <div class="flex min-w-0 flex-wrap items-center gap-2"><span class="count-badge">{{ index + 1 }}</span><strong class="text-sm text-surface-100 break-all">{{ channel.name || tUi("新渠道") }}</strong><span class="text-xs" :class="channel.dirty ? 'text-status-warn' : channel.health?.status === 'healthy' ? 'text-status-ok' : 'text-surface-400'">{{ tUi(statusLabel(channel)) }}</span></div>
         <div class="flex items-center gap-1">
@@ -20,7 +21,7 @@
         <label>{{ tUi("渠道名称") }}<input class="input" data-field="name" :value="channel.name" maxlength="80" :aria-label='tUi("例如：主渠道 / 备用 / New API")' :placeholder='tUi("例如：主渠道 / 备用 / New API")' @input="update(channel.id, { name: $event.target.value })" /></label>
         <label>{{ tUi("接口地址") }}<input class="input" data-field="baseUrl" :value="channel.baseUrl" placeholder="https://example.com/v1" @input="update(channel.id, { baseUrl: $event.target.value })" /></label>
         <div class="min-w-0 space-y-2">
-          <label class="flex flex-col gap-1 text-xs text-surface-400">{{ channel.hasApiKey ? tUi("更新 API Key") : 'API Key' }}<input class="input" data-field="apiKey" type="password" autocomplete="new-password" :value="channel.apiKey" :placeholder="channel.hasApiKey ? tUi(&quot;留空保留已保存的密钥&quot;) : tUi(&quot;填写此渠道的密钥或 New API 令牌&quot;)" @input="update(channel.id, { apiKey: $event.target.value })" /></label>
+          <label class="flex flex-col gap-1 text-xs text-surface-400">{{ channel.hasApiKey ? tUi("更新 API Key") : 'API Key' }}<input class="input" data-field="apiKey" :form="'ai-channel-' + channel.id" name="api-key" type="password" autocomplete="new-password" :value="channel.apiKey" :placeholder="channel.hasApiKey ? tUi(&quot;留空保留已保存的密钥&quot;) : tUi(&quot;填写此渠道的密钥或 New API 令牌&quot;)" @input="update(channel.id, { apiKey: $event.target.value })" /></label>
           <button v-if="channel.saved && channel.hasApiKey" class="inline-flex items-center gap-1.5 text-xs text-surface-300 hover:text-status-ok" data-action="reveal" @click="toggleKey(channel)"><component :is="revealed[channel.id] ? EyeOff : Eye" class="h-3.5 w-3.5" />{{ revealed[channel.id] ? tUi("隐藏已保存密钥") : tUi("查看已保存密钥") }}</button>
           <p v-if="addressChanged(channel)" class="text-xs leading-5 text-status-warn">{{ tUi("地址已变更，请重新填写对应密钥后保存。") }}</p>
         </div>

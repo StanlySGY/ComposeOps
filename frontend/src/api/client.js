@@ -454,6 +454,9 @@ export const api = {
   getEvents: (params = {}, force = false, signal) => request(`/events/events?${new URLSearchParams(params)}`, { cacheable: true, force, signal }),
   getEventStats: (force = false) => request('/events/events/stats', { cacheable: true, force }),
   updateEvent: (id, patch) => request(`/events/events/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  getTaskReviews: () => request('/events/task-reviews'),
+  getTaskReviewContext: (source, id) => request('/events/task-reviews/' + encodeURIComponent(source) + '/' + encodeURIComponent(id)),
+  reviewUnknownTask: (source, id, body) => request('/events/task-reviews/' + encodeURIComponent(source) + '/' + encodeURIComponent(id), { method:'POST', body:JSON.stringify(body) }),
   pruneEvents: (days = 30) => request('/events/events/prune', { method: 'POST', body: JSON.stringify({ days }) }),
   // 工作流中心
   getWorkflowDefinitions: (force = false) => request('/workflows/definitions', { cacheable: true, force }),

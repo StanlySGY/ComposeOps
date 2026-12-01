@@ -170,7 +170,7 @@ export function updateIncidentObservation(id, snapshot, identity, at = new Date(
   if (resolved) {
     if (effect) recordAgentAuditEvent({ executionId: effect.id, eventType: 'post_check', actor: 'sre-verifier', toolName: INCIDENT_ACTION,
       decision: 'passed', details: { incidentId: id, verification } });
-    recordEvent({ source: 'sre', eventType: 'incident', severity: 'info', title: `${incident.projectName} 故障已验证恢复`,
+    recordEvent({ source: 'sre', eventType: 'incident', severity: 'info', status: 'resolved', title: `${incident.projectName} 故障已验证恢复`,
       detail: '恢复证据已保存，长期任务报告可继续人工验收。', assetName: incident.projectName,
       payload: { incidentId: id, hostId: incident.hostId, projectId: incident.projectId, resourceId: incident.resourceId, target: '/oncall?incident=' + id } });
   }

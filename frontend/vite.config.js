@@ -13,6 +13,7 @@ const MANUAL_CHUNKS = [
 ];
 
 export default defineConfig({
+  worker: { format: 'es' },
   plugins: [
     vue(),
     {

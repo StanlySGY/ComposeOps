@@ -18,6 +18,7 @@
     <p v-if="analyzing && !scoped" class="notice" role="status">
       {{ tUi('正在分析目录与容器可写层，资源清单已可使用。') }}
     </p>
+    <p v-if="data?.usage?.status === 'failed'" class="notice" role="alert">{{ tUi(data.usage.message || "容量采集失败，请重新扫描") }}</p>
     <p v-if="analysisError" class="notice" role="alert">{{ tUi(analysisError) }}</p>
     <template v-if="data">
       <p v-if="scoped" class="notice">
@@ -55,23 +56,10 @@
           <p>{{ tUi('应用日志、数据库和业务数据可能包含在挂载与目录中；未确认的归属和容量保持未知，不重复累加。') }}</p>
         </details>
         <div class="storage-totals">
-          <div><span>{{ tUi('Docker 数据卷') }}</span><strong>{{ bytes(data.usage?.value?.volumes?.total) }}</strong><small>{{ tUi('持久数据，禁止自动清理') }}</small></div>
-          <div><span>{{ tUi('构建缓存') }}</span><strong>{{ bytes(data.usage?.value?.buildCache?.total) }}</strong><router-link to="/settings?tab=maintenance" class="text-link">{{ tUi('审阅缓存清理') }}</router-link></div>
-          <div>
-            <span>{{ tUi('镜像') }}</span
-            ><strong>{{ bytes(data.images.reduce((n, r) => n + (r.size || 0), 0)) }}</strong
-            ><small>{{ tUi('包含共享层，不等于可释放空间') }}</small>
-          </div>
-          <div>
-            <span>{{ tUi('容器可写层') }}</span
-            ><strong>{{
-              bytes(
-                data.containers.length && data.containers.every((r) => Number.isFinite(r.writableBytes))
-                  ? data.containers.reduce((n, r) => n + r.writableBytes, 0)
-                  : null
-              )
-            }}</strong
-            ><small>{{ tUi('包括已停止容器，不能自动清空') }}</small>
+          <div v-for="metric in storageMetrics" :key="metric.key">
+            <span>{{ tUi(metric.label) }}</span><strong>{{ metric.state === 'ready' ? bytes(metric.bytes) : tUi(storageStateLabel(metric.state)) }}</strong>
+            <small>{{ tUi(metric.note) }}</small>
+            <small v-if="metric.state === 'partial'">{{ tUi('已统计 {0}，其余容量未知', [bytes(metric.knownBytes)]) }}</small>
           </div>
           <div>
             <span>{{ tUi('卷备份') }}</span
@@ -114,7 +102,7 @@
                 {{ tUi(row.kind === 'volume' ? '数据卷' : row.kind === 'network' ? '网络' : '镜像') }}</small
               >
             </div>
-            <span>{{ bytes(row.estimatedBytes) }}</span>
+            <span class="text-right text-xs">{{ bytes(row.resourceBytes) }}<small class="block text-muted">{{ tUi("实际可释放空间待执行核验") }}</small></span>
           </article>
         </div>
         <p v-if="(data.recommendations || []).length > 200" class="notice">
@@ -138,11 +126,15 @@
               >
             </div>
           </div>
-          <span>{{ bytes(row.bytes) }}</span>
+          <span class="text-right text-xs">{{ bytes(row.bytes) }}<small class="block text-muted">{{ tUi(row.measurementState === 'ready' ? '范围内完整' : storageStateLabel(row.measurementState)) }}</small><small v-if="row.collectedAt" class="block text-muted">{{ formatDate(row.collectedAt, {timeStyle:'medium'}) }}</small></span>
         </article>
+        <p v-if="data.native?.docker && data.native.docker.engineId !== data.engineId" class="notice">{{ tUi('宿主与当前 Docker Engine 身份不一致，目录容量不关联到服务。') }}</p>
         <p v-if="!paths.length" class="notice">{{ tUi('没有可见的服务挂载。') }}</p>
       </div>
       <div v-else-if="view === 'directories'" class="storage-list">
+        <p v-if="data.native?.docker?.dockerRoot" class="notice">{{ tUi('Docker 数据目录') }} · {{ data.native.docker.dockerRoot }}<br />{{ tUi('目录与 Docker 分类可能重叠，不应累加。日志仅统计当前文件，不包含轮转归档。') }}</p>
+        <article v-for="log in storageLogs" :key="log.containerId" class="storage-item"><div><strong>{{ log.name || log.containerId.slice(0,12) }}</strong><p>{{ tUi('容器日志') }} · {{ log.driver }} · {{ tUi('持久数据，禁止自动清理') }}</p></div><span>{{ log.state === 'ready' ? bytes(log.bytes) : tUi(storageStateLabel(log.state)) }}</span></article>
+        <p v-if="data.native?.docker" class="text-xs text-muted">{{ tUi('本次检查 {0} / {1} 个容器日志；未覆盖部分保持未知。', [data.native.docker.logs?.length || 0, data.native.docker.containerCount || 0]) }}</p>
         <p v-if="data.native.status !== 'ready'" class="notice">{{ tUi(data.native.reason) }}</p>
         <article v-for="directory in data.native.directories || []" :key="directory.path" class="storage-item">
           <div class="min-w-0 flex-1">
@@ -158,6 +150,7 @@
                 )
               }}
             </p>
+            <p v-if="directory.limits" class="text-xs text-muted">{{ tUi('已扫描 {0} 项 · {1} ms · 最深 {2} 层 · 上限 {3} 项 / {4} ms', [directory.entries, directory.durationMs, directory.limits.maxDepth, directory.limits.maxEntries, directory.limits.maxMs]) }}</p>
             <details v-if="directory.largest?.length">
               <summary class="text-link">{{ tUi('查看大文件') }}</summary>
               <p v-for="file in directory.largest" :key="file.path" class="break-all">
@@ -301,6 +294,20 @@ const disks = computed(() =>
       ? [data.value.native.rootDisk]
       : []
 );
+function storageStateLabel(state) { return ({ pending: '分析中', failed: '采集失败', unsupported: '不支持', partial: '部分统计', unknown: '未知' })[state] || '未知'; }
+const storageMetrics = computed(() => [
+  {key:'volumes',label:'Docker 数据卷',note:'持久数据，禁止自动清理'},
+  {key:'buildCache',label:'构建缓存',note:'Engine 范围统计，清理前须审阅'},
+  {key:'images',label:'镜像',note:'包含共享层，不等于可释放空间'},
+  {key:'containers',label:'容器可写层',note:'包括已停止容器，不能自动清空'},
+].map(metric => {
+  const section=data.value?.usage?.value?.[metric.key];
+  const status=data.value?.usage?.status;
+  let state=status === 'pending' || analyzing.value && !section ? 'pending' : status === 'failed' || status === 'unavailable' ? 'failed' : section?.state || (Number.isFinite(section?.total) ? 'ready' : 'unknown');
+  if (metric.key === 'containers' && data.value?.containerState === 'ready') return {...metric, state:'ready', bytes:data.value.containers.reduce((n,c)=>n+c.writableBytes,0)};
+  return {...metric,state,bytes:section?.total,knownBytes:section?.knownBytes};
+}));
+const storageLogs = computed(() => data.value?.engineId && data.value?.native?.docker?.engineId === data.value.engineId ? (data.value.native.docker.logs || []).map(log => ({...log,name:data.value.containers.find(c=>c.containerId===log.containerId)?.name})) : []);
 const recommendations = computed(() => (data.value?.recommendations || []).slice(0, 200));
 const paths = computed(() =>
   (data.value?.paths || []).filter(
@@ -350,11 +357,15 @@ async function analyze(snapshot, epoch) {
       sources: [...(data.value.sources || []).filter(s=>!['docker-usage','directories'].includes(s.kind)), ...(result.sources || [])],
       native: result.native,
       containers: result.containers || data.value.containers,
-      paths: data.value.paths.map(row => ({ ...row, bytes: row.type === 'volume' ? result.volumes?.find(v => v.name === row.name)?.bytes ?? row.bytes : row.bytes })),
+      containerState: result.containerState,
+      paths: data.value.paths.map(row => {
+        const measurement = row.type === 'volume' ? result.volumes?.find(v=>v.name===row.name) : snapshot.engineId && result.native?.docker?.engineId === snapshot.engineId ? result.native.docker.bindMounts?.find(m=>m.path===row.path) : null;
+        return {...row,bytes:measurement?.bytes ?? null,measurementState:measurement?.state || (Number.isFinite(measurement?.bytes)?'ready':'unknown'),collectedAt:measurement?.collectedAt || result.collectedAt};
+      }),
     };
   } catch (e) {
     if (epoch === generation && e.name !== 'AbortError')
-      analysisError.value = '详细存储分析未完成，资源归属清单仍可使用；请重新扫描。';
+      { analysisError.value = '详细存储分析未完成，资源归属清单仍可使用；请重新扫描。'; if (data.value) data.value = { ...data.value, usage: { status: 'failed' }, containerState: 'failed' }; }
   } finally {
     if (epoch === generation) analyzing.value = false;
   }

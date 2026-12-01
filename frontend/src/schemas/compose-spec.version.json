@@ -1,0 +1,9 @@
+{
+  "source": "https://github.com/compose-spec/compose-spec",
+  "revision": "6b3a2a93e77c30ded1aa8264307e74d1208a6eae",
+  "path": "schema/compose-spec.json",
+  "sha256": "49eb9a1e1de41315949f302f8e6221bb42acd6038977f7c0974e38596ec4cdf6",
+  "vendoredAt": "2026-12-01",
+  "license": "Apache-2.0",
+  "externalRefs": 0
+}

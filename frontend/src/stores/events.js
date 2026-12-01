@@ -6,6 +6,7 @@ import { assertAuthEpoch, getAuthEpoch, onAuthEpochChange } from '../lib/auth-co
 export const useEventStore = defineStore('events', () => {
   const events = ref([]);
   const stats = ref(null);
+  const page = ref({ total: 0, offset: 0, limit: 50, hasMore: false });
   const loading = ref(false);
   const error = ref('');
   const statsError = ref('');
@@ -22,7 +23,7 @@ export const useEventStore = defineStore('events', () => {
     error.value = '';
     try {
       const data = await api.getEvents({ limit: 200, ...params }, true);
-      if (id === requestId) events.value = data.events || [];
+      if (id === requestId) { events.value = data.events || []; page.value = { total: data.total ?? events.value.length, offset: data.offset || 0, limit: data.limit || 50, hasMore: !!data.hasMore }; }
     } catch (e) {
       if (id === requestId) error.value = e.message;
     } finally {
@@ -55,7 +56,9 @@ export const useEventStore = defineStore('events', () => {
       if (index >= 0 && data.event) {
         const updated = { ...events.value[index], ...data.event };
         const matches = (!lastParams.eventType || updated.eventType === lastParams.eventType)
-          && (!lastParams.status || updated.status === lastParams.status);
+          && (!lastParams.status || updated.status === lastParams.status)
+          && (lastParams.view !== 'active' || (!updated.archivedAt && ['open','acknowledged','unknown'].includes(updated.status)))
+          && (lastParams.view !== 'history' || (!updated.archivedAt && ['recorded','resolved','closed'].includes(updated.status)));
         if (matches) events.value[index] = updated;
         else events.value.splice(index, 1);
       }
@@ -79,12 +82,12 @@ export const useEventStore = defineStore('events', () => {
 
   function resetSession(clear = true) {
     ++requestId; ++statsId; pendingUpdates.clear();
-    if (clear) { events.value = []; stats.value = null; lastParams = {}; }
+    if (clear) { events.value = []; stats.value = null; page.value = { total: 0, offset: 0, limit: 50, hasMore: false }; lastParams = {}; }
     loading.value = statsLoading.value = false;
     error.value = statsError.value = '';
   }
   const stopAuthListener = onAuthEpochChange((_epoch, { identityChanged }) => resetSession(identityChanged));
   onScopeDispose(() => { stopAuthListener(); resetSession(); });
 
-  return { events, stats, loading, error, statsError, statsLoading, load, loadStats, update, prune };
+  return { events, page, stats, loading, error, statsError, statsLoading, load, loadStats, update, prune };
 });

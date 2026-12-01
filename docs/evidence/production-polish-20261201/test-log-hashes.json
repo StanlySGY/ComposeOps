@@ -1,0 +1,52 @@
+[
+  {
+    "privateFile": "frontend-delivery.log",
+    "sha256": "dbd1f302ac74cc1f377070e08955ef99d096e7937e5ca7be9d5a005a82ceb4ed",
+    "bytes": 598
+  },
+  {
+    "privateFile": "backend-delivery.log",
+    "sha256": "0511d716ef441720850ff8c38b9576ed7135f4ca8454b543121f0329d81e2e52",
+    "bytes": 961216
+  },
+  {
+    "privateFile": "lint-delivery.log",
+    "sha256": "5f25de84ea3c0bd4b49718ea49cbdfcc5647bdfb921c11a58b2f0bf7676771f6",
+    "bytes": 1071
+  },
+  {
+    "privateFile": "build-delivery.log",
+    "sha256": "925d8e1d2b3bd22e5f8b6436cc2237b623c21f5f48e7ecb4174ad3696ec37ab3",
+    "bytes": 11116
+  },
+  {
+    "privateFile": "schema-final.log",
+    "sha256": "c403804c42155c9f738a14adabc44195d2364975f5d92891dbde91c59acf71e4",
+    "bytes": 66
+  },
+  {
+    "privateFile": "schema-dev-verified.log",
+    "sha256": "c403804c42155c9f738a14adabc44195d2364975f5d92891dbde91c59acf71e4",
+    "bytes": 66
+  },
+  {
+    "privateFile": "service-isolated.log",
+    "sha256": "cec53ab2546e64dc8f463842027f79403ce5d8435465a2fd54c3fcef7c6d6052",
+    "bytes": 3760
+  },
+  {
+    "privateFile": "task-http.log",
+    "sha256": "8a2c9342490da433d1d3aa6c7fd14518ab7eab6bafe7edba60a0dae8d8bd74d4",
+    "bytes": 3593
+  },
+  {
+    "privateFile": "final-event-browser-delivery.log",
+    "sha256": "9523d37b18274655272d47efe85d65debea0243255582223297e08ba26a09bd0",
+    "bytes": 48
+  },
+  {
+    "privateFile": "delivery-visual.log",
+    "sha256": "9523d37b18274655272d47efe85d65debea0243255582223297e08ba26a09bd0",
+    "bytes": 48
+  }
+]

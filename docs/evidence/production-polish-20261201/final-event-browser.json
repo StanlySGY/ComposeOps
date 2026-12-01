@@ -1,0 +1,85 @@
+{
+  "rows": [
+    {
+      "case": "verified incident recovery",
+      "size": "desktop",
+      "locale": "zh-CN",
+      "screenshot": "final-incident-desktop-zh-CN.png",
+      "passed": true
+    },
+    {
+      "case": "mismatched identity remains active",
+      "size": "desktop",
+      "locale": "zh-CN",
+      "passed": true
+    },
+    {
+      "case": "review dialog visible and closes",
+      "size": "desktop",
+      "locale": "zh-CN",
+      "screenshot": "final-review-dialog-desktop-zh-CN.png",
+      "passed": true
+    },
+    {
+      "case": "verified incident recovery",
+      "size": "desktop",
+      "locale": "en",
+      "screenshot": "final-incident-desktop-en.png",
+      "passed": true
+    },
+    {
+      "case": "mismatched identity remains active",
+      "size": "desktop",
+      "locale": "en",
+      "passed": true
+    },
+    {
+      "case": "review dialog visible and closes",
+      "size": "desktop",
+      "locale": "en",
+      "screenshot": "final-review-dialog-desktop-en.png",
+      "passed": true
+    },
+    {
+      "case": "verified incident recovery",
+      "size": "mobile",
+      "locale": "zh-CN",
+      "screenshot": "final-incident-mobile-zh-CN.png",
+      "passed": true
+    },
+    {
+      "case": "mismatched identity remains active",
+      "size": "mobile",
+      "locale": "zh-CN",
+      "passed": true
+    },
+    {
+      "case": "review dialog visible and closes",
+      "size": "mobile",
+      "locale": "zh-CN",
+      "screenshot": "final-review-dialog-mobile-zh-CN.png",
+      "passed": true
+    },
+    {
+      "case": "verified incident recovery",
+      "size": "mobile",
+      "locale": "en",
+      "screenshot": "final-incident-mobile-en.png",
+      "passed": true
+    },
+    {
+      "case": "mismatched identity remains active",
+      "size": "mobile",
+      "locale": "en",
+      "passed": true
+    },
+    {
+      "case": "review dialog visible and closes",
+      "size": "mobile",
+      "locale": "en",
+      "screenshot": "final-review-dialog-mobile-en.png",
+      "passed": true
+    }
+  ],
+  "errors": []
+}

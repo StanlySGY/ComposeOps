@@ -76,11 +76,11 @@
           :aria-label='tUi("搜索服务")'
         /><select v-model="runtime" class="input" :aria-label='tUi("运行时筛选")'>
           <option value="">{{ tUi("全部运行时") }}</option>
-          <option v-for="(label, key) in runtimeOptions" :key="key" :value="key">{{ label }}</option></select
+          <option v-for="(label, key) in runtimeOptions" :key="key" :value="key">{{ tUi(label) }}</option></select
         ><select v-model="status" class="input" :aria-label='tUi("状态筛选")'>
           <option value="">{{ tUi("全部状态") }}</option>
           <option value="attention">{{ tUi("需要关注") }}</option>
-          <option v-for="(label, key) in statusLabels" :key="key" :value="key">{{ label }}</option></select
+          <option v-for="(label, key) in statusLabels" :key="key" :value="key">{{ tUi(label) }}</option></select
         ><select v-model="group" class="input" :aria-label='tUi("分组筛选")'>
           <option value="">{{ tUi("全部分组") }}</option>
           <option v-for="g in groups" :key="g">{{ g }}</option></select

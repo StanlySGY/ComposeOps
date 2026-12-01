@@ -6,6 +6,10 @@ const api = vi.hoisted(() => ({
   getAgentTasks: vi.fn(),
   getWorkflowInstances: vi.fn(),
   getEvents: vi.fn(),
+  getEventStats: vi.fn(),
+  getTaskReviews: vi.fn(),
+  getTaskReviewContext: vi.fn(),
+  reviewUnknownTask: vi.fn(),
   getOperations: vi.fn(),
   listJobs: vi.fn(),
   getAgentExecutions: vi.fn(),
@@ -37,6 +41,10 @@ const workflow = {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-04T12:00:00Z'));
+  api.getTaskReviews.mockResolvedValue({reviews:[]});
+  api.getEventStats.mockResolvedValue({ stats: { active: 1 } });
   api.getAgentTasks.mockResolvedValue({ tasks: [{ id: 'task-1', label: '日志收集', taskType: 'logs', status: 'running', projectId: 'cf-1', startedAt: '2026-11-04T10:05:00Z', sessionId: 7 }] });
   api.getWorkflowInstances.mockResolvedValue({ instances: [workflow] });
   api.getEvents.mockResolvedValue({ events: [{ id: 1, eventType: 'workflow', source: 'workflow', title: '发布检查等待审批', detail: '实例 wfi-1', severity: 'warning', status: 'open', payload: { instanceId: 'wfi-1' }, createdAt: '2026-11-04 10:01:00' }] });
@@ -68,6 +76,7 @@ beforeEach(async () => {
 afterEach(() => {
   wrapper?.unmount();
   wrapper = null;
+  vi.useRealTimers();
 });
 
 async function mountView() {
@@ -104,7 +113,7 @@ describe('AutonomousOpsView command center', () => {
     await wrapper.get('button[role="tab"]').trigger('click');
     const reviewTab = wrapper.findAll('button[role="tab"]').find((button) => button.text().includes('结果待核对'));
     await reviewTab.trigger('click');
-    expect(wrapper.text()).toContain('没有待核对或失败任务');
+    expect(wrapper.text()).toContain('没有结果未知的任务');
   });
 
   it('运维视图标签支持方向键、Home 和 End，并同步选中状态与面板关系', async () => {
@@ -202,4 +211,29 @@ describe('AutonomousOpsView command center', () => {
     expect(api.cancelWorkflowInstance).not.toHaveBeenCalled();
     expect(api.stopAgentTask).not.toHaveBeenCalled();
   });
+});
+
+it('manual review requires evidence, preserves unknown state and releases busy after refresh', async () => {
+  api.getAgentTasks.mockResolvedValue({tasks:[{id:'unknown',label:'需要人工核查',status:'outcome_unknown'}]});
+  api.getTaskReviewContext.mockResolvedValue({status:'outcome_unknown',fingerprint:'a'.repeat(64)});
+  api.reviewUnknownTask.mockResolvedValue({review:{reason:'已核对隔离服务实际状态',actor:'test',reviewedAt:'2026-11-04'}});
+  await mountView();
+  await wrapper.findAll('.ops-record').find(x=>x.text().includes('需要人工核查')).trigger('click');await flushPromises();
+  await wrapper.findAll('button').find(x=>x.text()==='登记人工核对依据').trigger('click');await flushPromises();
+  const dialog=wrapper.findAllComponents(ConfirmDialog).find(x=>x.props('title')==='登记人工核对依据');
+  dialog.vm.$emit('confirm');await flushPromises();expect(api.reviewUnknownTask).not.toHaveBeenCalled();
+  wrapper.vm.reviewReason='已核对隔离服务实际状态';
+  api.getTaskReviews.mockResolvedValue({reviews:[{taskKey:'agent-task:unknown',reason:'已核对隔离服务实际状态'}]});
+  dialog.vm.$emit('confirm');await flushPromises();
+  expect(api.reviewUnknownTask).toHaveBeenCalledWith('agent-task','unknown',expect.objectContaining({confirmation:'REVIEWED_NO_REPLAY',fingerprint:'a'.repeat(64)}));
+  expect(wrapper.vm.reviewBusy).toBe(false);expect(wrapper.text()).toContain('已人工核对；保留原始未知结果');
+  expect(api.stopAgentTask).not.toHaveBeenCalled();
+});
+it('late manual review lookup cannot reopen a dialog after account change', async () => {
+  api.getAgentTasks.mockResolvedValue({tasks:[{id:'unknown',label:'需要人工核查',status:'outcome_unknown'}]});
+  let resolve;api.getTaskReviewContext.mockReturnValue(new Promise(r=>{resolve=r;}));
+  await mountView();await wrapper.findAll('.ops-record').find(x=>x.text().includes('需要人工核查')).trigger('click');await flushPromises();
+  await wrapper.findAll('button').find(x=>x.text()==='登记人工核对依据').trigger('click');
+  const {advanceAuthEpoch}=await import('../src/lib/auth-context.js');advanceAuthEpoch();resolve({fingerprint:'a'.repeat(64)});await flushPromises();
+  expect(wrapper.vm.reviewTarget).toBeNull();expect(wrapper.vm.reviewBusy).toBe(false);
 });

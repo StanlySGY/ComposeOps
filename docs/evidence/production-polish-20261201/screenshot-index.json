@@ -1,0 +1,118 @@
+[
+  {
+    "file": "screenshots/compose-before.png",
+    "sourcePrivateFile": "before-desktop-zh-CN-compose.png",
+    "sourceSha256": "dafd631efa2164c73436e83ab8fa4aae74ac8ffb9de794e397952e6731936876",
+    "crop": null,
+    "environment": "production-read-only"
+  },
+  {
+    "file": "screenshots/compose-after.png",
+    "sourcePrivateFile": "delivery-compose-desktop-zh-CN.png",
+    "sourceSha256": "544a6994da1bcb76730f832dd0075079e6b23d2cb7f803085fb414e16f21abf6",
+    "crop": null,
+    "environment": "isolated-browser"
+  },
+  {
+    "file": "screenshots/compose-after-mobile-en.png",
+    "sourcePrivateFile": "delivery-compose-mobile-en.png",
+    "sourceSha256": "ed3e6a6dd03637bc7a1d3f00ad9edf8fb55bbb15f05cacbd3f7614a034c5c810",
+    "crop": null,
+    "environment": "isolated-browser"
+  },
+  {
+    "file": "screenshots/events-before.png",
+    "sourcePrivateFile": "before-desktop-zh-CN-events.png",
+    "sourceSha256": "79e84dfbb5ed39940b5f6c110536911ae9285fa6823bf47c4813399d30f5964d",
+    "crop": [
+      235,
+      112,
+      1428,
+      580
+    ],
+    "environment": "production-read-only"
+  },
+  {
+    "file": "screenshots/tasks-before.png",
+    "sourcePrivateFile": "before-desktop-zh-CN-ops-center.png",
+    "sourceSha256": "fddcc3cce138c884140f717bbc62f35ad613f0705fd47c2f239fd73f110679c6",
+    "crop": [
+      235,
+      112,
+      1428,
+      480
+    ],
+    "environment": "production-read-only"
+  },
+  {
+    "file": "screenshots/storage-before.png",
+    "sourcePrivateFile": "before-desktop-zh-CN-resources.png",
+    "sourceSha256": "ddadf9500b03f5daf4cf12362381a1da42442ebf8105fc15336f029b169889ab",
+    "crop": [
+      235,
+      112,
+      1428,
+      855
+    ],
+    "environment": "production-read-only"
+  },
+  {
+    "file": "screenshots/storage-after.png",
+    "sourcePrivateFile": "final-storage-settled-desktop-zh-CN.png",
+    "sourceSha256": "f98a7c7dd109be46205647bc213fe8385415e947de3f2c641f815eb5af0ffc48",
+    "crop": [
+      235,
+      112,
+      1428,
+      960
+    ],
+    "environment": "isolated-browser"
+  },
+  {
+    "file": "screenshots/review-after-mobile-en.png",
+    "sourcePrivateFile": "final-review-dialog-mobile-en.png",
+    "sourceSha256": "3bacb9621a9b81a517f0df56c47f8ef167d6bed9c3c2bfe2f55008520906e332",
+    "crop": null,
+    "environment": "isolated-browser"
+  },
+  {
+    "file": "screenshots/channel-after-mobile-en.png",
+    "sourcePrivateFile": "delivery-channel-mobile-en.png",
+    "sourceSha256": "1de1b18446356c45fcfef4b7bb63558ce084c41a850cec7aa802c888b75738cc",
+    "crop": null,
+    "environment": "isolated-browser"
+  },
+  {
+    "file": "screenshots/channel-before.png",
+    "sourcePrivateFile": "before-desktop-zh-CN-settings.png",
+    "sourceSha256": "cd141f54b30aa164a7762c86f65b9ad5c4da95fa358ac82b391ae4b7e365740b",
+    "crop": [
+      250,
+      500,
+      820,
+      575
+    ],
+    "environment": "production-read-only"
+  },
+  {
+    "file": "screenshots/schema-illegal-field.png",
+    "sourcePrivateFile": "after-schema-illegal-field.png",
+    "sourceSha256": "40310b582c9beeddc124f64a9891621b926259096070e3e797a09512e187f962",
+    "crop": null,
+    "environment": "isolated-browser"
+  },
+  {
+    "file": "screenshots/events-after.png",
+    "sourcePrivateFile": "final-incident-desktop-zh-CN.png",
+    "sourceSha256": "257dc846816a4344b0166c2d0373c31527acb8ad8b7fa8541188f28f05f03259",
+    "crop": null,
+    "environment": "isolated-browser"
+  },
+  {
+    "file": "screenshots/events-after-mobile-en.png",
+    "sourcePrivateFile": "final-incident-mobile-en.png",
+    "sourceSha256": "e4a402c4b60069ad7cd61db2d34ad6dfbbc2818f755db3141fcbbfdff820f2f0",
+    "crop": null,
+    "environment": "isolated-browser"
+  }
+]

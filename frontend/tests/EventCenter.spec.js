@@ -11,6 +11,7 @@ const { api, eventStream } = vi.hoisted(() => ({
     listJobs: vi.fn(),
     getAlertEvents: vi.fn(),
     getGuardian: vi.fn(),
+    pruneAlertEvents: vi.fn(),
   },
   eventStream: {
     connect: vi.fn(),
@@ -210,4 +211,24 @@ describe('事件中心弹层的键盘可访问性与资源清理', () => {
     expect(wrapper.text()).toContain('当前显示上次的事件');
     expect(wrapper.find('empty-state-stub').exists()).toBe(false);
   });
+});
+
+it('closed notification panel only reads badge alerts and hidden pages stop refresh', async () => {
+  await mountEventCenter();
+  expect(api.getAlertEvents).toHaveBeenCalledTimes(1);
+  expect(api.getProjects).not.toHaveBeenCalled();expect(api.getOperations).not.toHaveBeenCalled();
+  Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
+  document.dispatchEvent(new Event('visibilitychange'));await flushPromises();
+  expect(api.getAlertEvents).toHaveBeenCalledTimes(1);expect(eventStream.close).toHaveBeenCalled();
+  Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});
+  document.dispatchEvent(new Event('visibilitychange'));await flushPromises();
+  expect(api.getAlertEvents).toHaveBeenCalledTimes(2);
+});
+it('archive confirmation is single flight and remains visible on failure', async () => {
+  const {default:ConfirmDialog}=await import('../src/components/common/ConfirmDialog.vue');
+  await mountEventCenter();wrapper.vm.pruneDialog=true;await flushPromises();
+  let reject;api.pruneAlertEvents.mockReturnValueOnce(new Promise((_resolve,r)=>{reject=r;}));
+  const dialog=wrapper.findComponent(ConfirmDialog);dialog.vm.$emit('confirm');dialog.vm.$emit('confirm');await flushPromises();
+  expect(api.pruneAlertEvents).toHaveBeenCalledTimes(1);expect(dialog.props('busy')).toBe(true);
+  reject(new Error('archive failed'));await flushPromises();expect(dialog.props('show')).toBe(true);expect(dialog.props('busy')).toBe(false);
 });

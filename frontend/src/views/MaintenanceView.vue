@@ -848,7 +848,7 @@ const backupBlockedReason = computed(() => {
   return '';
 });
 async function load(quiet = false) {
-  if (loading.value || disposed || !viewActive) return;
+  if (loading.value || disposed || !viewActive || document.visibilityState === 'hidden') return;
   loading.value = true;
   const current = epoch;
   try {
@@ -1348,13 +1348,16 @@ function activate() {
   const current = epoch;
   void load().then(() => { if (current === epoch && viewActive && tab.value === 'containers') void checkUpdates(false); });
   window.addEventListener('composeops:host-changed', hostChanged);
+  document.addEventListener('visibilitychange', refreshOnVisible);
   pollTimer = setInterval(() => { void load(true); }, 5000);
 }
+function refreshOnVisible() { if (document.visibilityState === 'visible' && viewActive) void load(true); }
 function deactivate() {
   viewActive = false;
   resetContext();
   clearInterval(pollTimer); pollTimer = null; clearTimeout(authTimer);
   window.removeEventListener('composeops:host-changed', hostChanged);
+  document.removeEventListener('visibilitychange', refreshOnVisible);
 }
 onMounted(activate);
 onActivated(activate);

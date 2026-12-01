@@ -8,6 +8,10 @@
     <div v-if="unsavedSections.length" class="alert-warning flex flex-wrap items-center gap-2" role="status" aria-live="polite"><span>{{ tUi("有未保存修改：") }}</span><button v-for="section in unsavedSections" :key="section.label" class="underline underline-offset-2" @click="setTab(section.tab)">{{ tUi(section.label) }}</button><span class="text-xs">{{ tUi("站内切换会保留；刷新或关闭前请保存。") }}</span></div>
     <p v-if="message" class="alert-success" role="status" aria-live="polite" aria-atomic="true">{{ tUi(message) }}</p><p v-if="error" class="alert-error" role="alert" aria-live="assertive" aria-atomic="true">{{ tUi(error) }}</p>
 
+    <form id="settings-ai-form" @submit.prevent="saveAi"></form>
+    <form id="settings-password-form" @submit.prevent="changePassword"></form>
+    <form id="settings-notifications-form" @submit.prevent="saveNotifications"></form>
+    <form id="settings-host-form" @submit.prevent></form>
     <KeepAlive><AiChannelsPanel v-if="tab === 'ai' && loads.ai.ready" v-model:channels="ai.channels" @health-change="refreshChannelHealth" /></KeepAlive>
 
     <section v-if="tab === 'ai'" class="settings-section">
@@ -44,7 +48,7 @@
             </div>
             <div v-else-if="ai.searchProvider !== 'builtin' && ai.searchProvider !== 'duckduckgo'" class="ios-row-stack">
               <label class="text-xs font-medium text-surface-400">{{ tUi("检索 API Key") }}</label>
-              <input v-model="ai.searchApiKey" type="password" class="input" :aria-label='tUi("检索 API Key")' :placeholder="searchMasked ? tUi(&quot;已配置,留空保持不变&quot;) : tUi(&quot;在此输入 Key&quot;)" />
+              <input v-model="ai.searchApiKey" form="settings-ai-form" name="search-api-key" autocomplete="new-password" type="password" class="input" :aria-label='tUi("检索 API Key")' :placeholder="searchMasked ? tUi(&quot;已配置,留空保持不变&quot;) : tUi(&quot;在此输入 Key&quot;)" />
             </div>
           </div>
         </div>
@@ -73,8 +77,8 @@
       </fieldset>
       <h2 class="section-title">{{ tUi("修改管理员密码") }}</h2>
       <div class="ios-group">
-        <div class="ios-row-stack"><label class="text-xs font-medium text-surface-400">{{ tUi("当前密码") }}</label><input v-model="password.currentPassword" type="password" class="input" :aria-label='tUi("当前密码")' autocomplete="current-password" /></div>
-        <div class="ios-row-stack"><label class="text-xs font-medium text-surface-400">{{ tUi("新密码") }}</label><input v-model="password.nextPassword" type="password" class="input" :aria-label='tUi("新密码")' autocomplete="new-password" /></div>
+        <div class="ios-row-stack"><label class="text-xs font-medium text-surface-400">{{ tUi("当前密码") }}</label><input v-model="password.currentPassword" form="settings-password-form" name="current-password" type="password" class="input" :aria-label='tUi("当前密码")' autocomplete="current-password" /></div>
+        <div class="ios-row-stack"><label class="text-xs font-medium text-surface-400">{{ tUi("新密码") }}</label><input v-model="password.nextPassword" form="settings-password-form" name="new-password" type="password" class="input" :aria-label='tUi("新密码")' autocomplete="new-password" /></div>
       </div>
       <button class="btn-secondary self-start" :disabled="changingPassword" @click="changePassword"><KeyRound class="w-4 h-4" />{{ changingPassword ? tUi("修改中…") : tUi("修改密码") }}</button>
       <h2 class="section-title">{{ tUi("数据迁移") }}</h2>
@@ -111,13 +115,13 @@
         <template v-if="channel.enabled">
           <div v-if="['bark','wecom','dingtalk','feishu','webhook'].includes(channel.type)" class="ios-row-stack"><label class="text-xs font-medium text-surface-400">{{ tUi("通知地址") }}</label><input v-model="channel.endpoint" class="input" :aria-label="tUi(&quot;{0} 通知地址&quot;, [tUi(channelLabel(channel.type))])" placeholder="https://..." /></div>
           <template v-if="channel.type === 'telegram'">
-            <div class="ios-row-stack"><label class="text-xs font-medium text-surface-400">{{ tUi("机器人令牌") }}</label><input v-model="channel.token" type="password" class="input" aria-label="Telegram Bot Token" autocomplete="off" :placeholder='tUi("已配置时显示 configured")' /></div>
+            <div class="ios-row-stack"><label class="text-xs font-medium text-surface-400">{{ tUi("机器人令牌") }}</label><input v-model="channel.token" form="settings-notifications-form" name="notification-token" type="password" class="input" aria-label="Telegram Bot Token" autocomplete="off" :placeholder='tUi("已配置时显示 configured")' /></div>
             <div class="ios-row-stack"><label class="text-xs font-medium text-surface-400">{{ tUi("聊天 ID") }}</label><input v-model="channel.chatId" class="input" aria-label="Telegram Chat ID" /></div>
           </template>
           <template v-if="channel.type === 'email'">
             <div class="ios-row"><div class="ios-row-main"><div class="ios-row-title">{{ tUi("SMTP 主机") }}</div></div><div class="ios-row-control"><input v-model="channel.smtpHost" class="input max-w-44" :aria-label='tUi("邮件 SMTP 主机")' /></div></div>
             <div class="ios-row"><div class="ios-row-main"><div class="ios-row-title">{{ tUi("端口") }}</div></div><div class="ios-row-control"><input v-model.number="channel.smtpPort" type="number" class="input max-w-24 text-center" :aria-label='tUi("邮件 SMTP 端口")' /></div></div>
-            <div class="ios-row-stack"><label class="text-xs font-medium text-surface-400">{{ tUi("用户名 / 密码") }}</label><div class="grid gap-2 sm:grid-cols-2"><input v-model="channel.smtpUser" class="input" :aria-label='tUi("邮件 SMTP 用户名")' autocomplete="username" /><input v-model="channel.smtpPassword" type="password" class="input" :aria-label='tUi("邮件 SMTP 密码")' autocomplete="new-password" /></div></div>
+            <div class="ios-row-stack"><label class="text-xs font-medium text-surface-400">{{ tUi("用户名 / 密码") }}</label><div class="grid gap-2 sm:grid-cols-2"><input v-model="channel.smtpUser" class="input" :aria-label='tUi("邮件 SMTP 用户名")' autocomplete="username" /><input v-model="channel.smtpPassword" form="settings-notifications-form" name="smtp-password" type="password" class="input" :aria-label='tUi("邮件 SMTP 密码")' autocomplete="new-password" /></div></div>
             <div class="ios-row-stack"><label class="text-xs font-medium text-surface-400">{{ tUi("发件人 / 收件人") }}</label><div class="grid gap-2 sm:grid-cols-2"><input v-model="channel.emailFrom" class="input" :aria-label='tUi("邮件发件人地址")' /><input v-model="channel.emailTo" class="input" :aria-label='tUi("邮件收件人地址")' /></div></div>
             <div class="ios-row"><div class="ios-row-main"><div class="ios-row-title">TLS/SSL</div></div><label class="toggle-label"><input v-model="channel.smtpSecure" type="checkbox" aria-label="TLS/SSL" /></label></div>
           </template>
@@ -237,7 +241,7 @@
         </div>
         <template v-if="hostEditor.type === 'ssh'">
           <div class="form-grid">
-            <label class="md:col-span-2">{{ tUi("SSH 密码 / 私钥口令") }}<input v-model="hostEditor.password" type="password" class="input" :placeholder="hostEditor.hasPassword ? tUi(&quot;已配置,留空保持不变&quot;) : '…'" /><span class="mt-1 block text-xs text-surface-500">{{ tUi("未使用私钥时作为 SSH 登录密码；配置私钥时作为解锁口令。") }}</span></label>
+            <label class="md:col-span-2">{{ tUi("SSH 密码 / 私钥口令") }}<input v-model="hostEditor.password" form="settings-host-form" name="ssh-password" autocomplete="new-password" type="password" class="input" :placeholder="hostEditor.hasPassword ? tUi(&quot;已配置,留空保持不变&quot;) : '…'" /><span class="mt-1 block text-xs text-surface-500">{{ tUi("未使用私钥时作为 SSH 登录密码；配置私钥时作为解锁口令。") }}</span></label>
             <label class="md:col-span-2">{{ tUi("私钥(可选)") }}<textarea v-model="hostEditor.privateKey" rows="4" class="input font-mono" :placeholder="hostEditor.hasPrivateKey ? tUi(&quot;已配置,留空保持不变&quot;) : '-----BEGIN OPENSSH PRIVATE KEY-----…'"></textarea><span class="mt-1 block text-xs text-surface-500">{{ tUi("请粘贴完整 OpenSSH / PEM 私钥内容，不要填写本机文件路径或公钥。") }}</span></label>
             <label class="md:col-span-2">{{ tUi("SSH 主机密钥指纹（推荐）") }}<input v-model="hostEditor.hostFingerprint" maxlength="128" class="input font-mono" spellcheck="false" :aria-label='tUi("SHA256:… 或 64 位 SHA-256 十六进制")' :placeholder='tUi("SHA256:… 或 64 位 SHA-256 十六进制")' /></label>
           </div>

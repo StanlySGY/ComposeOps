@@ -1,0 +1,60 @@
+{
+  "cases": [
+    {
+      "case": "invalid-yaml",
+      "markers": [
+        {
+          "message": "Flow sequence in block collection must be sufficiently indented and end with a ]",
+          "severity": 8,
+          "line": 1
+        },
+        {
+          "message": "Incorrect type. Expected \"object(Compose Specification)\".",
+          "severity": 4,
+          "line": 1
+        }
+      ]
+    },
+    {
+      "case": "illegal-field",
+      "markers": [
+        {
+          "message": "Property invented_field is not allowed.",
+          "severity": 4,
+          "line": 4
+        }
+      ]
+    },
+    {
+      "case": "missing-required",
+      "markers": [
+        {
+          "message": "Missing property \"source\".",
+          "severity": 4,
+          "line": 5
+        }
+      ]
+    },
+    {
+      "case": "valid",
+      "markers": []
+    },
+    {
+      "case": "offline-illegal-field",
+      "markers": [
+        {
+          "message": "Property not_a_field is not allowed.",
+          "severity": 4,
+          "line": 4
+        }
+      ]
+    },
+    {
+      "case": "offline-valid-and-format",
+      "passed": true
+    }
+  ],
+  "externalRequests": [],
+  "console": [],
+  "passed": true
+}

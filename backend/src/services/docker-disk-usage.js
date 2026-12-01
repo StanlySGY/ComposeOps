@@ -99,7 +99,7 @@ export function readDockerDiskUsage(hostId = getActiveHostId(), { timeoutMs = SC
       throw Object.assign(new Error('Docker 空间统计响应无效，请重试或检查 Engine'), { statusCode: 502, code: 'DISK_SCAN_INVALID_RESPONSE' });
     }
     entry.at = Date.now();
-    return data;
+    return { ...data, composeopsCollectedAt: entry.at };
   }).catch(error => {
     if (snapshots.get(hostId) === entry) snapshots.delete(hostId);
     throw error;

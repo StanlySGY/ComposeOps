@@ -18,7 +18,7 @@ export function normalizeTaskStatus(status) {
   const value = String(status || 'pending').toLowerCase();
   if (['waiting_approval', 'pending_confirmation'].includes(value)) return 'waiting_approval';
   if (value === 'outcome_unknown') return value;
-  if (['failed', 'interrupted'].includes(value)) return 'failed';
+  if (['failed', 'interrupted'].includes(value)) return value;
   if (['success', 'completed'].includes(value)) return 'success';
   if (['pending', 'queued', 'running', 'stopping'].includes(value)) return value === 'pending' ? 'pending' : 'running';
   if (['cancelled', 'canceled', 'stopped'].includes(value)) return 'cancelled';
@@ -96,10 +96,12 @@ export function buildUnifiedTasks({ plans = [], backgroundTasks = [], workflows 
     .sort((a, b) => b.updatedMs - a.updatedMs || b.createdMs - a.createdMs);
 }
 
-export function taskMatchesFilter(task, { tab = 'all', status = 'all', source = 'all', query = '' } = {}) {
+export function taskMatchesFilter(task, { tab = 'all', status = 'all', source = 'all', query = '', since = 0 } = {}) {
   if (tab === 'approvals' && task.status !== 'waiting_approval') return false;
-  if (tab === 'review' && !['outcome_unknown', 'failed'].includes(task.status)) return false;
+  if (tab === 'review' && (task.status !== 'outcome_unknown' || task.review)) return false;
   if (tab === 'active' && !['pending', 'running'].includes(task.status)) return false;
+  if (tab === 'history' && !['failed', 'interrupted', 'success', 'cancelled'].includes(task.status)) return false;
+  if (since && task.updatedMs < since && !['outcome_unknown', 'waiting_approval', 'running', 'pending'].includes(task.status)) return false;
   if (status !== 'all' && task.status !== status) return false;
   if (source !== 'all' && task.source !== source) return false;
   const needle = String(query || '').trim().toLocaleLowerCase();
@@ -109,11 +111,11 @@ export function taskMatchesFilter(task, { tab = 'all', status = 'all', source = 
 }
 
 export function taskStatusLabel(status) {
-  return ({ pending: '待执行', running: '执行中', waiting_approval: '待审批', outcome_unknown: '结果待核对', failed: '失败', success: '已完成', cancelled: '已取消' })[normalizeTaskStatus(status)] || String(status || '未知');
+  return ({ pending: '待执行', running: '执行中', waiting_approval: '待审批', outcome_unknown: '结果待核对', failed: '失败', interrupted: '已中断', success: '已完成', cancelled: '已取消' })[normalizeTaskStatus(status)] || String(status || '未知');
 }
 
 export function taskStatusTone(status) {
-  return ({ pending: 'neutral', running: 'info', waiting_approval: 'warning', outcome_unknown: 'warning', failed: 'danger', success: 'success', cancelled: 'neutral' })[normalizeTaskStatus(status)] || 'neutral';
+  return ({ pending: 'neutral', running: 'info', waiting_approval: 'warning', outcome_unknown: 'warning', failed: 'danger', interrupted: 'warning', success: 'success', cancelled: 'neutral' })[normalizeTaskStatus(status)] || 'neutral';
 }
 
 export function auditEventLabel(eventType) {

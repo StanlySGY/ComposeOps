@@ -42,7 +42,13 @@
         <span>{{ tUi(issue.message) }}<template v-if="issue.service"> · {{ issue.service }}</template></span>
       </p>
     </div>
-    <EmptyState v-if="!projectId" icon="FileCode2" :title='tUi("请先选择一个已挂载的项目")' :description='tUi("选择项目后即可查看与编辑 Compose 配置")' class="flex-1" />
+    <section v-if="!projectId" class="compose-picker">
+      <div><FileCode2 class="h-7 w-7 text-status-ok" /><h2 class="mt-3 text-lg font-semibold">{{ tUi("选择项目，继续配置工作") }}</h2><p class="mt-2 text-sm text-muted">{{ tUi("最近项目会按账号与节点记住；从服务进入时优先使用来源项目。") }}</p></div>
+      <Skeleton v-if="!projectsLoaded" variant="table" :rows="3" :label='tUi("正在读取项目")' />
+      <div v-else-if="projects.length" class="compose-project-options"><button v-for="item in projects" :key="item.id" class="compose-project-option" :disabled="hostStale" @click="selectProject(item.id)"><FileCode2 class="h-5 w-5 shrink-0 text-surface-400" /><span><strong>{{ item.projectName }}</strong><small>{{ tUi("{0} 个配置文件", [item.composeFiles?.length || 0]) }}</small></span><ArrowRight class="h-4 w-4 shrink-0" /></button></div>
+      <EmptyState v-else icon="FileCode2" :title='tUi("暂无可编辑的 Compose 项目")' :description='tUi("在服务页面纳管项目并启用配置访问，然后返回这里编辑。")' />
+      <router-link class="btn-secondary self-start" to="/services">{{ tUi("打开项目管理") }}</router-link>
+    </section>
     <div v-else-if="editorMode === 'code'" class="card relative flex-1 min-h-[420px] overflow-hidden ring-1 ring-black/10">
       <Skeleton v-if="!editorReady || loadingConfig" class="skeleton-workspace" :rows="10" :label='tUi("配置加载中")' />
       <div ref="editorEl" class="absolute inset-0" :class="{ invisible: !editorReady || loadingConfig }"></div>
@@ -185,6 +191,7 @@
 <script setup>
 import { msg as tUi } from '../i18n/index.js';
 
+import { useAuthStore } from '../stores/auth.js';
 import { useHostsStore } from '../stores/hosts.js';
 import { projectReturnLocation } from '../lib/project-navigation.js';
 import ProjectContextNav from '../components/services/ProjectContextNav.vue';
@@ -205,13 +212,15 @@ import ServiceEditor from '../components/compose/ServiceEditor.vue';
 import * as YAML from 'yaml';
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api';
 import { configureMonacoYaml } from 'monaco-yaml';
+import { composeYamlOptions } from '../lib/compose-schema.js';
 // monaco-yaml 只注册 yaml 语言与 worker 能力(hover/校验/补全/格式化),不提供 Monarch 词法;
 // 缺了它编辑器只有纯文本着色。这里补 monaco 自带的 yaml 语法(约 7 kB,按需懒加载)。
 // 放在 configureMonacoYaml 之后触发:两份 setLanguageConfiguration 同优先级时后注册的胜出,
 // monaco 的 conf 更全(带 onEnterRules/indentationRules)。
 import 'monaco-editor/esm/vs/basic-languages/yaml/yaml.contribution.js';
+import 'monaco-editor/esm/vs/editor/contrib/format/browser/formatActions.js';
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
-import YamlWorker from 'monaco-yaml/yaml.worker?worker';
+import YamlWorker from '../workers/yaml.worker.js?worker';
 import { api } from '../api/client.js';
 import { useTheme } from '../lib/theme.js';
 
@@ -227,20 +236,8 @@ self.MonacoEnvironment = {
   }
 };
 
-// Configure Docker Compose schema for YAML validation
-configureMonacoYaml(monaco, {
-  enableSchemaRequest: true,
-  hover: true,
-  completion: true,
-  validate: true,
-  format: true,
-  schemas: [
-    {
-      uri: 'https://raw.githubusercontent.com/compose-spec/compose-spec/master/schema/compose-spec.json',
-      fileMatch: ['*'],
-    }
-  ]
-});
+// Use exactly the same pinned offline schema in production and preview.
+configureMonacoYaml(monaco, composeYamlOptions());
 
 // Popular Docker images for intelligent suggestions
 const popularImages = [
@@ -313,6 +310,7 @@ const project = computed(() => projects.value.find((p) => p.id === projectId.val
 const dirty = computed(() => content.value !== original.value);
 const toast = useToastStore();
 const hostsStore = useHostsStore();
+const authStore = useAuthStore();
 
 // 编辑器有未保存改动时不响应下拉刷新,否则本地内容会被远端版本覆盖。
 usePullRefresh(async () => {
@@ -323,7 +321,8 @@ onMounted(async () => {
   window.addEventListener('beforeunload', beforeUnload);
   window.addEventListener('composeops:host-changed', onHostChanged);
   try {
-    await Promise.all([reloadProjects(), loadTemplates()]);
+    void loadTemplates();
+    await reloadProjects();
     projectsLoaded.value = true;
     await nextTick(); createEditor(); await syncProjectFromRoute();
   } catch (e) { error.value = e.message; }
@@ -352,7 +351,7 @@ async function syncProjectFromRoute() {
   let requestedId = String(route.query.projectId || '');
   if (!requestedId && !dirty.value) {
     let remembered = null;
-    try { remembered = sessionStorage.getItem(selectionKey()); } catch { /* 浏览器可能禁用存储 */ }
+    try { remembered = localStorage.getItem(selectionKey()); } catch { /* 浏览器可能禁用存储 */ }
     const choice = projects.value.find(item => item.id === remembered)
       || (remembered !== '' && projects.value.length === 1 ? projects.value[0] : null);
     if (choice) {
@@ -588,6 +587,7 @@ function validateInlineErrors() {
     // Check for common Docker Compose errors
     if (parsed?.services) {
       Object.entries(parsed.services).forEach(([serviceName, serviceConfig]) => {
+        if (!serviceConfig || typeof serviceConfig !== 'object' || Array.isArray(serviceConfig)) return;
         // Find line number for this service (approximate)
         const lines = yamlContent.split('\n');
         let serviceLine = 0;
@@ -610,24 +610,8 @@ function validateInlineErrors() {
           });
         }
         
-        // Check for invalid port format
-        if (serviceConfig.ports) {
-          serviceConfig.ports.forEach((port) => {
-            const portStr = String(port);
-            if (!/^\d+:\d+$/.test(portStr) && !/^\d+$/.test(portStr) && !/^[\d.]+:\d+:\d+$/.test(portStr)) {
-              const portLine = findLineByContent(yamlContent, portStr, serviceLine);
-              markers.push({
-                severity: monaco.MarkerSeverity.Warning,
-                startLineNumber: portLine,
-                startColumn: 1,
-                endLineNumber: portLine,
-                endColumn: 999,
-                message: `端口格式可能不正确: "${portStr}" (建议格式: "8080:80" 或 "3000")`,
-              });
-            }
-          });
-        }
-        
+        // Official schema validates port forms. Do not reject long mappings,
+        // IPv6, ranges, protocols or interpolation with a short-syntax regexp.
         // Check for invalid depends_on references
         if (serviceConfig.depends_on) {
           const allServices = Object.keys(parsed.services);
@@ -648,9 +632,10 @@ function validateInlineErrors() {
         }
         
         // Check for volumes with potentially wrong syntax
-        if (serviceConfig.volumes) {
+        if (Array.isArray(serviceConfig.volumes)) {
           serviceConfig.volumes.forEach((volume) => {
-            const volStr = String(volume);
+            if (typeof volume !== 'string') return;
+            const volStr = volume;
             // Named volumes or bind mounts should have ":" or be named volumes
             if (!volStr.includes(':') && !volStr.startsWith('/') && volStr.includes(' ')) {
               const volLine = findLineByContent(yamlContent, volStr, serviceLine);
@@ -698,8 +683,8 @@ function findLineByContent(yamlContent, searchText, startLine = 0) {
   }
   return startLine || 1;
 }
-function selectionKey() { return `composeops:compose-project:${hostsStore.activeHostId || 'local'}`; }
-function rememberSelection() { try { sessionStorage.setItem(selectionKey(), projectId.value); } catch { /* 选择不依赖存储可用性 */ } }
+function selectionKey() { return `composeops:compose-project:${authStore.principal?.id || 'anonymous'}:${hostsStore.activeHostId || 'local'}`; }
+function rememberSelection() { try { localStorage.setItem(selectionKey(), projectId.value); } catch { /* 选择不依赖存储可用性 */ } }
 async function selectProject(nextProjectId) {
   if (hostStale.value || saving.value || restoring.value || previewLoading.value) return;
   const query = { ...route.query };
@@ -707,10 +692,10 @@ async function selectProject(nextProjectId) {
   // 路由守卫确认后才提交选择，取消时原项目和草稿均保持不变。
   const key = selectionKey();
   let previous;
-  try { previous = sessionStorage.getItem(key); sessionStorage.setItem(key, nextProjectId); } catch { /* Optional browser storage. */ }
+  try { previous = localStorage.getItem(key); localStorage.setItem(key, nextProjectId); } catch { /* Optional browser storage. */ }
   const failure = await router.replace({ query });
   if (failure) {
-    try { if (previous == null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, previous); } catch { /* Optional browser storage. */ }
+    try { if (previous == null) localStorage.removeItem(key); else localStorage.setItem(key, previous); } catch { /* Optional browser storage. */ }
   }
 }
 async function selectFile(event) {
@@ -825,7 +810,7 @@ async function confirmSave() {
     // 请求期间仍可编辑；只有服务器确认的快照成为基线，后来输入的内容继续标记未保存。
     original.value = snapshot.content;
     savedPendingApply.value = true;
-    message.value = dirty.value ? '已保存提交的版本；后续修改仍未保存' : `已校验并保存文件 · ${new Date().toLocaleTimeString()}`;
+    message.value = dirty.value ? '已保存提交的版本；后续修改仍未保存' : `已校验并保存文件 · ${new Date().toLocaleTimeString(document.documentElement.lang)}`;
     closePreview(); semanticIssues.value = [];
   } catch (e) { if (sameContext(snapshot)) error.value = e.message; }
   finally { saving.value = false; }
@@ -880,7 +865,7 @@ function insertTemplate() {
   const sourceLabel = template.source === 'builtin' ? '内置' : template.source === 'community' ? '社区' : '自定义';
   message.value = `已插入${sourceLabel}模板「${template.label}」,请按需修改`;
 }
-function formatYaml() { try { const next = YAML.stringify(YAML.parse(content.value), { indent: 2, lineWidth: 0 }); editor.setValue(next); } catch (e) { error.value = e.message; } }
+function formatYaml() { try { const document = YAML.parseDocument(content.value); if (document.errors.length) throw document.errors[0]; editor.setValue(document.toString({ indent: 2, lineWidth: 0 })); } catch (e) { error.value = e.message; } }
 async function loadBackups() {
   if (hostStale.value || restoring.value || saving.value || loadingConfig.value || !projectId.value) return;
   const snapshot = captureDraft();
@@ -1072,6 +1057,18 @@ watch(content, () => {
 </script>
 
 <style scoped>
+.compose-picker { display: flex; flex-direction: column; align-items: stretch; gap: 24px; width: 100%; max-width: 960px; margin: 24px auto 0; padding: 28px; border: 1px solid var(--color-surface-800); border-radius: 16px; background: var(--color-surface-900); }
+.compose-project-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.compose-project-option { display: flex; align-items: center; gap: 14px; min-width: 0; min-height: 82px; padding: 16px; text-align: start; border: 1px solid var(--color-surface-700); border-radius: 10px; background: var(--color-surface-950); transition: background 160ms ease, border-color 160ms ease; }
+.compose-project-option > span { display: grid; flex: 1; min-width: 0; gap: 5px; }
+.compose-project-option strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.compose-project-option small { color: var(--color-surface-400); font-size: 12px; }
+.compose-project-option:hover:not(:disabled) { background: var(--color-surface-800); border-color: var(--color-surface-500); }
+.compose-project-option:focus-visible { outline: 2px solid var(--color-status-ok); outline-offset: 3px; }
+.compose-project-option:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 639px) { .compose-picker { margin-top: 8px; padding: 20px 16px; gap: 20px; } }
+@media (prefers-reduced-motion: reduce) { .compose-project-option { transition: none; } }
+
 .compose-version-intro { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--color-surface-800); border-radius: 12px; background: var(--color-surface-900); }
 .compose-version-card { display: flex; align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--color-surface-800); border-radius: 12px; background: var(--color-surface-950); transition: border-color 160ms ease; }
 .compose-version-card:hover, .compose-version-card:focus-within { border-color: var(--color-surface-600); }

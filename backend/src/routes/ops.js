@@ -395,7 +395,7 @@ export default async function opsRoutes(fastify, { blueprintDeployer = deployBlu
   }, async (request) => {
     const days = Math.max(1, Math.min(Number(request.body?.days) || 7, 90));
     const result = pruneAlertEvents(days);
-    return { ok: true, removed: result.changes };
+    return { ok: true, removed: 0, archived: result.changes, evidenceRetained: true };
   });
 
   // ---- 守护模式:告警事件的 AI 自动诊断 ----

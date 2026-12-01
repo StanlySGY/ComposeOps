@@ -1,0 +1,21 @@
+{
+  "source": "read-only production SQL",
+  "snapshotDate": "2026-12-01",
+  "plans": {
+    "completed": 43,
+    "cancelled": 3,
+    "failed": 39,
+    "outcome_unknown": 9
+  },
+  "incidents": {
+    "resolved": 60,
+    "investigating": 46,
+    "needs_attention": 1
+  },
+  "november17": {
+    "count": 42,
+    "authoritativeStatus": "investigating",
+    "recoveryEvidenceFound": false
+  },
+  "productionRecordsModified": false
+}

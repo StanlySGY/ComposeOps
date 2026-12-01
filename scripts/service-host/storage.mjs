@@ -1,3 +1,4 @@
+import { collectDockerStoragePaths } from './docker-storage.mjs';
 import { opendir, lstat, open, readFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
@@ -49,7 +50,7 @@ export async function scanDirectory(root, { maxEntries = 5000, maxMs = 1500, max
   }
   try { await walk(rootHandle, root, 0); }
   finally { await rootHandle.close(); }
-  return { path: root, bytes, entries, inaccessible, truncated: truncated || inaccessible > 0, largest, durationMs: Date.now() - started, readOnly: true };
+  return { path: root, bytes, entries, inaccessible, truncated: truncated || inaccessible > 0, largest, durationMs: Date.now() - started, limits: { maxEntries, maxMs, maxDepth }, complete: !truncated && inaccessible === 0, readOnly: true };
 }
 const decodeMount = value => value.replace(/\\([0-7]{3})/g, (_, octal) => String.fromCharCode(parseInt(octal, 8)));
 export function parseStorageMounts(text) {
@@ -105,30 +106,33 @@ export function hostStorage() {
       ["cache", path.join(os.homedir(), ".cache")],
       ["application", path.join(os.homedir(), ".local/state/composeops")],
     ];
-    const directories = [];
-    for (const [category, root] of roots) {
-      try {
-        directories.push({
-          category,
-          status: "ready",
-          source: "host-connector", collectedAt: Date.now(), scope: root,
-          ...(await scanDirectory(root)),
-        });
-      } catch {
-        directories.push({
-          category,
-          path: root,
-          status: "unavailable",
-          readOnly: true,
-        });
+    const directories = new Array(roots.length);
+    let cursor = 0;
+    async function scanRoots() {
+      while (cursor < roots.length) {
+        const index = cursor++;
+        const [category, root] = roots[index];
+        try {
+          const result = await scanDirectory(root);
+          directories[index] = { category, status: 'ready', source: 'host-connector', collectedAt: Date.now(), scope: root, ...result };
+        } catch {
+          directories[index] = { category, path: root, status: 'unavailable', readOnly: true };
+        }
       }
     }
-    const capacity = await hostStorageCapacity().catch(() => ({ rootDisk:null, disks:[], complete:false }));
+    // These independent inventories must not serialize their scan deadlines.
+    // Keep directory traversal concurrency bounded while capacity remains usable.
+    const [, docker, capacity] = await Promise.all([
+      Promise.all(Array.from({ length: 2 }, scanRoots)),
+      readFile('/proc/self/mountinfo', 'utf8').then(text => collectDockerStoragePaths({ scanDirectory, mounts: parseStorageMounts(text) })),
+      hostStorageCapacity().catch(() => ({ rootDisk: null, disks: [], complete: false })),
+    ]);
     return {
       ...capacity,
       status: "ready",
       scannedAt: Date.now(),
       directories,
+      docker,
       readOnly: true,
     };
   })().finally(() => {

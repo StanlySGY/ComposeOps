@@ -18,8 +18,8 @@
     <section class="grid grid-cols-2 gap-3 xl:grid-cols-4" :aria-label='tUi("运行态势")'>
       <MetricTile interactive :title='tUi("等待你决策")' :value="approvalCount" :sub='tUi("工作流审批与 Agent 确认")' :icon="ShieldAlert" tone="text-status-warn" :active="tab === 'approvals'" @click="setTab('approvals')" />
       <MetricTile interactive :title='tUi("正在运行")' :value="activeCount" :sub='tUi("排队与执行中的任务")' :icon="Activity" :active="tab === 'tasks' && taskTab === 'active'" @click="setTab('tasks', 'active')" />
-      <MetricTile interactive :title='tUi("需要核对")' :value="reviewCount" :sub='tUi("失败或结果不确定")' :icon="TriangleAlert" tone="text-status-error" :active="tab === 'review'" @click="setTab('review')" />
-      <MetricTile interactive :title='tUi("待处理事件")' :value="openEventCount" :sub="tUi(&quot;{0} 条已汇聚事件&quot;, [events.length])" :icon="BellRing" :active="tab === 'events'" @click="setTab('events')" />
+      <MetricTile interactive :title='tUi("需要核对")' :value="reviewCount" :sub='tUi("仅统计执行结果未知")' :icon="TriangleAlert" tone="text-status-error" :active="tab === 'review'" @click="setTab('review')" />
+      <MetricTile interactive :title='tUi("待处理事件")' :value="openEventCount" :sub='tUi("全量保留记录统计")' :icon="BellRing" :active="tab === 'events'" @click="setTab('events')" />
     </section>
 
     <div v-if="sourceErrors.length" class="space-y-2" role="status" aria-live="polite">
@@ -50,7 +50,7 @@
             <option value="running">{{ tUi("执行中") }}</option>
             <option value="waiting_approval">{{ tUi("待审批") }}</option>
             <option value="outcome_unknown">{{ tUi("结果待核对") }}</option>
-            <option value="failed">{{ tUi("失败") }}</option>
+            <option value="interrupted">{{ tUi("已中断") }}</option><option value="failed">{{ tUi("失败") }}</option>
             <option value="success">{{ tUi("已完成") }}</option>
             <option value="cancelled">{{ tUi("已取消") }}</option>
           </select>
@@ -62,9 +62,11 @@
             <option value="batch-job">{{ tUi("批量任务") }}</option>
           </select>
           <button v-if="query || statusFilter !== 'all' || sourceFilter !== 'all'" class="btn-secondary btn-sm" @click="resetFilters">{{ tUi("清除筛选") }}</button>
+          <select v-if="tab === 'tasks'" v-model="taskPeriod" class="input w-full sm:w-auto" :aria-label='tUi("任务时间范围")'><option value="7">{{ tUi("最近 7 天") }}</option><option value="30">{{ tUi("最近 30 天") }}</option><option value="">{{ tUi("全部历史") }}</option></select>
           <span class="ops-result-count">{{ tUi("{0} 条", [currentList.length]) }}</span>
         </div>
 
+        <p class="px-4 pb-3 text-xs text-surface-400">{{ tUi("历史失败和中断保留原始结果，不代表当前服务异常。结果未知及待审批记录不受时间范围隐藏。") }}</p>
         <div v-if="currentList.length" class="ops-record-list">
           <button v-for="item in currentList" :key="item.id" class="ops-record" :class="{ selected: selectedTaskId === item.id }" @click="selectTask(item)">
             <span class="ops-record-icon" :class="'source-' + item.source">
@@ -77,13 +79,14 @@
                 <strong>{{ tUi(item.sourceLabel) }}</strong>
                 <span :class="'ops-status is-' + taskStatusTone(item.status)">{{ tUi(taskStatusLabel(item.status)) }}</span>
               </span>
-              <span class="ops-record-title">{{ tUi(item.title) }}</span>
+              <span class="ops-record-title">{{ item.source === 'batch-job' ? tUi(item.title) : item.title }}</span>
               <span class="ops-record-meta">
                 <span v-if="item.projectName">{{ item.projectName }}</span>
                 <span v-else>{{ item.subtitle || item.sourceId }}</span>
                 <span>{{ formatTime(item.updatedAt || item.createdAt) }}</span>
               </span>
-              <span v-if="item.status === 'outcome_unknown'" class="ops-record-warning"><AlertCircle class="h-3 w-3" />{{ tUi("需要先核对真实环境，禁止自动重试") }}</span>
+              <span v-if="item.review" class="ops-record-warning">{{ tUi("已人工核对；保留原始未知结果") }}</span>
+              <span v-else-if="item.status === 'outcome_unknown'" class="ops-record-warning"><AlertCircle class="h-3 w-3" />{{ tUi("需要先核对真实环境，禁止自动重试") }}</span>
               <span v-else-if="item.status === 'waiting_approval'" class="ops-record-approval"><ShieldCheck class="h-3 w-3" />{{ tUi("等待人工决策") }}</span>
             </span>
             <ChevronRight class="ops-record-chevron h-4 w-4" />
@@ -102,7 +105,7 @@
               <span class="ops-source-pill">{{ tUi(selectedTask.sourceLabel) }}</span>
               <span :class="'ops-status is-' + taskStatusTone(selectedTask.status)">{{ tUi(taskStatusLabel(selectedTask.status)) }}</span>
             </div>
-            <h2>{{ tUi(selectedTask.title) }}</h2>
+            <h2>{{ selectedTask.source === 'batch-job' ? tUi(selectedTask.title) : selectedTask.title }}</h2>
             <p>{{ selectedTask.subtitle || selectedTask.sourceId }}</p>
             <div class="ops-detail-meta"><span>ID · {{ selectedTask.sourceId }}</span><span v-if="selectedTask.projectName">{{ selectedTask.projectName }}</span><span>{{ formatTime(selectedTask.createdAt) }}</span></div>
           </div>
@@ -112,6 +115,11 @@
             <div><strong>{{ tUi("执行结果待核对") }}</strong><p>{{ tUi("系统无法确认之前的副作用是否完成。先核查真实服务、容器和数据状态，不要直接重放或自动重试。") }}</p></div>
           </div>
 
+          <div v-if="selectedTask.status === 'outcome_unknown'" class="ops-output-section">
+            <template v-if="selectedTask.review"><strong>{{ tUi("已人工核对；保留原始未知结果") }}</strong><p>{{ selectedTask.review.reason }}</p><p>{{ formatTime(selectedTask.review.reviewedAt) }} · {{ selectedTask.review.actor }}</p></template>
+            <button v-else class="btn-secondary" :disabled="reviewBusy" @click="beginTaskReview(selectedTask)">{{ tUi("登记人工核对依据") }}</button>
+            <p class="mt-2 text-xs text-muted">{{ tUi("仅记录核对结论，不改写执行结果、不解除原执行器锁定，也不重放操作。") }}</p>
+          </div>
           <div v-if="selectedTask.source === 'workflow' && workflowDetail?.context?.pendingApprovalIntent" class="ops-approval-intent">
             <div class="flex items-center gap-2 text-status-warn"><ShieldAlert class="h-4 w-4" /><strong>{{ tUi("工作流审批意图") }}</strong></div>
             <p>{{ selectedTask.approvalSummary || tUi("后端已冻结审批意图，展开查看具体上下文。") }}</p>
@@ -155,7 +163,7 @@
             <div v-else-if="selectedTimeline.length" class="ops-timeline">
               <div v-for="entry in selectedTimeline" :key="entry.id" class="ops-timeline-item">
                 <span class="ops-timeline-dot" :class="'tone-' + entry.tone"></span>
-                <div><strong>{{ tUi(entry.label) }}</strong><p>{{ entry.detail || '—' }}</p><time>{{ formatTime(entry.at) }}</time></div>
+                <div><strong>{{ entry.label }}</strong><p>{{ entry.detail || '—' }}</p><time>{{ formatTime(entry.at) }}</time></div>
               </div>
             </div>
             <EmptyState v-else compact icon="History" :title='tUi("暂无可确认的关联时间线")' :description='tUi("仅展示来源明确的关联记录；可切换其他任务查看。")' />
@@ -182,7 +190,7 @@
             <span class="ops-record-icon source-event"><BellRing class="h-4 w-4" /></span>
             <span class="ops-record-main">
               <span class="ops-record-top"><strong>{{ event.eventType }} · {{ event.source }}</strong><span :class="'ops-status is-' + (event.severity === 'danger' ? 'danger' : event.status === 'open' ? 'warning' : 'neutral')">{{ event.status }}</span></span>
-              <span class="ops-record-title">{{ tUi(event.title) }}</span>
+              <span class="ops-record-title">{{ event.title }}</span>
               <span class="ops-record-meta"><span>{{ event.assetName || event.source }}</span><span>{{ formatTime(event.createdAt) }}</span></span>
             </span>
             <ChevronRight class="ops-record-chevron h-4 w-4" />
@@ -193,7 +201,7 @@
       <aside class="ops-detail-pane" v-if="selectedEvent">
         <div class="ops-detail-head">
           <span class="ops-source-pill">{{ tUi("OBSERVE · 事件只读观察") }}</span>
-          <h2>{{ tUi(selectedEvent.title) }}</h2>
+          <h2>{{ selectedEvent.title }}</h2>
           <p>{{ selectedEvent.detail || tUi("暂无事件描述") }}</p>
           <div class="ops-detail-meta"><span>{{ selectedEvent.eventType }}</span><span>{{ selectedEvent.source }}</span><span>{{ formatTime(selectedEvent.createdAt) }}</span></div>
         </div>
@@ -220,7 +228,7 @@
         <button v-for="entry in filteredGlobalTimeline" :key="entry.id" class="ops-global-entry" @click="openTimelineEntry(entry)">
           <span class="ops-timeline-dot" :class="'tone-' + entry.tone"></span>
           <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-2"><strong>{{ tUi(entry.label) }}</strong><span class="ops-source-pill">{{ tUi(entry.sourceLabel) }}</span></div>
+            <div class="flex flex-wrap items-center gap-2"><strong>{{ entry.label }}</strong><span class="ops-source-pill">{{ tUi(entry.sourceLabel) }}</span></div>
             <p>{{ entry.detail || '—' }}</p>
             <time>{{ formatTime(entry.at) }}</time>
           </div>
@@ -239,6 +247,11 @@
       @confirm="performAction"
       @cancel="pendingAction = null"
     />
+    <ConfirmDialog :show="!!reviewTarget" :title='tUi("登记人工核对依据")' :message='tUi("确认已核查实际服务、容器和数据。此记录不代表操作成功，也不会自动重试。")' :busy="reviewBusy" @confirm="submitTaskReview" @cancel="dismissTaskReview">
+      <p>{{ tUi(reviewTarget?.task.sourceLabel) }} · {{ reviewTarget?.task.sourceId }}</p>
+      <label class="block mt-3">{{ tUi("核对依据（至少 8 个字符）") }}<textarea v-model="reviewReason" class="input mt-2 w-full" rows="4" minlength="8" maxlength="2000"></textarea></label>
+      <p v-if="reviewError" class="alert-error" role="alert">{{ tUi(reviewError) }}</p>
+    </ConfirmDialog>
   </div>
 </template>
 
@@ -260,6 +273,7 @@ import {
   auditEventLabel, buildTaskTimeline, buildUnifiedTasks,
   pendingAgentApprovals, taskMatchesFilter, taskStatusLabel, taskStatusTone, timestampValue,
 } from '../lib/ops-command-center.js';
+import { onAuthEpochChange } from '../lib/auth-context.js';
 import { handleTablistKeydown } from '../lib/tablist-keyboard.js';
 
 const router = useRouter();
@@ -269,6 +283,9 @@ const detailLoading = ref(false);
 const query = ref('');
 const tab = ref(['tasks','approvals','review','events','timeline'].includes(route.query.view) ? String(route.query.view) : 'tasks');
 const taskTab = ref('all');
+const taskPeriod = ref('7');
+const eventStats = ref(null);
+const taskReviews = ref([]), reviewTarget = ref(null), reviewReason = ref(''), reviewBusy = ref(false), reviewError = ref('');
 const statusFilter = ref('all');
 const sourceFilter = ref('all');
 const eventStatusFilter = ref('all');
@@ -281,6 +298,7 @@ const pendingAction = ref(null);
 const lastLoadedAt = ref(0);
 let loadSequence = 0;
 let detailLoadSequence = 0;
+let reviewSequence = 0;
 
 function handleTabKeydown(event) {
   handleTablistKeydown(event, (nextTab) => setTab(nextTab));
@@ -297,7 +315,7 @@ const tabs = computed(() => [
 const tasks = computed(() => buildUnifiedTasks({
   plans: raw.value.plans, backgroundTasks: raw.value.backgroundTasks,
   workflows: raw.value.workflows, jobs: raw.value.jobs,
-}));
+}).map(task => ({...task,review:taskReviews.value.find(review=>review.taskKey===task.id)})));
 const events = computed(() => raw.value.events);
 const audits = computed(() => raw.value.audits);
 const agentApprovalTasks = computed(() => pendingAgentApprovals(audits.value).map((approval) => {
@@ -320,8 +338,8 @@ const agentApprovalTasks = computed(() => pendingAgentApprovals(audits.value).ma
 const workflowApprovalItems = computed(() => tasks.value.filter((task) => task.source === 'workflow' && task.status === 'waiting_approval'));
 const approvalCount = computed(() => workflowApprovalItems.value.length + agentApprovalTasks.value.length);
 const activeCount = computed(() => tasks.value.filter((task) => ['pending','running'].includes(task.status)).length);
-const reviewCount = computed(() => tasks.value.filter((task) => ['outcome_unknown','failed'].includes(task.status)).length);
-const openEventCount = computed(() => events.value.filter((event) => event.status === 'open').length);
+const reviewCount = computed(() => tasks.value.filter((task) => task.status === 'outcome_unknown' && !task.review).length);
+const openEventCount = computed(() => eventStats.value?.active ?? events.value.filter((event) => event.status === 'open').length);
 const selectedTask = computed(() => tasks.value.find((task) => task.id === selectedTaskId.value)
   || agentApprovalTasks.value.find((task) => task.id === selectedTaskId.value) || null);
 const selectedEvent = computed(() => events.value.find((event) => String(event.id) === selectedEventId.value) || null);
@@ -334,7 +352,7 @@ const currentList = computed(() => {
     .concat(agentApprovalTasks.value.filter((task) => taskMatchesFilter(task, { query: query.value })));
   const selectedTab = tab.value === 'review' ? 'review' : taskTab.value;
   return tasks.value.filter((task) => taskMatchesFilter(task, {
-    tab: selectedTab, status: statusFilter.value, source: sourceFilter.value, query: query.value,
+    tab: selectedTab, status: statusFilter.value, source: sourceFilter.value, query: query.value, since: taskPeriod.value ? Date.now() - Number(taskPeriod.value) * 86400000 : 0,
   }));
 });
 
@@ -367,7 +385,7 @@ const filteredGlobalTimeline = computed(() => {
   return globalTimeline.value.filter((item) => !needle || [item.label,item.detail,item.sourceLabel].some((value) => String(value || '').toLowerCase().includes(needle)));
 });
 
-const emptyTitle = computed(() => tab.value === 'approvals' ? '目前没有待审批项目' : tab.value === 'review' ? '没有待核对或失败任务' : '没有匹配任务');
+const emptyTitle = computed(() => tab.value === 'approvals' ? '目前没有待审批项目' : tab.value === 'review' ? '没有结果未知的任务' : '没有匹配任务');
 const emptyDescription = computed(() => tab.value === 'approvals' ? '有工作流进入审批节点时会出现在这里；Agent 工具确认仍在原会话中完成。' : tab.value === 'review' ? '不确定结果不会被自动重试。新的执行记录会继续在这里跟踪。' : '更改搜索条件或来源筛选，也可以从 Agent 工作台发起新任务。');
 
 function findTaskForEvent(event) { return tasks.value.find((task) => taskMatchesEvent(event, task)); }
@@ -402,25 +420,70 @@ async function load({ preserveSelection = true } = {}) {
     ['Agent 执行计划', () => api.getAgentExecutions('', 250), 'plans', 'plans'],
     ['Agent 审计轨迹', () => api.getAgentAuditEvents(200), 'audits', 'events'],
   ];
-  const results = await Promise.allSettled(sources.map(([, request]) => request()));
+  sourceErrors.value = [];
+  await Promise.allSettled([
+    ...sources.map(async ([label, request, key, field]) => {
+      try { const value = await request(); if (sequence === loadSequence) raw.value[key] = value?.[field] || []; }
+      catch (error) { if (sequence === loadSequence) sourceErrors.value.push({ source: label, message: error?.message || '请求失败' }); }
+    }),
+    api.getTaskReviews().then(value => { if (sequence === loadSequence) taskReviews.value = value.reviews || []; }).catch(error => { if (sequence === loadSequence) sourceErrors.value.push({ source:'核对记录',message:error.message }); }),
+    api.getEventStats().then(value => { if (sequence === loadSequence) eventStats.value = value.stats; }).catch(error => { if (sequence === loadSequence) sourceErrors.value.push({ source: '事件统计', message: error.message }); }),
+  ]);
   if (sequence !== loadSequence) return;
-  const errors = [];
-  results.forEach((result, index) => {
-    const [label, , key, field] = sources[index];
-    if (result.status === 'rejected') { errors.push({ source: label, message: result.reason?.message || '请求失败' }); return; }
-    raw.value[key] = result.value?.[field] || [];
-  });
-  sourceErrors.value = errors;
   lastLoadedAt.value = Date.now();
   loading.value = false;
 
   if (!preserveSelection || !tasks.value.some((task) => task.id === selectedTaskId.value)) {
     const preferred = ['waiting_approval', 'outcome_unknown', 'running', 'failed']
       .map((status) => currentList.value.find((task) => task.status === status))
-      .find(Boolean) || currentList.value[0] || tasks.value[0];
+      .find(Boolean) || currentList.value[0];
     selectedTaskId.value = preferred?.id || '';
   }
   if (selectedTaskId.value) await loadTaskDetail(selectedTask.value);
+}
+function dismissTaskReview() {
+  reviewSequence++;
+  reviewTarget.value = null;
+  reviewReason.value = '';
+  reviewError.value = '';
+  reviewBusy.value = false;
+}
+async function beginTaskReview(task) {
+  if (reviewBusy.value) return;
+  const sequence = ++reviewSequence;
+  reviewBusy.value = true;
+  reviewError.value = '';
+  try {
+    const context = await api.getTaskReviewContext(task.source, task.sourceId);
+    if (sequence !== reviewSequence) return;
+    reviewTarget.value = { task, context };
+    reviewReason.value = '';
+  } catch (error) {
+    if (sequence === reviewSequence) sourceErrors.value.push({ source: '核对记录', message: error.message });
+  } finally {
+    if (sequence === reviewSequence) reviewBusy.value = false;
+  }
+}
+async function submitTaskReview() {
+  if (reviewBusy.value || !reviewTarget.value) return;
+  if (reviewReason.value.trim().length < 8) { reviewError.value = '请填写至少 8 个字符的核对依据'; return; }
+  const target = reviewTarget.value;
+  const sequence = ++reviewSequence;
+  reviewBusy.value = true;
+  reviewError.value = '';
+  try {
+    const result = await api.reviewUnknownTask(target.task.source, target.task.sourceId, {
+      fingerprint: target.context.fingerprint, reason: reviewReason.value, confirmation: 'REVIEWED_NO_REPLAY',
+    });
+    if (sequence !== reviewSequence) return;
+    if (result.review) taskReviews.value = taskReviews.value.filter(item => item.taskKey !== target.task.id).concat({ taskKey: target.task.id, ...result.review });
+    reviewTarget.value = null;
+    await load();
+  } catch (error) {
+    if (sequence === reviewSequence) reviewError.value = error.message;
+  } finally {
+    if (sequence === reviewSequence) reviewBusy.value = false;
+  }
 }
 async function loadTaskDetail(task) {
   const requestId = ++detailLoadSequence;
@@ -578,9 +641,16 @@ onMounted(async () => {
   }
 });
 usePullRefresh(load, { keepAlive: true });
-onDeactivated(() => { loadSequence += 1; detailLoadSequence += 1; loading.value = false; detailLoading.value = false; });
+onDeactivated(() => { dismissTaskReview(); loadSequence += 1; detailLoadSequence += 1; loading.value = false; detailLoading.value = false; });
 onActivated(() => { if (!lastLoadedAt.value || Date.now() - lastLoadedAt.value > 15000) void load(); });
-onBeforeUnmount(() => { loadSequence++; detailLoadSequence++; });
+const stopAuthListener = onAuthEpochChange(() => {
+  dismissTaskReview(); loadSequence++; detailLoadSequence++;
+  raw.value = { plans: [], backgroundTasks: [], workflows: [], jobs: [], events: [], operations: [], executions: [], audits: [] };
+  taskReviews.value = []; eventStats.value = null; detail.value = null;
+  selectedTaskId.value = ''; selectedEventId.value = ''; sourceErrors.value = [];
+  loading.value = false; detailLoading.value = false;
+});
+onBeforeUnmount(() => { stopAuthListener(); dismissTaskReview(); loadSequence++; detailLoadSequence++; });
 </script>
 
 <style scoped>

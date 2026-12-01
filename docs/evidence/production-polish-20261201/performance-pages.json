@@ -1,0 +1,1794 @@
+[
+  {
+    "variant": "before",
+    "route": "dashboard",
+    "shellMs": 693,
+    "apiQuietMs": 9401,
+    "ready": true,
+    "apiCount": 22,
+    "apiMedianMs": 121.9,
+    "apiMaxMs": 8080,
+    "repeatedApiRequestCount": 5,
+    "jsCount": 29,
+    "cssCount": 4,
+    "encodedAssetBytes": 270169,
+    "decodedAssetBytes": 927574,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 140
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 228
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "dashboard",
+    "shellMs": 690,
+    "apiQuietMs": 1596,
+    "ready": true,
+    "apiCount": 17,
+    "apiMedianMs": 121.7,
+    "apiMaxMs": 540,
+    "repeatedApiRequestCount": 3,
+    "jsCount": 30,
+    "cssCount": 4,
+    "encodedAssetBytes": 270765,
+    "decodedAssetBytes": 928518,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 136
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 212
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "service-platform",
+    "shellMs": 394,
+    "apiQuietMs": 1120,
+    "ready": true,
+    "apiCount": 7,
+    "apiMedianMs": 79.1,
+    "apiMaxMs": 83.5,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 30,
+    "cssCount": 5,
+    "encodedAssetBytes": 272633,
+    "decodedAssetBytes": 925864,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 124
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 168
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "service-platform",
+    "shellMs": 496,
+    "apiQuietMs": 7176,
+    "ready": true,
+    "apiCount": 11,
+    "apiMedianMs": 109.4,
+    "apiMaxMs": 6060.2,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 29,
+    "cssCount": 5,
+    "encodedAssetBytes": 271124,
+    "decodedAssetBytes": 922104,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 128
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 184
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "services",
+    "shellMs": 529,
+    "apiQuietMs": 2431,
+    "ready": true,
+    "apiCount": 19,
+    "apiMedianMs": 113.6,
+    "apiMaxMs": 732.9,
+    "repeatedApiRequestCount": 2,
+    "jsCount": 36,
+    "cssCount": 6,
+    "encodedAssetBytes": 315099,
+    "decodedAssetBytes": 1063016,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 124
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 196
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "services",
+    "shellMs": 731,
+    "apiQuietMs": 2771,
+    "ready": true,
+    "apiCount": 15,
+    "apiMedianMs": 143.1,
+    "apiMaxMs": 935,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 37,
+    "cssCount": 6,
+    "encodedAssetBytes": 315699,
+    "decodedAssetBytes": 1063962,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 160
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 304
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "compose",
+    "shellMs": 731,
+    "apiQuietMs": 1857,
+    "ready": true,
+    "apiCount": 9,
+    "apiMedianMs": 140.7,
+    "apiMaxMs": 498.1,
+    "repeatedApiRequestCount": 2,
+    "jsCount": 33,
+    "cssCount": 7,
+    "encodedAssetBytes": 903930,
+    "decodedAssetBytes": 3429657,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 224
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 224
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "compose",
+    "shellMs": 766,
+    "apiQuietMs": 1428,
+    "ready": true,
+    "apiCount": 13,
+    "apiMedianMs": 147.4,
+    "apiMaxMs": 250.8,
+    "repeatedApiRequestCount": 2,
+    "jsCount": 32,
+    "cssCount": 7,
+    "encodedAssetBytes": 888191,
+    "decodedAssetBytes": 3363136,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 152
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 224
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "logs",
+    "shellMs": 505,
+    "apiQuietMs": 1506,
+    "ready": true,
+    "apiCount": 12,
+    "apiMedianMs": 109.0,
+    "apiMaxMs": 526.3,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 30,
+    "cssCount": 6,
+    "encodedAssetBytes": 264425,
+    "decodedAssetBytes": 892588,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 112
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 208
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "logs",
+    "shellMs": 439,
+    "apiQuietMs": 1102,
+    "ready": true,
+    "apiCount": 8,
+    "apiMedianMs": 79.4,
+    "apiMaxMs": 92.1,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 31,
+    "cssCount": 6,
+    "encodedAssetBytes": 265032,
+    "decodedAssetBytes": 893532,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 136
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 208
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "agent",
+    "shellMs": 637,
+    "apiQuietMs": 1544,
+    "ready": true,
+    "apiCount": 10,
+    "apiMedianMs": 128.7,
+    "apiMaxMs": 559.1,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 27,
+    "cssCount": 4,
+    "encodedAssetBytes": 273526,
+    "decodedAssetBytes": 952176,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 136
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 208
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "agent",
+    "shellMs": 540,
+    "apiQuietMs": 1225,
+    "ready": true,
+    "apiCount": 14,
+    "apiMedianMs": 101.3,
+    "apiMaxMs": 115.8,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 26,
+    "cssCount": 4,
+    "encodedAssetBytes": 272920,
+    "decodedAssetBytes": 951232,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 132
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 200
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "monitor",
+    "shellMs": 665,
+    "apiQuietMs": 10162,
+    "ready": true,
+    "apiCount": 16,
+    "apiMedianMs": 128.0,
+    "apiMaxMs": 8941.5,
+    "repeatedApiRequestCount": 2,
+    "jsCount": 29,
+    "cssCount": 4,
+    "encodedAssetBytes": 272013,
+    "decodedAssetBytes": 925592,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 160
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 240
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "monitor",
+    "shellMs": 632,
+    "apiQuietMs": 1879,
+    "ready": true,
+    "apiCount": 10,
+    "apiMedianMs": 69.0,
+    "apiMaxMs": 921.6,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 30,
+    "cssCount": 4,
+    "encodedAssetBytes": 272618,
+    "decodedAssetBytes": 926536,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 140
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 224
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "oncall",
+    "shellMs": 512,
+    "apiQuietMs": 1179,
+    "ready": true,
+    "apiCount": 7,
+    "apiMedianMs": 118.7,
+    "apiMaxMs": 120.5,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 28,
+    "cssCount": 4,
+    "encodedAssetBytes": 254539,
+    "decodedAssetBytes": 866481,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 136
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 208
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "oncall",
+    "shellMs": 619,
+    "apiQuietMs": 1744,
+    "ready": true,
+    "apiCount": 11,
+    "apiMedianMs": 144.4,
+    "apiMaxMs": 699.6,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 27,
+    "cssCount": 4,
+    "encodedAssetBytes": 253934,
+    "decodedAssetBytes": 865537,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 148
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 248
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "reliability",
+    "shellMs": 538,
+    "apiQuietMs": 1221,
+    "ready": true,
+    "apiCount": 11,
+    "apiMedianMs": 147.9,
+    "apiMaxMs": 148.7,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 27,
+    "cssCount": 3,
+    "encodedAssetBytes": 281602,
+    "decodedAssetBytes": 974846,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 168
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 228
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "reliability",
+    "shellMs": 525,
+    "apiQuietMs": 1540,
+    "ready": true,
+    "apiCount": 7,
+    "apiMedianMs": 125.9,
+    "apiMaxMs": 605.9,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 28,
+    "cssCount": 3,
+    "encodedAssetBytes": 282188,
+    "decodedAssetBytes": 975795,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 128
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 224
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "topology",
+    "shellMs": 509,
+    "apiQuietMs": 1210,
+    "ready": true,
+    "apiCount": 8,
+    "apiMedianMs": 86.4,
+    "apiMaxMs": 99.8,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 30,
+    "cssCount": 5,
+    "encodedAssetBytes": 289162,
+    "decodedAssetBytes": 976094,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 148
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 232
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "topology",
+    "shellMs": 543,
+    "apiQuietMs": 1693,
+    "ready": true,
+    "apiCount": 11,
+    "apiMedianMs": 158.4,
+    "apiMaxMs": 664.9,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 29,
+    "cssCount": 5,
+    "encodedAssetBytes": 288556,
+    "decodedAssetBytes": 975150,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 132
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 208
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "events",
+    "shellMs": 731,
+    "apiQuietMs": 1127,
+    "ready": true,
+    "apiCount": 12,
+    "apiMedianMs": 116.4,
+    "apiMaxMs": 117.2,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 31,
+    "cssCount": 4,
+    "encodedAssetBytes": 269323,
+    "decodedAssetBytes": 926050,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 136
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 216
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "events",
+    "shellMs": 644,
+    "apiQuietMs": 1655,
+    "ready": true,
+    "apiCount": 8,
+    "apiMedianMs": 130.6,
+    "apiMaxMs": 628.7,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 32,
+    "cssCount": 4,
+    "encodedAssetBytes": 271367,
+    "decodedAssetBytes": 931318,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 144
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 216
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "inspection",
+    "shellMs": 447,
+    "apiQuietMs": 1103,
+    "ready": true,
+    "apiCount": 8,
+    "apiMedianMs": 80.2,
+    "apiMaxMs": 91.5,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 27,
+    "cssCount": 4,
+    "encodedAssetBytes": 250656,
+    "decodedAssetBytes": 856219,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 148
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 212
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "inspection",
+    "shellMs": 476,
+    "apiQuietMs": 1466,
+    "ready": true,
+    "apiCount": 12,
+    "apiMedianMs": 97.5,
+    "apiMaxMs": 482.8,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 26,
+    "cssCount": 4,
+    "encodedAssetBytes": 250052,
+    "decodedAssetBytes": 855275,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 128
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 184
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "agent/history",
+    "shellMs": 474,
+    "apiQuietMs": 1142,
+    "ready": true,
+    "apiCount": 12,
+    "apiMedianMs": 103.6,
+    "apiMaxMs": 104.6,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 30,
+    "cssCount": 4,
+    "encodedAssetBytes": 253264,
+    "decodedAssetBytes": 861335,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 140
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 204
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "agent/history",
+    "shellMs": 568,
+    "apiQuietMs": 1699,
+    "ready": true,
+    "apiCount": 8,
+    "apiMedianMs": 161.6,
+    "apiMaxMs": 768.2,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 31,
+    "cssCount": 4,
+    "encodedAssetBytes": 253867,
+    "decodedAssetBytes": 862279,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 100
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 180
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "events?tab=operations",
+    "shellMs": 2537,
+    "apiQuietMs": 3969,
+    "ready": true,
+    "apiCount": 8,
+    "apiMedianMs": 540.2,
+    "apiMaxMs": 1894.6,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 32,
+    "cssCount": 4,
+    "encodedAssetBytes": 271367,
+    "decodedAssetBytes": 931318,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 668
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 900
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "events?tab=operations",
+    "shellMs": 952,
+    "apiQuietMs": 1646,
+    "ready": true,
+    "apiCount": 12,
+    "apiMedianMs": 254.7,
+    "apiMaxMs": 257.2,
+    "repeatedApiRequestCount": 2,
+    "jsCount": 31,
+    "cssCount": 4,
+    "encodedAssetBytes": 269323,
+    "decodedAssetBytes": 926050,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 184
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 304
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "gitops",
+    "shellMs": 772,
+    "apiQuietMs": 2122,
+    "ready": true,
+    "apiCount": 13,
+    "apiMedianMs": 169.9,
+    "apiMaxMs": 889.4,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 28,
+    "cssCount": 4,
+    "encodedAssetBytes": 254768,
+    "decodedAssetBytes": 869333,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 216
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 320
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "gitops",
+    "shellMs": 2835,
+    "apiQuietMs": 5233,
+    "ready": true,
+    "apiCount": 9,
+    "apiMedianMs": 569.7,
+    "apiMaxMs": 2705.1,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 29,
+    "cssCount": 4,
+    "encodedAssetBytes": 255371,
+    "decodedAssetBytes": 870277,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 832
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 1444
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "review",
+    "shellMs": 1922,
+    "apiQuietMs": 3665,
+    "ready": true,
+    "apiCount": 6,
+    "apiMedianMs": 353.1,
+    "apiMaxMs": 1544.3,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 31,
+    "cssCount": 3,
+    "encodedAssetBytes": 262324,
+    "decodedAssetBytes": 899542,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 748
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 1008
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "review",
+    "shellMs": 1942,
+    "apiQuietMs": 3577,
+    "ready": true,
+    "apiCount": 10,
+    "apiMedianMs": 597.5,
+    "apiMaxMs": 1723.6,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 30,
+    "cssCount": 3,
+    "encodedAssetBytes": 261706,
+    "decodedAssetBytes": 898599,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 468
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 652
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "cmdb",
+    "shellMs": 2756,
+    "apiQuietMs": 4314,
+    "ready": true,
+    "apiCount": 11,
+    "apiMedianMs": 519.5,
+    "apiMaxMs": 1896.1,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 29,
+    "cssCount": 5,
+    "encodedAssetBytes": 263926,
+    "decodedAssetBytes": 893666,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 760
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 1188
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "cmdb",
+    "shellMs": 2494,
+    "apiQuietMs": 3899,
+    "ready": true,
+    "apiCount": 7,
+    "apiMedianMs": 506.1,
+    "apiMaxMs": 1750.8,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 30,
+    "cssCount": 5,
+    "encodedAssetBytes": 264534,
+    "decodedAssetBytes": 894617,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 608
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 1084
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "node-groups",
+    "shellMs": 2575,
+    "apiQuietMs": 4059,
+    "ready": true,
+    "apiCount": 9,
+    "apiMedianMs": 316.4,
+    "apiMaxMs": 1647.3,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 29,
+    "cssCount": 3,
+    "encodedAssetBytes": 251392,
+    "decodedAssetBytes": 856500,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 1120
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 1416
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 1
+  },
+  {
+    "variant": "before",
+    "route": "node-groups",
+    "shellMs": 3245,
+    "apiQuietMs": 4321,
+    "ready": true,
+    "apiCount": 13,
+    "apiMedianMs": 657.2,
+    "apiMaxMs": 1902.4,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 28,
+    "cssCount": 3,
+    "encodedAssetBytes": 250787,
+    "decodedAssetBytes": 855556,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 740
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 1320
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 1
+  },
+  {
+    "variant": "before",
+    "route": "marketplace",
+    "shellMs": 2965,
+    "apiQuietMs": 9436,
+    "ready": true,
+    "apiCount": 12,
+    "apiMedianMs": 571.4,
+    "apiMaxMs": 7071.5,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 26,
+    "cssCount": 4,
+    "encodedAssetBytes": 264815,
+    "decodedAssetBytes": 933978,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 1048
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 1048
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "marketplace",
+    "shellMs": 536,
+    "apiQuietMs": 1430,
+    "ready": true,
+    "apiCount": 8,
+    "apiMedianMs": 110.7,
+    "apiMaxMs": 452.6,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 27,
+    "cssCount": 4,
+    "encodedAssetBytes": 265461,
+    "decodedAssetBytes": 935027,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 200
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 200
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "maintenance",
+    "shellMs": 419,
+    "apiQuietMs": 1407,
+    "ready": true,
+    "apiCount": 8,
+    "apiMedianMs": 100.8,
+    "apiMaxMs": 303,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 28,
+    "cssCount": 5,
+    "encodedAssetBytes": 270953,
+    "decodedAssetBytes": 924480,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 100
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 164
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "maintenance",
+    "shellMs": 386,
+    "apiQuietMs": 1491,
+    "ready": true,
+    "apiCount": 12,
+    "apiMedianMs": 86.4,
+    "apiMaxMs": 527.6,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 27,
+    "cssCount": 5,
+    "encodedAssetBytes": 270244,
+    "decodedAssetBytes": 923231,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 88
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 156
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "resources",
+    "shellMs": 397,
+    "apiQuietMs": 8015,
+    "ready": true,
+    "apiCount": 13,
+    "apiMedianMs": 92.2,
+    "apiMaxMs": 5564.1,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 30,
+    "cssCount": 5,
+    "encodedAssetBytes": 269927,
+    "decodedAssetBytes": 916857,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 92
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 172
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "resources",
+    "shellMs": 518,
+    "apiQuietMs": 4373,
+    "ready": true,
+    "apiCount": 9,
+    "apiMedianMs": 124.1,
+    "apiMaxMs": 1690.1,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 31,
+    "cssCount": 5,
+    "encodedAssetBytes": 271483,
+    "decodedAssetBytes": 920710,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 132
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 220
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "cost",
+    "shellMs": 409,
+    "apiQuietMs": 4251,
+    "ready": true,
+    "apiCount": 9,
+    "apiMedianMs": 120.5,
+    "apiMaxMs": 3197.2,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 29,
+    "cssCount": 3,
+    "encodedAssetBytes": 249457,
+    "decodedAssetBytes": 852001,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 192
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 192
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "cost",
+    "shellMs": 455,
+    "apiQuietMs": 1341,
+    "ready": true,
+    "apiCount": 13,
+    "apiMedianMs": 96,
+    "apiMaxMs": 408.9,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 28,
+    "cssCount": 3,
+    "encodedAssetBytes": 248816,
+    "decodedAssetBytes": 850952,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 100
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 172
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "shell",
+    "shellMs": 463,
+    "apiQuietMs": 1116,
+    "ready": true,
+    "apiCount": 12,
+    "apiMedianMs": 75.2,
+    "apiMaxMs": 99.4,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 30,
+    "cssCount": 6,
+    "encodedAssetBytes": 346971,
+    "decodedAssetBytes": 1233517,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 92
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 184
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "shell",
+    "shellMs": 518,
+    "apiQuietMs": 1492,
+    "ready": true,
+    "apiCount": 8,
+    "apiMedianMs": 102.4,
+    "apiMaxMs": 521,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 31,
+    "cssCount": 6,
+    "encodedAssetBytes": 347616,
+    "decodedAssetBytes": 1234566,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 108
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 168
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "settings",
+    "shellMs": 449,
+    "apiQuietMs": 1111,
+    "ready": true,
+    "apiCount": 15,
+    "apiMedianMs": 41.5,
+    "apiMaxMs": 108.9,
+    "repeatedApiRequestCount": 2,
+    "jsCount": 31,
+    "cssCount": 5,
+    "encodedAssetBytes": 290298,
+    "decodedAssetBytes": 981509,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 112
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 192
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "settings",
+    "shellMs": 584,
+    "apiQuietMs": 1467,
+    "ready": true,
+    "apiCount": 19,
+    "apiMedianMs": 67,
+    "apiMaxMs": 528.4,
+    "repeatedApiRequestCount": 3,
+    "jsCount": 30,
+    "cssCount": 5,
+    "encodedAssetBytes": 289432,
+    "decodedAssetBytes": 979620,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 132
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 192
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "tickets",
+    "shellMs": 390,
+    "apiQuietMs": 1049,
+    "ready": true,
+    "apiCount": 13,
+    "apiMedianMs": 77.3,
+    "apiMaxMs": 77.7,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 29,
+    "cssCount": 4,
+    "encodedAssetBytes": 263579,
+    "decodedAssetBytes": 908776,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 104
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 144
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "tickets",
+    "shellMs": 510,
+    "apiQuietMs": 1394,
+    "ready": true,
+    "apiCount": 9,
+    "apiMedianMs": 99.5,
+    "apiMaxMs": 424.3,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 30,
+    "cssCount": 4,
+    "encodedAssetBytes": 264222,
+    "decodedAssetBytes": 909825,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 96
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 172
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "workflows",
+    "shellMs": 430,
+    "apiQuietMs": 1091,
+    "ready": true,
+    "apiCount": 9,
+    "apiMedianMs": 89.8,
+    "apiMaxMs": 146,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 28,
+    "cssCount": 4,
+    "encodedAssetBytes": 256502,
+    "decodedAssetBytes": 880518,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 124
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 188
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "workflows",
+    "shellMs": 441,
+    "apiQuietMs": 1327,
+    "ready": true,
+    "apiCount": 13,
+    "apiMedianMs": 95.4,
+    "apiMaxMs": 441.6,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 27,
+    "cssCount": 4,
+    "encodedAssetBytes": 255857,
+    "decodedAssetBytes": 879469,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 124
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 184
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "cron",
+    "shellMs": 517,
+    "apiQuietMs": 1182,
+    "ready": true,
+    "apiCount": 12,
+    "apiMedianMs": 129.5,
+    "apiMaxMs": 130.6,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 29,
+    "cssCount": 4,
+    "encodedAssetBytes": 260268,
+    "decodedAssetBytes": 895044,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 136
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 228
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "cron",
+    "shellMs": 423,
+    "apiQuietMs": 1304,
+    "ready": true,
+    "apiCount": 8,
+    "apiMedianMs": 85.4,
+    "apiMaxMs": 389.2,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 30,
+    "cssCount": 4,
+    "encodedAssetBytes": 260914,
+    "decodedAssetBytes": 896093,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 112
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 176
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "maintenance-plan",
+    "shellMs": 367,
+    "apiQuietMs": 1014,
+    "ready": true,
+    "apiCount": 10,
+    "apiMedianMs": 46.1,
+    "apiMaxMs": 78.2,
+    "repeatedApiRequestCount": 1,
+    "jsCount": 28,
+    "cssCount": 4,
+    "encodedAssetBytes": 250655,
+    "decodedAssetBytes": 857248,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 88
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 156
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "maintenance-plan",
+    "shellMs": 338,
+    "apiQuietMs": 1216,
+    "ready": true,
+    "apiCount": 13,
+    "apiMedianMs": 71.9,
+    "apiMaxMs": 367.8,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 27,
+    "cssCount": 4,
+    "encodedAssetBytes": 250011,
+    "decodedAssetBytes": 856199,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 72
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 120
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "ops-center",
+    "shellMs": 385,
+    "apiQuietMs": 1153,
+    "ready": true,
+    "apiCount": 19,
+    "apiMedianMs": 32.1,
+    "apiMaxMs": 84.4,
+    "repeatedApiRequestCount": 4,
+    "jsCount": 28,
+    "cssCount": 4,
+    "encodedAssetBytes": 259025,
+    "decodedAssetBytes": 888249,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 96
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 164
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "ops-center",
+    "shellMs": 530,
+    "apiQuietMs": 1405,
+    "ready": true,
+    "apiCount": 19,
+    "apiMedianMs": 60,
+    "apiMaxMs": 439.6,
+    "repeatedApiRequestCount": 4,
+    "jsCount": 29,
+    "cssCount": 4,
+    "encodedAssetBytes": 260857,
+    "decodedAssetBytes": 893250,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 96
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 172
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "configuration",
+    "shellMs": 442,
+    "apiQuietMs": 8274,
+    "ready": true,
+    "apiCount": 7,
+    "apiMedianMs": 94,
+    "apiMaxMs": 7192.6,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 30,
+    "cssCount": 5,
+    "encodedAssetBytes": 272672,
+    "decodedAssetBytes": 925969,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 108
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 184
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "configuration",
+    "shellMs": 400,
+    "apiQuietMs": 1378,
+    "ready": true,
+    "apiCount": 11,
+    "apiMedianMs": 94.5,
+    "apiMaxMs": 421.8,
+    "repeatedApiRequestCount": 0,
+    "jsCount": 29,
+    "cssCount": 5,
+    "encodedAssetBytes": 271124,
+    "decodedAssetBytes": 922104,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 84
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 168
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "settings?tab=personal",
+    "shellMs": 494,
+    "apiQuietMs": 1160,
+    "ready": true,
+    "apiCount": 19,
+    "apiMedianMs": 43.9,
+    "apiMaxMs": 118.9,
+    "repeatedApiRequestCount": 3,
+    "jsCount": 30,
+    "cssCount": 5,
+    "encodedAssetBytes": 289432,
+    "decodedAssetBytes": 979620,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 108
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 176
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "settings?tab=personal",
+    "shellMs": 511,
+    "apiQuietMs": 1384,
+    "ready": true,
+    "apiCount": 15,
+    "apiMedianMs": 39.2,
+    "apiMaxMs": 420.2,
+    "repeatedApiRequestCount": 2,
+    "jsCount": 31,
+    "cssCount": 5,
+    "encodedAssetBytes": 290298,
+    "decodedAssetBytes": 981509,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 140
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 236
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "after",
+    "route": "settings?tab=hosts",
+    "shellMs": 506,
+    "apiQuietMs": 1172,
+    "ready": true,
+    "apiCount": 15,
+    "apiMedianMs": 38.2,
+    "apiMaxMs": 123.3,
+    "repeatedApiRequestCount": 2,
+    "jsCount": 31,
+    "cssCount": 5,
+    "encodedAssetBytes": 290298,
+    "decodedAssetBytes": 981509,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 88
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 188
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  },
+  {
+    "variant": "before",
+    "route": "settings?tab=hosts",
+    "shellMs": 438,
+    "apiQuietMs": 1311,
+    "ready": true,
+    "apiCount": 19,
+    "apiMedianMs": 40.8,
+    "apiMaxMs": 415.4,
+    "repeatedApiRequestCount": 3,
+    "jsCount": 30,
+    "cssCount": 5,
+    "encodedAssetBytes": 289432,
+    "decodedAssetBytes": 979620,
+    "paint": [
+      {
+        "name": "first-paint",
+        "ms": 104
+      },
+      {
+        "name": "first-contentful-paint",
+        "ms": 168
+      }
+    ],
+    "httpErrorCount": 0,
+    "pageErrorCount": 0,
+    "blockedWriteCount": 0
+  }
+]

@@ -19,7 +19,7 @@ import {
   normalizeNetwork,
 } from "./docker-resources.js";
 import { getSystemStorageDf } from "./docker-storage.js";
-import { readDockerDiskUsage } from "./docker-disk-usage.js";
+import { readDockerDiskUsage, diskUsageFailure } from "./docker-disk-usage.js";
 import { infrastructureStorage } from "./infrastructure.js";
 import { hostRequest } from "./service-platform/host-client.js";
 const fail = (message, statusCode = 400) =>
@@ -110,7 +110,7 @@ export async function storageOverview(hostId = "local") {
           status: "unavailable",
           reason: "宿主存储分析尚未接入；Docker 与已有宿主指标仍可使用。",
         }))
-      : { status: "unavailable", reason: "远程宿主目录分析尚未接入。" },
+      : { status: "unsupported", reason: "远程宿主目录分析尚未接入。" },
     docker.info({abortSignal: AbortSignal.timeout(10000)}),
   ]);
   if (revision !== hostConnectionRevision(hostId))
@@ -186,7 +186,7 @@ export async function storageOverview(hostId = "local") {
   const recommendations = [...images, ...networks, ...volumes]
     .filter(
       (row) =>
-        !(
+        row.kind !== 'volume' && !(
           row.inUse ||
           row.refCount > 0 ||
           row.attached > 0 ||
@@ -198,7 +198,9 @@ export async function storageOverview(hostId = "local") {
       id: row.id || row.name,
       identity: row.identity,
       name: row.tags?.join(", ") || row.name || row.id,
-      estimatedBytes: row.size ?? null,
+      resourceBytes: row.size ?? null,
+      estimatedBytes: null,
+      reclaimableState: "unknown",
       risk: row.risk,
       associations: row.associations,
     }));
@@ -217,7 +219,7 @@ export async function storageOverview(hostId = "local") {
     paths: [...paths.values()],
     containers: containers.map((c) => ({
       ...refs(c),
-      writableBytes: c.SizeRw ?? null,
+      writableBytes: Number.isFinite(c.SizeRw) && c.SizeRw >= 0 ? c.SizeRw : null,
     })),
     backups,
     backupLimit: 500,
@@ -243,7 +245,7 @@ export function storageAnalysis(hostId = "local") {
     const [usage, containers, native, volumes] = await Promise.all([
       withDockerHostScope(hostId, () => getSystemStorageDf())
         .then((value) => ({ status: "ready", value }))
-        .catch(() => ({ status: "unavailable" })),
+        .catch(error => ({ status: "failed", ...diskUsageFailure(error) })),
       getDockerForHost(hostId)
         .listContainers({
           all: true,
@@ -251,16 +253,16 @@ export function storageAnalysis(hostId = "local") {
           abortSignal: AbortSignal.timeout(10000),
         })
         .then((rows) =>
-          rows.map((c) => ({ ...refs(c), writableBytes: c.SizeRw ?? null })),
+          rows.map((c) => ({ ...refs(c), writableBytes: Number.isFinite(c.SizeRw) && c.SizeRw >= 0 ? c.SizeRw : null })),
         )
         .catch(() => null),
       hostId === "local"
         ? hostRequest("/storage").catch(() => ({
-            status: "unavailable",
+            status: "failed",
             reason: "宿主存储分析尚未接入；Docker 与已有宿主指标仍可使用。",
           }))
-        : { status: "unavailable", reason: "远程宿主目录分析尚未接入。" },
-      readDockerDiskUsage(hostId).then(snapshot => (snapshot.Volumes || []).map(v => ({ name: v.Name, bytes: Number.isFinite(v.UsageData?.Size) && v.UsageData.Size >= 0 ? v.UsageData.Size : null }))).catch(() => []),
+        : { status: "unsupported", reason: "远程宿主目录分析尚未接入。" },
+      readDockerDiskUsage(hostId).then(snapshot => (snapshot.VolumeUsage?.Items || snapshot.Volumes || []).map(v => ({ name: v.Name, bytes: Number.isFinite(v.UsageData?.Size) && v.UsageData.Size >= 0 ? v.UsageData.Size : null }))).catch(() => []),
     ]);
     if (revision !== hostConnectionRevision(hostId))
       throw fail("节点连接已变化，请重新扫描", 409);
@@ -268,9 +270,10 @@ export function storageAnalysis(hostId = "local") {
       hostId,
       revision,
       collectedAt: Date.now(),
-      sources: [{kind:'docker-usage',source:'docker-engine',scope:'disk-usage-and-writable-layers',hostId,collectedAt:Date.now(),complete:usage.status==='ready' && containers!==null,status:usage.status}, {kind:'directories',source:'host-connector',scope:'fixed-roots-bounded',hostId,collectedAt:native.scannedAt || null,complete:native.status==='ready' && (native.directories || []).every(d=>d.status==='ready'&&!d.truncated),status:native.status}],
+      sources: [{kind:'docker-usage',source:'docker-engine',scope:'disk-usage-and-writable-layers',hostId,collectedAt:usage.value?.checkedAt || null,complete:usage.status==='ready' && containers!==null && ['images','containers','volumes','buildCache'].every(k=>usage.value?.[k]?.complete),status:usage.status}, {kind:'directories',source:'host-connector',scope:'fixed-roots-bounded',hostId,collectedAt:native.scannedAt || null,complete:native.status==='ready' && native.docker?.complete===true && (native.directories || []).every(d=>d.status==='ready'&&!d.truncated),status:native.status}],
       usage,
       containers,
+      containerState: containers === null ? 'failed' : containers.every(c=>Number.isFinite(c.writableBytes)) ? 'ready' : 'partial',
       native,
       volumes,
       analyzedAt: Date.now(),
@@ -420,7 +423,9 @@ export function createStorageManager(overrides = {}) {
           kind: target.kind,
           id: target.id,
           identity: row.identity,
-          estimatedBytes: row.size ?? null,
+          resourceBytes: row.size ?? null,
+          estimatedBytes: null,
+          reclaimableState: "unknown",
           risk: row.risk,
           associations: row.associations || [],
           ownership: row.associations?.length ? 'known' : 'unknown',

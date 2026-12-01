@@ -1,3 +1,4 @@
+import { resolveObservedServiceEvents } from '../../lib/event-query.js';
 import db, { getSetting, setSetting, addOperation } from '../../lib/db.js';
 import { getActiveHostId, hostConnectionRevision } from '../docker-hosts.js';
 import { recordEvent } from '../event-center.js';
@@ -115,6 +116,9 @@ export async function discoverServices(hostId = getActiveHostId(), fresh = false
     const previous = new Map((state.value?.services || []).map((s) => [s.id, s]));
     for (const s of services) {
       const old = previous.get(s.id);
+      if (s.status === 'running' && (!old || old.status !== 'running')) {
+        try { resolveObservedServiceEvents({ hostId, serviceId: s.id, evidence: { status: s.status, sampledAt: Date.now() } }); } catch { /* secondary event evidence */ }
+      }
       if (old && old.status !== s.status) {
         try {
           recordEvent({
@@ -124,7 +128,8 @@ export async function discoverServices(hostId = getActiveHostId(), fresh = false
             assetId: s.id,
             assetName: s.displayName,
             severity: ['failed', 'degraded'].includes(s.status) ? 'warning' : 'info',
-            payload: { to: '/service-platform?service=' + encodeURIComponent(s.id), runtime: s.runtime },
+            status: ['failed', 'degraded'].includes(s.status) ? 'open' : 'recorded',
+            payload: { to: '/service-platform?service=' + encodeURIComponent(s.id), runtime: s.runtime, hostId, fromState: old.status, toState: s.status, correlationKey: hostId + ':' + s.id },
           });
         } catch {
           /* secondary event delivery */
@@ -145,7 +150,8 @@ export async function discoverServices(hostId = getActiveHostId(), fresh = false
           assetId: id,
           assetName: old.displayName,
           severity: 'info',
-          payload: { runtime: old.runtime, reason: '退出、删除或采集范围变化，需核对原生运行时' },
+          status: 'recorded',
+          payload: { runtime: old.runtime, hostId, correlationKey: hostId + ':' + id, reason: '退出、删除或采集范围变化，需核对原生运行时' },
         });
       } catch {
         /* secondary event delivery */

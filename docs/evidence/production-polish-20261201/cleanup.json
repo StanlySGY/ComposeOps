@@ -1,0 +1,44 @@
+{
+  "sessions": {
+    "deleted": 1,
+    "dedicatedSessions": 1,
+    "revoked": true,
+    "unauthorizedStatus": 401,
+    "userSessionsModified": false
+  },
+  "temporaryListeners": [
+    {
+      "port": 18935,
+      "closed": true
+    },
+    {
+      "port": 18936,
+      "closed": true
+    },
+    {
+      "port": 18937,
+      "closed": true
+    },
+    {
+      "port": 18938,
+      "closed": true
+    },
+    {
+      "port": 28766,
+      "closed": true
+    },
+    {
+      "port": 28767,
+      "closed": true
+    },
+    {
+      "port": 28768,
+      "closed": true
+    }
+  ],
+  "fixtureContainersRemaining": 0,
+  "fixtureVolumesRemaining": 0,
+  "fixtureSystemUnitsRemaining": 0,
+  "fixtureUserUnitsRemaining": 0,
+  "productionDeployed": false
+}

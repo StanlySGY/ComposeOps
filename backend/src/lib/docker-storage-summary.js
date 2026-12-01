@@ -40,7 +40,26 @@ export function summarizeDockerDiskUsage(data) {
     buildCache: section(data.BuildCacheUsage, { count: cache.length, active: cache.filter(c => c.InUse).length,
       total: sum(cache, 'Size'), reclaimable: sum(cache.filter(c => c.InUse === false), 'Size') }),
   };
-  result.total = Object.values(result).reduce((total, section) => total + section.total, 0);
+  const provenance = [
+    ['images','Images','ImageUsage',images,i=>finite(i.Size),finite(data.LayersSize)],
+    ['containers','Containers','ContainerUsage',containers,c=>finite(c.SizeRw),false],
+    ['volumes','Volumes','VolumeUsage',volumes,v=>finite(v.UsageData?.Size),false],
+    ['buildCache','BuildCache','BuildCacheUsage',cache,c=>finite(c.Size),false],
+  ];
+  for (const [name, key, aggregateKey, items, known, hasTotal] of provenance) {
+    const aggregate = data[aggregateKey];
+    const present = Object.hasOwn(data, key) || !!aggregate;
+    const missing = items.filter(item => !known(item)).length;
+    const totalKnown = finite(aggregate?.TotalSize) || hasTotal || (present && missing === 0);
+    result[name].state = !present ? 'unsupported' : totalKnown ? 'ready' : items.some(known) ? 'partial' : 'unknown';
+    result[name].knownBytes = result[name].total;
+    result[name].missingCount = missing;
+    result[name].complete = totalKnown;
+    result[name].source = finite(aggregate?.TotalSize) ? 'engine-aggregate' : hasTotal ? 'engine-layers' : 'engine-items';
+    result[name].reclaimableIsEstimate = !finite(aggregate?.Reclaimable);
+    if (!totalKnown) result[name].total = null;
+  }
+  result.total = Object.values(result).reduce((total, section) => total + (section.total ?? 0), 0);
   result.reclaimable = Object.values(result).filter(value => value && typeof value === 'object').reduce((total, section) => total + section.reclaimable, 0);
   result.estimated = !['ImageUsage', 'ContainerUsage', 'VolumeUsage', 'BuildCacheUsage'].every(key => finite(data[key]?.TotalSize) && finite(data[key]?.Reclaimable));
   return result;

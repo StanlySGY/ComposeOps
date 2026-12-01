@@ -230,7 +230,7 @@ export async function getSystemStorageDf(hostId = getActiveHostId(), { backgroun
   try {
     const snapshot = await readDockerDiskUsage(hostId);
     if (background) assertScheduledHost(scope); else assertStorageHostScope(scope);
-    return { ...summarizeDockerDiskUsage(snapshot), ...scope, disk: null, checkedAt: Date.now() };
+    return { ...summarizeDockerDiskUsage(snapshot), ...scope, disk: null, checkedAt: snapshot.composeopsCollectedAt || Date.now() };
   } catch (error) {
     if (error.statusCode) throw error;
     throw Object.assign(new Error('目标节点空间统计暂不可用，请检查节点连接后重试'), { statusCode: 503 });

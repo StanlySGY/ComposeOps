@@ -73,3 +73,8 @@ it('backend-generated cost recommendations translate variable numbers without tr
  for (const text of ['未引用镜像占用较多','构建缓存占用 15059 MB','发现 78 个已停止容器','发现 20 个超过 1GB 的镜像']) expect(msg(text)).not.toMatch(/[\u3400-\u9fff]/);
  expect(msg('项目甲 内存使用超过 2GB')).toBe('项目甲 uses more than 2 GB of memory');
 });
+
+it('event scope and service status options retain translated dynamic labels', async () => {
+  await setLocale('en');
+  for (const label of ['已归档','状态待核对','观察记录','切换中','运行中','已停止','已暂停']) expect(msg(label), label).not.toMatch(/[\u3400-\u9fff]/);
+});
