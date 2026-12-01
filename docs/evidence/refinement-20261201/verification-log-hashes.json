@@ -10,5 +10,14 @@
   "native-evidence.json": "4052da8cfdf804883a7f507cc95d68fb4c065f8a34bd6f36efeb09a5a640d4fa",
   "agent-final.json": "a509c380869f0fb4ddb9137bd86fcdc9b0dc955eb29a029484e05d847d60a248",
   "narrow-release.log": "a8a6b75bee6e9722abe64ac0489cbb951d028e83629b9b82052626365b37c4d2",
-  "frontend-release.log": "f0751429f63b167b5c4cdff160d1ac26ee963b65ea5fed2678bf04918cbb2795"
+  "frontend-release.log": "f0751429f63b167b5c4cdff160d1ac26ee963b65ea5fed2678bf04918cbb2795",
+  "frontend-preload-final.log": "79455b49605c36375b907057bf655acf51083428a7d60e772985c3dd7fd5baad",
+  "preload-final.log": "be2f661edffd7a78790b0ead265fa9e0dd37cf5b71636fdb7e223ae089333dd2",
+  "lint-preload-final.log": "5f25de84ea3c0bd4b49718ea49cbdfcc5647bdfb921c11a58b2f0bf7676771f6",
+  "build-preload.log": "01e761f8519eb2a3e77f4477e0c22749adf8e7e7020bce1eda55a2343a485f53",
+  "tool-final.log": "38356dd71feac1a08e60e35e05dcf3b8cf29b86c3b1c4f6b2b6a9f3f7c4e8e78",
+  "performance-cold.json": "99699e88ac4fd511ef097153ae8aa26bcb02223d3b5e9f0359488adb7f8cfabe",
+  "performance-compare.json": "561f0adedbe810da6cfd13a755c22431e895486b6d9bd17a0a021098b9601331",
+  "performance-cold-final.log": "e1bbe4fa9048cb3f0a1b8313ca5e734e7821d8855542b90a2167df7cbf0056e4",
+  "performance-warm-final.log": "590e7926e7f5bcf5cf2a7e190a52c3bbc04ce10285a2609bfc51b295fd2af63d"
 }

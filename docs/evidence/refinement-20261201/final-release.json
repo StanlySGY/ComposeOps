@@ -1,15 +1,15 @@
 {
-  "codeRevision": "1c11e2ed23da4e075b186bde9d2c6f3fccb46864",
-  "image": "sha256:d175ceaccd78c6a7655b1ef9e3247868c292eca10acab18b15873fbd239963d6",
-  "imageCreated": "2026-12-01T18:23:16.102227172+08:00",
-  "startedAt": "2026-12-01T10:25:49.042289108Z",
+  "codeRevision": "8ff3006fcef2c3db397150571a47afccec80cd01",
+  "image": "sha256:ac7965fa31577332c33f22a85aac4b8da05ca3f9a8ed9895bd2ba2985aa0a5bf",
+  "imageCreated": "2026-12-01T18:35:35.642243182+08:00",
+  "startedAt": "2026-12-01T10:38:15.923123488Z",
   "health": "healthy",
   "restartCount": 0,
   "connector": {
-    "release": "48b6fab01c5f7a9a",
+    "release": "/home/sgy/.local/lib/composeops-service-host/releases/48b6fab01c5f7a9a",
     "configPreserved": true
   },
-  "databaseBackupBytes": 5269893120,
-  "databaseBackupSHA256": "15da61cf6e575730f06f889ea3890f64a3750def266a7d0cd796421d9affe41c",
-  "checkedAt": "2026-12-01T18:29:36.095865+08:00"
+  "databaseBackupBytes": 5269862400,
+  "databaseBackupSHA256": "544ceecde620a154278e2134e09cd4d5c92f30685f16e2a56801ddf05b5c451e",
+  "checkedAt": "2026-12-01T18:48:01.896526+08:00"
 }

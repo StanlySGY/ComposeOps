@@ -4,7 +4,7 @@
 
 ## 源码身份
 
-唯一开发工作区为 `/home/sgy/workspace/ComposeOps-next-phase-20261201`，分支 main。生产源码目录为 `/home/sgy/workspace/ComposeOps-production`，发布前处于 detached 063af7a；运行代码32a21ba，两者仅文档差异。旧 `/home/sgy/workspace/ComposeOps` 位于历史89bd31a分支，三份stash保留，未覆盖、合并或清理。用户看到的旧源码不能作为生产代码依据。
+唯一开发工作区为 `/home/sgy/workspace/ComposeOps-next-phase-20261201`，分支 main。生产源码目录为 `/home/sgy/workspace/ComposeOps-production`，发布前处于 detached 063af7a；发布前运行代码32a21ba，两者仅文档差异。最终运行代码为 `8ff3006`，后续仅文档提交不重建运行镜像。旧 `/home/sgy/workspace/ComposeOps` 位于历史89bd31a分支，三份stash保留，未覆盖、合并或清理。用户看到的旧源码不能作为生产代码依据。
 
 ## 本轮实现
 
@@ -20,11 +20,11 @@
 
 | 范围 | 结果 | 证据 |
 |---|---|---|
-| 前端完整 | 发布提交完整183文件 / 1,529通过（含成本视图与节点上下文） | frontend-release.log、cost-final-test.log、context-final.log |
+| 前端完整 | 发布提交完整183文件 / 1,530通过（含成本视图与节点上下文） | frontend-preload-final.log、cost-final-test.log、context-final.log |
 | 后端完整 | 1,825项：1,824通过、1跳过、0失败 | backend-full.log |
-| 后端最终定向 | 46通过；覆盖服务API、宿主、安全清理、Agent整合 | backend-final-target.log |
-| Lint | 0错误、6条既有测试组件警告 | lint-release.log |
-| Build | 成功；重型编辑器未列入入口预加载 | build-final.log |
+| 后端最终定向 | 46通过，后续AI工具整合9通过；覆盖服务API、宿主、安全清理、Agent整合 | backend-final-target.log、tool-final.log |
+| Lint | 0错误、6条既有测试组件警告 | lint-preload-final.log |
+| Build | 成功；重型编辑器未列入入口预加载 | build-preload.log |
 | 国际化守卫 | AST产品文案检查、翻译键/占位符、动态建议测试通过 | i18n.spec.js |
 | 存储安全 | Engine替换、扫描过期/变更、引用变化、部分失败、未知结果/去重、目录边界测试 | storage-center.test.js |
 
@@ -64,8 +64,21 @@
 
 ## 发布
 
-首次发布代码 `1c11e2e` 已推送并于18:25恢复healthy，连接器48b6fab01c5f7a9a。冷备5,269,893,120字节，SHA256见公开final-release.json。83个其他容器无缺失、无状态或启动时间变化；六overlay/七挂载/端口/认证保留。生产双语双尺寸40页检查通过。
+最终代码 **`8ff3006fcef2c3db397150571a47afccec80cd01`** 已推送 GitHub main，并于 **2026-12-01 18:38（UTC+8）** 部署。18:48 收尾检查仍为 healthy，重启计数0。镜像为 `sha256:ac7965fa31577332c33f22a85aac4b8da05ca3f9a8ed9895bd2ba2985aa0a5bf`，构建时间 `2026-12-01T18:35:35.642243182+08:00`。宿主连接器 `48b6fab01c5f7a9a` active，配置保留。
+
+最终发布前加密数据库冷备 **5,269,862,400字节**，SHA256为 `544ceecde620a154278e2134e09cd4d5c92f30685f16e2a56801ddf05b5c451e`；备份留在仓库外，不上传GitHub。数据库可读且schema未变。六份overlay、七个挂载、28765端口、认证和生产卷均保留。回滚镜像 `composeops:rollback-refinement-performance-20261201` 保留前一版1c11e2e；更早32a21ba回滚镜像与备份也保留。
+
+最终部署基线中的83个其他容器无缺失、无状态/启动时间/标签变化。持续事件采集共1,678条，对这83个容器没有stop/die/kill/destroy/restart事件。该结论限本轮有完整记录的基线，不覆盖上一轮已明确记录的8个早期对象证据缺口。最终生产中英双尺寸40页检查通过，候选环境128条记录另列，不混为生产验收。
 
 生产HTTP API随机空卷验收通过：旧预览参数拒绝、缺少卷名拒绝、名称确认后执行、结果核验、重复请求返回原回执和持久历史。空卷已清理；真实宿主可用空间差值为-12,288字节（并发写入），没有把估算或零大小空卷伪报为正释放量。
 
-生产首次性能对照发现三个路由更早预取导致额外下载，正在发布进一步收紧为最多一个相邻工作台的修正；首次性能与发布证据保留。完整逐页数据见 `COMPOSEOPS-REFINEMENT-PERFORMANCE-2026-12-01.md`。
+生产首次性能对照发现三个路由更早预取导致额外下载，已在最终8ff3006中收紧为最多一个相邻工作台。最终11页冷打开FCP抽样中位数212→184ms，全部静态资产编码正文中位数241,162→242,813字节（约+0.7%）。保留变慢页面、未捕捉到的暖切换指标、慢API和首轮数据。完整逐页数据见 `COMPOSEOPS-REFINEMENT-PERFORMANCE-2026-12-01.md`。
+
+收尾已撤销本次3枚专用生产会话，逐一验证401；关闭两个专用浏览器、预览后端/连接器和事件记录器，移除临时凭据文件。用户会话、业务数据、备份、审计及其他工作区未清理。公开收尾记录见 `docs/evidence/refinement-20261201/cleanup-result.json`。
+
+## 交付索引
+
+- 持续计划与历史实施记录：`COMPOSEOPS-NEXT-PHASE-PLAN.md`。
+- 本轮测试、能力矩阵、部署及限制：本报告；逐页性能：`COMPOSEOPS-REFINEMENT-PERFORMANCE-2026-12-01.md`。
+- 初轮专项设计与验收：`COMPOSEOPS-NEXT-PHASE-I18N.md`、`COMPOSEOPS-NEXT-PHASE-SERVICES.md`、`COMPOSEOPS-NEXT-PHASE-STORAGE.md`、`COMPOSEOPS-NEXT-PHASE-AI.md`、`COMPOSEOPS-NEXT-PHASE-BROWSER.md`。其中版本与统计属于初轮，不代替本报告的最终结果。
+- 本轮脱敏证据、日志哈希和安全截图：`docs/evidence/refinement-20261201/`；完整截图及原始日志保存在私有证据目录。

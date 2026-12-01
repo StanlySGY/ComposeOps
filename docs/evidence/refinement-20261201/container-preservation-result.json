@@ -2,5 +2,9 @@
   "unchanged": 83,
   "missingUnverified": 0,
   "changed": [],
-  "baselinePartial": false
+  "baselinePartial": false,
+  "baselineLifecycleEvents": 0,
+  "eventRecords": 1678,
+  "recorderStopped": true,
+  "checkedAt": "2026-12-01T18:48:01.896526+08:00"
 }

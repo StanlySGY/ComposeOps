@@ -1,0 +1,122 @@
+[
+  {
+    "version": "before",
+    "route": "#/dashboard",
+    "switchPaintMs": null,
+    "completedApiRequests": 4
+  },
+  {
+    "version": "before",
+    "route": "#/services",
+    "switchPaintMs": 555.6,
+    "completedApiRequests": 6
+  },
+  {
+    "version": "before",
+    "route": "#/service-platform",
+    "switchPaintMs": null,
+    "completedApiRequests": 0
+  },
+  {
+    "version": "before",
+    "route": "#/compose",
+    "switchPaintMs": null,
+    "completedApiRequests": 6
+  },
+  {
+    "version": "before",
+    "route": "#/resources",
+    "switchPaintMs": null,
+    "completedApiRequests": 6
+  },
+  {
+    "version": "before",
+    "route": "#/logs",
+    "switchPaintMs": 1418.2,
+    "completedApiRequests": 15
+  },
+  {
+    "version": "before",
+    "route": "#/monitor",
+    "switchPaintMs": 273.5,
+    "completedApiRequests": 4
+  },
+  {
+    "version": "before",
+    "route": "#/settings",
+    "switchPaintMs": 250,
+    "completedApiRequests": 9
+  },
+  {
+    "version": "before",
+    "route": "#/agent",
+    "switchPaintMs": 257.9,
+    "completedApiRequests": 7
+  },
+  {
+    "version": "before",
+    "route": "#/service-platform",
+    "switchPaintMs": 206.1,
+    "completedApiRequests": 0
+  },
+  {
+    "version": "after",
+    "route": "#/dashboard",
+    "switchPaintMs": null,
+    "completedApiRequests": 4
+  },
+  {
+    "version": "after",
+    "route": "#/services",
+    "switchPaintMs": 302.9,
+    "completedApiRequests": 6
+  },
+  {
+    "version": "after",
+    "route": "#/service-platform",
+    "switchPaintMs": 252.6,
+    "completedApiRequests": 22
+  },
+  {
+    "version": "after",
+    "route": "#/compose",
+    "switchPaintMs": 315.7,
+    "completedApiRequests": 4
+  },
+  {
+    "version": "after",
+    "route": "#/resources",
+    "switchPaintMs": 195.3,
+    "completedApiRequests": 2
+  },
+  {
+    "version": "after",
+    "route": "#/logs",
+    "switchPaintMs": 284.8,
+    "completedApiRequests": 3
+  },
+  {
+    "version": "after",
+    "route": "#/monitor",
+    "switchPaintMs": 397.8,
+    "completedApiRequests": 3
+  },
+  {
+    "version": "after",
+    "route": "#/settings",
+    "switchPaintMs": 225.9,
+    "completedApiRequests": 10
+  },
+  {
+    "version": "after",
+    "route": "#/agent",
+    "switchPaintMs": 219.1,
+    "completedApiRequests": 7
+  },
+  {
+    "version": "after",
+    "route": "#/service-platform",
+    "switchPaintMs": 187.8,
+    "completedApiRequests": 0
+  }
+]

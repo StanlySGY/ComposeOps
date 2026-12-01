@@ -1,122 +1,242 @@
 [
   {
     "version": "before",
+    "codeRevision": "32a21ba",
     "route": "#/dashboard",
     "switchPaintMs": null,
-    "completedApiRequests": 4
+    "completedApiRequests": 4,
+    "repeatedCompletedApiRequests": 1,
+    "maxCompletedApiMs": 1772.4,
+    "jsRequests": 0,
+    "cssRequests": 0,
+    "pageOverflow": false
   },
   {
     "version": "before",
+    "codeRevision": "32a21ba",
     "route": "#/services",
     "switchPaintMs": 555.6,
-    "completedApiRequests": 6
+    "completedApiRequests": 6,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 2379.5,
+    "jsRequests": 10,
+    "cssRequests": 3,
+    "pageOverflow": false
   },
   {
     "version": "before",
+    "codeRevision": "32a21ba",
     "route": "#/service-platform",
     "switchPaintMs": null,
-    "completedApiRequests": 0
+    "completedApiRequests": 0,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 0,
+    "jsRequests": 0,
+    "cssRequests": 0,
+    "pageOverflow": false
   },
   {
     "version": "before",
+    "codeRevision": "32a21ba",
     "route": "#/compose",
     "switchPaintMs": null,
-    "completedApiRequests": 6
+    "completedApiRequests": 6,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 5005,
+    "jsRequests": 0,
+    "cssRequests": 5,
+    "pageOverflow": false
   },
   {
     "version": "before",
+    "codeRevision": "32a21ba",
     "route": "#/resources",
     "switchPaintMs": null,
-    "completedApiRequests": 6
+    "completedApiRequests": 6,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 5247.8,
+    "jsRequests": 0,
+    "cssRequests": 1,
+    "pageOverflow": false
   },
   {
     "version": "before",
+    "codeRevision": "32a21ba",
     "route": "#/logs",
     "switchPaintMs": 1418.2,
-    "completedApiRequests": 15
+    "completedApiRequests": 15,
+    "repeatedCompletedApiRequests": 2,
+    "maxCompletedApiMs": 8386.8,
+    "jsRequests": 8,
+    "cssRequests": 1,
+    "pageOverflow": false
   },
   {
     "version": "before",
+    "codeRevision": "32a21ba",
     "route": "#/monitor",
     "switchPaintMs": 273.5,
-    "completedApiRequests": 4
+    "completedApiRequests": 4,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 11.1,
+    "jsRequests": 1,
+    "cssRequests": 1,
+    "pageOverflow": false
   },
   {
     "version": "before",
+    "codeRevision": "32a21ba",
     "route": "#/settings",
     "switchPaintMs": 250,
-    "completedApiRequests": 9
+    "completedApiRequests": 9,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 18.4,
+    "jsRequests": 2,
+    "cssRequests": 1,
+    "pageOverflow": false
   },
   {
     "version": "before",
+    "codeRevision": "32a21ba",
     "route": "#/agent",
     "switchPaintMs": 257.9,
-    "completedApiRequests": 7
+    "completedApiRequests": 7,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 431.2,
+    "jsRequests": 1,
+    "cssRequests": 1,
+    "pageOverflow": false
   },
   {
     "version": "before",
+    "codeRevision": "32a21ba",
     "route": "#/service-platform",
     "switchPaintMs": 206.1,
-    "completedApiRequests": 0
+    "completedApiRequests": 0,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 0,
+    "jsRequests": 0,
+    "cssRequests": 0,
+    "pageOverflow": false
   },
   {
     "version": "after",
+    "codeRevision": "8ff3006",
     "route": "#/dashboard",
     "switchPaintMs": null,
-    "completedApiRequests": 4
+    "completedApiRequests": 4,
+    "repeatedCompletedApiRequests": 1,
+    "maxCompletedApiMs": 707.2,
+    "jsRequests": 0,
+    "cssRequests": 0,
+    "pageOverflow": false
   },
   {
     "version": "after",
+    "codeRevision": "8ff3006",
     "route": "#/services",
-    "switchPaintMs": 302.9,
-    "completedApiRequests": 6
+    "switchPaintMs": 399.1,
+    "completedApiRequests": 11,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 2260.8,
+    "jsRequests": 10,
+    "cssRequests": 3,
+    "pageOverflow": false
   },
   {
     "version": "after",
+    "codeRevision": "8ff3006",
     "route": "#/service-platform",
-    "switchPaintMs": 252.6,
-    "completedApiRequests": 22
+    "switchPaintMs": null,
+    "completedApiRequests": 5,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 2834.4,
+    "jsRequests": 0,
+    "cssRequests": 2,
+    "pageOverflow": false
   },
   {
     "version": "after",
+    "codeRevision": "8ff3006",
     "route": "#/compose",
-    "switchPaintMs": 315.7,
-    "completedApiRequests": 4
+    "switchPaintMs": null,
+    "completedApiRequests": 3,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 4870.1,
+    "jsRequests": 0,
+    "cssRequests": 3,
+    "pageOverflow": false
   },
   {
     "version": "after",
+    "codeRevision": "8ff3006",
     "route": "#/resources",
-    "switchPaintMs": 195.3,
-    "completedApiRequests": 2
+    "switchPaintMs": 766.4,
+    "completedApiRequests": 9,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 6648.9,
+    "jsRequests": 7,
+    "cssRequests": 1,
+    "pageOverflow": false
   },
   {
     "version": "after",
+    "codeRevision": "8ff3006",
     "route": "#/logs",
-    "switchPaintMs": 284.8,
-    "completedApiRequests": 3
+    "switchPaintMs": 243.4,
+    "completedApiRequests": 3,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 1182.6,
+    "jsRequests": 1,
+    "cssRequests": 1,
+    "pageOverflow": false
   },
   {
     "version": "after",
+    "codeRevision": "8ff3006",
     "route": "#/monitor",
-    "switchPaintMs": 397.8,
-    "completedApiRequests": 3
+    "switchPaintMs": 342.2,
+    "completedApiRequests": 3,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 1312.1,
+    "jsRequests": 1,
+    "cssRequests": 1,
+    "pageOverflow": false
   },
   {
     "version": "after",
+    "codeRevision": "8ff3006",
     "route": "#/settings",
-    "switchPaintMs": 225.9,
-    "completedApiRequests": 10
+    "switchPaintMs": 327.7,
+    "completedApiRequests": 10,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 1651.6,
+    "jsRequests": 2,
+    "cssRequests": 1,
+    "pageOverflow": false
   },
   {
     "version": "after",
+    "codeRevision": "8ff3006",
     "route": "#/agent",
-    "switchPaintMs": 219.1,
-    "completedApiRequests": 7
+    "switchPaintMs": 221.1,
+    "completedApiRequests": 7,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 18.6,
+    "jsRequests": 1,
+    "cssRequests": 1,
+    "pageOverflow": false
   },
   {
     "version": "after",
+    "codeRevision": "8ff3006",
     "route": "#/service-platform",
-    "switchPaintMs": 187.8,
-    "completedApiRequests": 0
+    "switchPaintMs": 191.2,
+    "completedApiRequests": 0,
+    "repeatedCompletedApiRequests": 0,
+    "maxCompletedApiMs": 0,
+    "jsRequests": 0,
+    "cssRequests": 0,
+    "pageOverflow": false
   }
 ]

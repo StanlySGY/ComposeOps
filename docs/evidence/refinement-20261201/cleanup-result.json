@@ -1,0 +1,39 @@
+{
+  "verificationSessions": {
+    "tokensChecked": 3,
+    "revoked": true,
+    "unauthorizedStatuses": [
+      401,
+      401,
+      401
+    ],
+    "deleted": 3
+  },
+  "browserServersClosed": [
+    {
+      "port": 18933,
+      "status": 200
+    },
+    {
+      "port": 18934,
+      "status": 200
+    }
+  ],
+  "eventRecorderStopped": true,
+  "removedCredentialArtifacts": [
+    "preview-cookie",
+    "cold-steps-private.json",
+    "narrow-private.json",
+    "cold-last-private.json"
+  ],
+  "previewAlreadyStopped": {
+    "stopped": [
+      "start-review.mjs",
+      "host-review.mjs"
+    ]
+  },
+  "checkedAt": "2026-12-01T18:48:01.896526+08:00",
+  "previewAndBrowserPortsClosed": true,
+  "productionHealthStatus": 200,
+  "otherContainersUnchanged": 83
+}
