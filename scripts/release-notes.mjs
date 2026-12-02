@@ -26,7 +26,9 @@ const pinned = compose.replace(/image: stanly1997\/opsdash:[^\n]+/, 'image: stan
 if (!compose.includes('COMPOSEOPS_VERSION:-' + version)) throw new Error('Install manifest version differs');
 for (const file of ['README.md', 'README.en.md']) {
   const readme = readFileSync(path.join(root, file), 'utf8');
-  if (!readme.includes('/v' + version + '/deploy/compose.yml')) throw new Error(file + ' install version differs');
+  if (!readme.includes('https://github.com/StanlySGY/ComposeOps/releases/latest/download/compose.yml')) {
+    throw new Error(file + ' must link the published release manifest');
+  }
 }
 if (!process.argv.includes('--check')) {
   const output = path.join(root, 'artifacts/release');

@@ -238,7 +238,8 @@ These modules target power users who want to codify their ops experience. The co
 
 ```bash
 mkdir composeops && cd composeops
-curl -fsSL https://raw.githubusercontent.com/StanlySGY/ComposeOps/v1.6.1/deploy/compose.yml -o docker-compose.yml
+# Download the latest published release manifest with its pinned image version
+curl -fsSL https://github.com/StanlySGY/ComposeOps/releases/latest/download/compose.yml -o docker-compose.yml
 docker compose pull && docker compose up -d
 ```
 

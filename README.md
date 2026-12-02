@@ -263,8 +263,8 @@ ComposeOps 面向个人服务器上的 Compose 运维，重点是可审核的 AI
 
 ```bash
 mkdir composeops && cd composeops
-# 下载固定版本、无需源码构建的安装清单
-curl -fsSL https://raw.githubusercontent.com/StanlySGY/ComposeOps/v1.6.1/deploy/compose.yml -o docker-compose.yml
+# 下载最近一次正式发布的安装清单，镜像版本已固定
+curl -fsSL https://github.com/StanlySGY/ComposeOps/releases/latest/download/compose.yml -o docker-compose.yml
 docker compose pull && docker compose up -d
 ```
 
