@@ -96,6 +96,45 @@ async function collectCapacity() {
   return { status:'ready', scannedAt:Date.now(), durationMs:Date.now()-started, rootDisk:disks.find(d=>d.mountpoint==='/' && d.status==='ready') || null, disks, complete:mounts.length<=64 && disks.every(d=>d.status==='ready'), scope:'visible-host-mounts', source:'host-connector:/proc/self/mountinfo+stat', note:'挂载可能共用同一设备，容量不能直接累加。', readOnly:true };
 }
 
+// Inspect only named deployment archives. A deep scan of a dependency tree can
+// exhaust the directory budget before it reaches any release snapshots.
+export async function releaseBackupUsage(root) {
+  const flags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
+  const base = await open(root, flags);
+  const groups = { database: { count: 0, bytes: 0 }, volume: { count: 0, bytes: 0 } };
+  const days = new Map();
+  let complete = true, visited = 0;
+  const deadline = Date.now() + 1500;
+  try {
+    const rootDevice = (await base.stat()).dev;
+    const entries = await opendir(`/proc/self/fd/${base.fd}`);
+    for await (const entry of entries) {
+      if (++visited > 2048 || Date.now() > deadline) { complete = false; break; }
+      if (!entry.name.startsWith('deploy-') || !entry.isDirectory()) continue;
+      let dir;
+      try {
+        dir = await open(`/proc/self/fd/${base.fd}/${entry.name}`, flags);
+        if ((await dir.stat()).dev !== rootDevice) continue;
+        for (const [type, filename] of [['database', 'database-before.tar'], ['volume', 'data-volume-before.tar']]) {
+          let info;
+          try { info = await lstat(`/proc/self/fd/${dir.fd}/${filename}`); }
+          catch (error) { if (error.code !== 'ENOENT') complete = false; continue; }
+          if (!info.isFile() || info.nlink !== 1 || info.dev !== rootDevice) { complete = false; continue; }
+          const bytes = info.blocks * 512;
+          groups[type].count++;
+          groups[type].bytes += bytes;
+          const day = [info.mtime.getFullYear(), String(info.mtime.getMonth()+1).padStart(2,'0'), String(info.mtime.getDate()).padStart(2,'0')].join('-');
+          const row = days.get(day) || { day, count: 0, bytes: 0 };
+          row.count++; row.bytes += bytes;
+          days.set(day, row);
+        }
+      } catch { complete = false; }
+      finally { if (dir) await dir.close(); }
+    }
+  } finally { await base.close(); }
+  return { ...groups, complete, days: [...days.values()].sort((a,b) => b.day.localeCompare(a.day)).slice(0, 14) };
+}
+
 let pending;
 export function hostStorage() {
   if (pending) return pending;
@@ -122,16 +161,18 @@ export function hostStorage() {
     }
     // These independent inventories must not serialize their scan deadlines.
     // Keep directory traversal concurrency bounded while capacity remains usable.
-    const [, docker, capacity] = await Promise.all([
+    const [, docker, capacity, releaseBackups] = await Promise.all([
       Promise.all(Array.from({ length: 2 }, scanRoots)),
       readFile('/proc/self/mountinfo', 'utf8').then(text => collectDockerStoragePaths({ scanDirectory, mounts: parseStorageMounts(text) })),
       hostStorageCapacity().catch(() => ({ rootDisk: null, disks: [], complete: false })),
+      releaseBackupUsage(path.join(os.homedir(), ".local/state/composeops")).catch(() => null),
     ]);
     return {
       ...capacity,
       status: "ready",
       scannedAt: Date.now(),
       directories,
+      releaseBackups,
       docker,
       readOnly: true,
     };

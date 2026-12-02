@@ -327,7 +327,12 @@ export const api = {
   verifyVolumeBackup: (id) => request(`/ops/storage/volume-backups/${id}/verify`, { method: 'POST' }),
   deleteVolumeBackup: (id) => request(`/ops/storage/volume-backups/${id}`, { method: 'DELETE' }),
   volumeBackupDownloadUrl: (id) => `/api/v1/ops/storage/volume-backups/${id}/download`,
-  removeStorageResource: (kind, id, hostId) => request(`/ops/storage/resources/${kind}/${encodeURIComponent(id)}${hostId ? `?expectedHostId=${encodeURIComponent(hostId)}` : ''}`, { method: 'DELETE' }),
+  removeStorageResource: (kind, id, hostId, imageTag) => {
+    const query = new URLSearchParams();
+    if (hostId) query.set('expectedHostId', hostId);
+    if (imageTag) query.set('imageTag', imageTag);
+    return request(`/ops/storage/resources/${kind}/${encodeURIComponent(id)}?${query}`, { method: 'DELETE' });
+  },
   // app blueprints
   getBlueprints: () => request('/ops/blueprints'),
   streamBlueprintDeploy: (blueprintId, values, onFrame, signal, expectedHostId) => streamComposeControl(null, null, onFrame, '/ops/blueprints/deploy', { blueprintId, values, expectedHostId }, signal),

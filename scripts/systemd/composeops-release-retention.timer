@@ -1,0 +1,9 @@
+[Unit]
+Description=Check ComposeOps deployment backup retention hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

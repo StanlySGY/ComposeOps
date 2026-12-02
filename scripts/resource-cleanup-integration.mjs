@@ -38,7 +38,14 @@ try {
   assert.equal(inventory.images.find(row => row.id === imageId).inUse, false);
   assert.equal(inventory.networks.find(row => row.id === networkId).unused, true);
   assert.equal(inventory.volumes.find(row => row.name === name).orphan, true);
-  await removeDockerResource('image', imageId, false, inventory.hostId); imageId = null;
+  const alias = name + ':rollback';
+  docker('tag', imageId, alias);
+  await assert.rejects(removeDockerResource('image', imageId, false, inventory.hostId), /回滚/);
+  await assert.rejects(removeDockerResource('image', imageId, false, inventory.hostId, alias), /回滚/);
+  await removeDockerResource('image', imageId, false, inventory.hostId, name + ':test');
+  assert.deepEqual(JSON.parse(docker('image', 'inspect', alias))[0].RepoTags, [alias]);
+  docker('image', 'rm', alias); imageId = null;
+  steps.push('release tag removed independently, rollback tag still resolves to the original image');
   await removeDockerResource('network', networkId, false, inventory.hostId); networkId = null;
   await removeDockerResource('volume', name, false, inventory.hostId); volumeCreated = false;
   steps.push('unreferenced temporary resources deleted successfully by ID');
@@ -47,6 +54,6 @@ try {
   if (containerId) docker('rm', '-f', containerId);
   if (networkId) docker('network', 'rm', networkId);
   if (volumeCreated) docker('volume', 'rm', name);
-  if (imageId) docker('image', 'rm', imageId);
+  if (imageId) docker('image', 'rm', '-f', imageId);
   await rm(dir, { recursive: true, force: true });
 }

@@ -18,6 +18,7 @@ export function normalizeImage(image = {}, containers = []) {
   return {
     id: String(image.Id || ''),
     tags,
+    protectedTags: tags.filter(tag => /rollback|backup/i.test(tag)),
     size,
     created: image.Created ? Number(image.Created) * 1000 : null,
     containers: count,
@@ -132,14 +133,35 @@ export async function listDockerResources({ containers } = {}) {
  * DELETE /ops/storage/resources/:kind/:id:删除单个资源。
  * 默认不强制删除:列表加载后资源可能被新容器引用,由 Docker 拒绝删除可保护数据。
  */
-export async function removeDockerResource(kind, id, _force = false, expectedHostId) {
+export async function removeDockerResource(kind, id, _force = false, expectedHostId, imageTag) {
   if (expectedHostId && expectedHostId !== getActiveHost().id) {
     throw Object.assign(new Error('Docker 节点已切换，请刷新资源清单后重新确认'), { statusCode: 409, code: 'resource_host_changed' });
   }
   const docker = getActivityDocker();
   if (kind === 'image') {
-    const image = docker.getImage(id);
-    await image.remove({ force: false });
+    const conflict = message => Object.assign(new Error(message), { statusCode: 409 });
+    const [details, containers] = await Promise.all([
+      docker.getImage(id).inspect(), docker.listContainers({ all: true }),
+    ]);
+    const row = normalizeImage(details, containers);
+    if (row.inUse) throw conflict('镜像仍被容器引用，包括已停止的容器。');
+    if (imageTag) {
+      if (id !== row.id || !row.tags.includes(imageTag) || row.tags.length < 2)
+        throw conflict('标签已变化，请刷新后重新核对镜像及其标签。');
+      if (row.protectedTags.includes(imageTag)) throw conflict('回滚或备份标签受保护。');
+      const tagged = docker.getImage(imageTag);
+      if ((await tagged.inspect()).Id !== id) throw conflict('标签已指向另一个镜像，请刷新清单。');
+      await tagged.remove({ force: false });
+      return { kind, id, untagged: imageTag };
+    }
+    if (row.protectedTags.length) throw conflict('镜像含受保护的回滚或备份标签，可在镜像页单独移除其他标签。');
+    if (row.tags.length > 1) throw conflict('此镜像有多个标签，请在镜像页选择要移除的标签。');
+    try {
+      await docker.getImage(row.id).remove({ force: false });
+    } catch (error) {
+      if (error.statusCode === 409) throw conflict('Docker 拒绝删除，镜像存在引用或依赖。请检查关联容器、标签和子镜像。');
+      throw error;
+    }
     return { kind, id, removed: true };
   }
   if (kind === 'volume') {

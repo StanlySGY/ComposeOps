@@ -7,7 +7,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 const ARCHIVE = 'database-before.tar';
-const META = ['database-before.sha256', 'deployment-result.json', 'release-method.json'];
+const DEPLOY_DIR = /^deploy-(?:\d{8}-[a-zA-Z0-9-]+|[a-zA-Z0-9-]+-\d{8})$/;
 const MAX_PLAN_AGE = 60 * 60 * 1000;
 const hash = value => createHash('sha256').update(value).digest('hex');
 const identity = info => ({ dev: info.dev, ino: info.ino, size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs });
@@ -43,20 +43,33 @@ function inventory(root) {
   if (entries.length > 10000) fail('目录条目过多，请缩小发布资料范围');
   const records = [], skipped = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!/^deploy-\d{8}-[a-zA-Z0-9-]+$/.test(entry.name)) continue;
+    if (!DEPLOY_DIR.test(entry.name)) continue;
     const directory = path.join(root, entry.name);
     try {
       if (!entry.isDirectory() || fs.realpathSync(directory) !== directory) fail('不是普通发布目录');
       if (fs.existsSync(path.join(directory, '.deploying'))) fail('发布尚未完成');
       const pinned = fs.existsSync(path.join(directory, '.retain'));
       const info = regular(path.join(directory, ARCHIVE));
-      const meta = Object.fromEntries(META.map(name => [name, metadata(path.join(directory, name))]));
-      const result = JSON.parse(meta['deployment-result.json'].text), method = JSON.parse(meta['release-method.json'].text);
-      if (result.healthy !== true || !/^[0-9a-f]{40}$/.test(result.revision || '') || result.revision !== (method.revision || method.sourceRevision)) fail('缺少匹配的成功发布凭据');
+      const meta = Object.fromEntries(['database-before.sha256', 'deployment-result.json'].map(name => [name, metadata(path.join(directory, name))]));
+      const result = JSON.parse(meta['deployment-result.json'].text);
+      const methodPath = path.join(directory, 'release-method.json');
+      if (!/^[0-9a-f]{40}$/.test(result.revision || '')) fail('缺少发布版本');
+      if (fs.lstatSync(methodPath, { throwIfNoEntry: false })) {
+        meta['release-method.json'] = metadata(methodPath);
+        const method = JSON.parse(meta['release-method.json'].text);
+        const healthy = result.healthy === true || (result.healthy == null && result.health === 'healthy' && result.staticAssetMatches === true && result.businessContainersUnchanged === true);
+        if (!healthy || result.revision !== (method.revision || method.sourceRevision)) fail('缺少匹配的成功发布凭据');
+      } else {
+        meta['deployment-stage.json'] = metadata(path.join(directory, 'deployment-stage.json'));
+        const stage = JSON.parse(meta['deployment-stage.json'].text);
+        if (stage.stage !== 'deployed' || result.healthy !== true || result.encryptedDatabaseReadable !== true ||
+            stage.revision !== result.revision || !/^sha256:[a-f0-9]{64}$/.test(stage.image) || stage.image !== result.image)
+          fail('旧版部署阶段与验收记录不匹配');
+      }
       const checksum = /^([a-f0-9]{64})\s+\*?database-before\.tar\s*$/.exec(meta['database-before.sha256'].text);
       if (!checksum || info.size === 0) fail('备份校验记录无效');
       records.push({ directory: entry.name, file: `${entry.name}/${ARCHIVE}`, ...identity(info), sha256: checksum[1], revision: result.revision,
-        pinned, directoryIdentity: rootIdentity(directory), metadata: Object.fromEntries(META.map(name => [name, meta[name].digest])) });
+        pinned, directoryIdentity: rootIdentity(directory), metadata: Object.fromEntries(Object.keys(meta).map(name => [name, meta[name].digest])) });
     } catch (error) { skipped.push({ directory: entry.name, reason: error.code === 'ENOENT' ? '无完整数据库发布备份' : error.message }); }
   }
   return { records: records.sort((a, b) => b.mtimeMs - a.mtimeMs || a.file.localeCompare(b.file)), skipped };
@@ -122,7 +135,7 @@ export async function applyRetention(plan, now = Date.now()) {
       if (!same(rootIdentity(plan.root), plan.rootIdentity) || !same(rootIdentity(directory), row.directoryIdentity)
         || fs.existsSync(path.join(directory, '.retain')) || fs.existsSync(path.join(directory, '.deploying'))
         || !same(identity(regular(file)), identity(row))) fail('删除前身份或保留标记变化，已停止后续清理');
-      for (const name of META) if (metadata(path.join(directory, name)).digest !== row.metadata[name]) fail('删除前发布凭据变化，已停止后续清理');
+      for (const name of Object.keys(row.metadata)) if (metadata(path.join(directory, name)).digest !== row.metadata[name]) fail('删除前发布凭据变化，已停止后续清理');
       record({ event: 'delete_intent', file: row.file, bytes: row.size, sha256: row.sha256 });
       fs.unlinkSync(file);
       result.deleted.push(row.file); result.reclaimedBytes += row.size;
@@ -135,21 +148,27 @@ export async function applyRetention(plan, now = Date.now()) {
 
 async function main(args) {
   if (args.includes('--help')) {
-    console.log('预览: node scripts/release-retention.mjs --root=/outside/releases --plan=/outside/plan.json [--keep=2] [--min-age-hours=168]\n执行: node scripts/release-retention.mjs --apply=/outside/plan.json\n只处理成功发布目录的 database-before.tar；保留最新两份并校验 SHA-256，.retain 可固定保留。');
+    console.log('预览: node scripts/release-retention.mjs --root=/outside/releases --plan=/outside/plan.json [--keep=2] [--min-age-hours=168]\n执行: node scripts/release-retention.mjs --apply=/outside/plan.json\n定时轮换: node scripts/release-retention.mjs --rotate=/outside/releases [--keep=2] [--min-age-hours=168]');
     return;
   }
   const options = {};
   for (const arg of args) {
-    const match = /^--(root|plan|keep|min-age-hours|apply)=(.+)$/.exec(arg);
+    const match = /^--(root|plan|keep|min-age-hours|apply|rotate)=(.+)$/.exec(arg);
     if (!match || Object.hasOwn(options, match[1])) fail('参数无效或重复；使用 --help 查看用法');
     options[match[1]] = match[2];
   }
-  if (options.apply) {
+  const policy = { keep: options.keep === undefined ? 2 : Number(options.keep), minAgeHours: options['min-age-hours'] === undefined ? 168 : Number(options['min-age-hours']) };
+  if (options.rotate) {
+    if (options.apply || options.root || options.plan) fail('--rotate 仅接受保留策略参数');
+    const plan = planRetention(options.rotate, policy);
+    const result = plan.candidates.length ? await applyRetention(plan) : { deleted: [], reclaimedBytes: 0 };
+    console.log(JSON.stringify({ ...result, retained: plan.retained.length, skipped: plan.skipped.length }));
+  } else if (options.apply) {
     if (Object.keys(options).length !== 1) fail('--apply 不能混用预览参数');
     console.log(JSON.stringify(await applyRetention(JSON.parse(metadata(options.apply).text)), null, 2));
   } else {
     if (!options.root || !options.plan) fail('请指定 --root 与 --plan；默认只预览');
-    const plan = planRetention(options.root, { keep: options.keep === undefined ? 2 : Number(options.keep), minAgeHours: options['min-age-hours'] === undefined ? 168 : Number(options['min-age-hours']) });
+    const plan = planRetention(options.root, policy);
     fs.writeFileSync(options.plan, JSON.stringify(plan, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
     console.log(JSON.stringify({ plan: options.plan, fingerprint: plan.fingerprint, candidates: plan.candidates.map(row => row.file), candidateBytes: plan.candidateBytes, retained: plan.retained.map(row => ({ file: row.file, reason: row.reason })), skipped: plan.skipped }, null, 2));
   }

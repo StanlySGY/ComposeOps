@@ -59,8 +59,8 @@
               <td class="resource-name"><button class="resource-detail-link" :aria-label="tUi(&quot;查看资源 {0}&quot;, [row.primary])" @click="detailRow = row">{{ row.primary }}</button><p class="mt-1 truncate text-[11px] text-surface-400" :title="row.secondary">{{ row.secondary }}</p></td>
               <td class="resource-status"><StatusBadge :status="row.statusValue" :label="tUi(row.statusLabel)" /></td>
               <td class="resource-created text-xs text-surface-400" :data-label='tUi("创建")'>{{ formatTime(row.createdAt) }}</td>
-              <td class="resource-size whitespace-nowrap font-mono text-xs" :data-label="activeTab === 'networks' ? tUi(&quot;驱动&quot;) : tUi(&quot;大小&quot;)">{{ activeTab === 'networks' ? row.driver : formatBytes(row.size) }}</td>
-              <td class="resource-actions text-right"><button v-if="row.deletable" class="btn-ghost btn-sm text-status-error" :disabled="busy || selected.length > 0 || loading" :aria-label="tUi(&quot;删除资源 {0}&quot;, [row.primary])" @click="prepareRemoval([row])"><Trash2 class="h-3.5 w-3.5" />{{ tUi("删除") }}</button><span v-else class="text-xs text-surface-400">{{ tUi(row.undeletableReason) }}</span></td>
+              <td class="resource-size whitespace-nowrap font-mono text-xs" :data-label="activeTab === 'networks' ? tUi(&quot;驱动&quot;) : tUi(&quot;大小&quot;)">{{ activeTab === 'networks' ? row.driver : formatBytes(row.size) }}<small v-if="row.imageTag" class="block text-muted">{{ tUi('共享镜像大小') }}</small></td>
+              <td class="resource-actions text-right"><button v-if="row.deletable" class="btn-ghost btn-sm text-status-error" :disabled="busy || selected.length > 0 || loading" :aria-label="tUi(&quot;删除资源 {0}&quot;, [row.primary])" @click="prepareRemoval([row])"><Trash2 class="h-3.5 w-3.5" />{{ tUi(row.imageTag ? "移除标签" : "删除") }}</button><span v-else class="text-xs text-surface-400">{{ tUi(row.undeletableReason) }}</span></td>
             </tr></tbody>
           </table>
         </div>
@@ -74,6 +74,7 @@
     </section>
 
     <ConfirmDialog :show="!!removalPlan" :title="removalPlan?.rows.length > 1 ? tUi(&quot;批量删除资源&quot;) : tUi(&quot;删除资源&quot;)" :message="tUi(&quot;确认从 {0} 删除以下 {1} 项资源？删除后无法恢复。&quot;, [removalPlan?.hostName || '', removalPlan?.rows.length || 0])" tone="danger" :busy="busy" :confirm-text='tUi("确认删除")' size-class="sm:max-w-xl" @confirm="performRemoval" @cancel="removalPlan = null">
+      <p v-if="removalPlan?.rows.some(row => row.imageTag)" class="text-xs text-status-warn">{{ tUi('共享镜像只移除所选标签。其他标签和镜像层会保留。') }}</p>
       <label v-if="removalPlan?.kind === 'volume'" class="form-grid-label"><span>{{ tUi('逐行输入需要删除的数据卷名称') }}</span><textarea v-model="volumeNames" class="input" :aria-label="tUi('数据卷删除确认')"></textarea></label>
       <p v-if="removalPlan?.kind === 'volume'" class="text-xs text-status-warn">{{ tUi("这会永久删除卷中的数据。未被引用不代表数据不再需要。") }}</p>
       <ul class="my-3 max-h-56 space-y-2 overflow-y-auto rounded-lg border border-surface-700 p-3" :aria-label='tUi("待删除资源")'>
@@ -140,10 +141,21 @@ const summaryCards = computed(() => [
 const statusOptions = computed(() => activeTab.value === 'images' ? [{ value: 'dangling', label: '悬空镜像' }, { value: 'inUse', label: '使用中' }, { value: 'unused', label: '未使用（有标签）' }] : activeTab.value === 'volumes' ? [{ value: 'referenced', label: '被引用' }] : [{ value: 'builtin', label: 'Docker 内置' }, { value: 'attached', label: '被引用' }]);
 const rows = computed(() => {
   let result;
-  if (activeTab.value === 'images') result = (data.value?.images || []).map(img => ({
-    key: `image:${img.id}`, id: img.id, primary: img.tags[0] || img.id.replace(/^sha256:/, '').slice(0, 12), secondary: img.tags.length > 1 ? `另有 ${img.tags.length - 1} 个标签 · ${img.id}` : img.id,
-    extra: img.tags.join('\n'), statusLabel: img.inUse ? `被 ${img.containers} 个容器引用` : img.dangling ? '悬空' : '未使用', statusValue: img.inUse ? 'inUse' : img.dangling ? 'dangling' : 'unused', size: img.size, createdAt: img.created, deletable: !img.inUse, undeletableReason: '被容器引用',
-  }));
+  if (activeTab.value === 'images') result = (data.value?.images || []).flatMap(img => {
+    const shared = img.tags.length > 1;
+    return (img.tags.length ? img.tags : ['']).map(tag => {
+      const protectedTag = img.protectedTags?.includes(tag);
+      return {
+        key: JSON.stringify([img.id, tag]), id: img.id, imageTag: shared ? tag : null,
+        primary: tag || img.id.replace(/^sha256:/, '').slice(0, 12),
+        secondary: shared ? tUi('共 {0} 个标签共享此镜像 · {1}', [img.tags.length, img.id]) : img.id,
+        extra: img.tags.join('\n'), statusLabel: img.inUse ? `被 ${img.containers} 个容器引用` : protectedTag ? '回滚或备份标签受保护' : img.dangling ? '悬空' : '未使用',
+        statusValue: img.inUse ? 'inUse' : img.dangling ? 'dangling' : 'unused',
+        size: img.size, createdAt: img.created, deletable: !img.inUse && !protectedTag,
+        undeletableReason: protectedTag ? '受保护' : '被容器引用',
+      };
+    });
+  });
   else if (activeTab.value === 'volumes') result = (data.value?.volumes || []).map(vol => ({
     key: `volume:${vol.name}`, id: vol.name, primary: vol.name, secondary: `${vol.driver} · ${vol.scope}`, extra: vol.mountpoint, statusLabel: vol.orphan ? '未引用' : `被 ${vol.refCount} 个容器引用`, statusValue: vol.orphan ? 'orphan' : 'referenced', size: vol.size, createdAt: vol.createdAt, deletable: vol.orphan, undeletableReason: '被容器挂载',
   }));
@@ -206,7 +218,7 @@ async function prepareRemoval(targets) {
     try {
       const snapshot=await api.getStorageOverview(hostId);
       const chosen=targets.map(target=>{const row=snapshot.volumes.find(r=>r.name===target.id);if(!row)throw Error('资源已变化，请重新扫描');return{kind:'volume',id:row.name,identity:row.identity};});
-      const preview=await api.previewStorageCleanup({hostId,revision:snapshot.revision,targets:chosen});
+      const preview=await api.previewStorageCleanup({hostId,revision:snapshot.revision,scanVersion:snapshot.scanVersion,scannedAt:snapshot.scannedAt,targets:chosen});
       if(epoch===contextGeneration&&active){volumeNames.value='';removalPlan.value={kind:'volume',hostId,hostName:data.value.hostName,generation:epoch,rows:targets,preview,requestId:crypto.randomUUID()};}
     }catch(e){if(epoch===contextGeneration)error.value=e.message;}finally{if(epoch===contextGeneration)busy.value=false;}
     return;
@@ -226,6 +238,7 @@ async function performRemoval() {
   busy.value = true;
   failures.value = [];
   let succeeded = 0;
+  let untagged = 0;
   const failed = [];
   batchProgress.value = { total: plan.rows.length, done: 0, current: '' };
   try {
@@ -233,8 +246,14 @@ async function performRemoval() {
       if (!active || contextGeneration !== plan.generation) break;
       batchProgress.value.current = row.primary;
       try {
-        await api.removeStorageResource(plan.kind, row.id, plan.hostId);
+        if (row.imageTag) {
+          await api.removeStorageResource(plan.kind, row.id, plan.hostId, row.imageTag);
+          untagged++;
+        } else {
+          await api.removeStorageResource(plan.kind, row.id, plan.hostId);
+        }
         succeeded++;
+        if (!active || contextGeneration !== plan.generation) break;
         selected.value = selected.value.filter(key => key !== row.key);
       } catch (e) {
         if (!active || contextGeneration !== plan.generation) break;
@@ -252,7 +271,7 @@ async function performRemoval() {
       await refresh();
       if (active && contextGeneration === plan.generation) {
         failures.value = failed;
-        toast.info(`已删除 ${succeeded} 项资源${failed.length ? `，${failed.length} 项未完成` : ''}（${plan.hostName}）。`);
+        toast.info(`已删除 ${succeeded - untagged} 项资源${untagged ? `，已移除 ${untagged} 个标签` : ''}${failed.length ? `，${failed.length} 项未完成` : ''}（${plan.hostName}）。`);
       }
     }
   } finally { busy.value = false; }

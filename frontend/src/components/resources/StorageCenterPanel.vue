@@ -134,6 +134,22 @@
         <p v-if="!paths.length" class="notice">{{ tUi('没有可见的服务挂载。') }}</p>
       </div>
       <div v-else-if="view === 'directories'" class="storage-list">
+        <article v-if="data.native?.releaseBackups" class="storage-item">
+          <div>
+            <strong>{{ tUi('ComposeOps 发版备份') }}</strong>
+            <p v-if="!data.native.releaseBackups.complete">{{ tUi('部分统计') }}</p>
+            <p>{{ tUi('数据库快照 {0} 份 · {1}', [data.native.releaseBackups.database.count, bytes(data.native.releaseBackups.database.bytes)]) }}</p>
+            <p>{{ tUi('完整卷归档 {0} 份 · {1}', [data.native.releaseBackups.volume.count, bytes(data.native.releaseBackups.volume.bytes)]) }}</p>
+            <details v-if="data.native.releaseBackups.days.length">
+              <summary class="text-link">{{ tUi('按日期查看现存备份') }}</summary>
+              <p v-for="day in data.native.releaseBackups.days" :key="day.day">{{ day.day }} · {{ tUi('{0} 份', [day.count]) }} · {{ bytes(day.bytes) }}</p>
+            </details>
+          </div>
+        </article>
+        <details v-if="largestWritable.length" class="notice">
+          <summary class="text-link">{{ tUi('容器可写层占用排行') }}</summary>
+          <p v-for="item in largestWritable" :key="item.containerId">{{ item.name }} · {{ item.state }} · {{ bytes(item.writableBytes) }}</p>
+        </details>
         <p v-if="data.native?.docker?.dockerRoot" class="notice">{{ tUi('Docker 数据目录') }} · {{ data.native.docker.dockerRoot }}<br />{{ tUi('目录与 Docker 分类可能重叠，不应累加。日志仅统计当前文件，不包含轮转归档。') }}</p>
         <article v-for="log in storageLogs" :key="log.containerId" class="storage-item"><div><strong>{{ log.name || log.containerId.slice(0,12) }}</strong><p>{{ tUi('容器日志') }} · {{ log.driver }} · {{ tUi('持久数据，禁止自动清理') }}</p></div><span>{{ log.state === 'ready' ? bytes(log.bytes) : tUi(storageStateLabel(log.state)) }}</span></article>
         <p v-if="data.native?.docker" class="text-xs text-muted">{{ tUi('本次检查 {0} / {1} 个容器日志；未覆盖部分保持未知。', [data.native.docker.logs?.length || 0, data.native.docker.containerCount || 0]) }}</p>
@@ -314,6 +330,7 @@ const storageMetrics = computed(() => [
   if (metric.key === 'containers' && data.value?.containerState === 'ready') return {...metric, state:'ready', bytes:data.value.containers.reduce((n,c)=>n+c.writableBytes,0)};
   return {...metric,state,bytes:section?.total,knownBytes:section?.knownBytes};
 }));
+const largestWritable = computed(() => (data.value?.containers || []).filter(row => row.writableBytes > 0).sort((a,b) => b.writableBytes - a.writableBytes).slice(0, 10));
 const storageLogs = computed(() => data.value?.engineId && data.value?.native?.docker?.engineId === data.value.engineId ? (data.value.native.docker.logs || []).map(log => ({...log,name:data.value.containers.find(c=>c.containerId===log.containerId)?.name})) : []);
 const recommendations = computed(() => (data.value?.recommendations || []).slice(0, 200));
 const paths = computed(() =>

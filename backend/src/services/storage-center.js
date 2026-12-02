@@ -35,7 +35,7 @@ export function resourceIdentity(kind, resource) {
     created: resource.created || resource.createdAt,
     driver: resource.driver,
     mountpoint: resource.mountpoint,
-    tags: resource.tags || [],
+    tags: [...(resource.tags || [])].sort(),
   });
 }
 export function storageRisk(kind, resource) {
@@ -54,9 +54,11 @@ export function storageRisk(kind, resource) {
     return {
       level: resource.dangling ? "safe" : "confirm",
       automatic: false,
-      protected: resource.inUse || (resource.tags || []).some(tag => /rollback|backup/i.test(tag)),
+      protected: resource.inUse || resource.tags?.length > 1 || (resource.tags || []).some(tag => /rollback|backup/i.test(tag)),
       reason: (resource.tags || []).some(tag => /rollback|backup/i.test(tag))
         ? "包含回滚或备份标签，保留用于恢复。"
+        : resource.tags?.length > 1
+        ? "镜像拥有多个标签，请在镜像页逐项核对。"
         : resource.inUse
         ? "仍被容器引用，包括停止的容器。"
         : "删除后再次使用需要重新拉取；共享层释放量可能低于镜像大小。",

@@ -96,3 +96,19 @@ test('symlinked roots and deployment directories are never traversed', t => {
   const plan = planRetention(root); assert.equal(plan.candidates.length, 2);
   assert.ok(plan.skipped.some(row => row.directory.endsWith('-alias')));
 });
+
+test('legacy suffix-date deployments need matching deployed image and revision evidence', async t => {
+  const { root, directories } = fixture(t);
+  const legacy = path.join(root, 'deploy-stage-one-20261128');
+  fs.renameSync(directories[0], legacy);
+  fs.unlinkSync(path.join(legacy, 'release-method.json'));
+  const receipt = { healthy: true, encryptedDatabaseReadable: true, revision: '0'.repeat(40), image: 'sha256:' + '1'.repeat(64) };
+  fs.writeFileSync(path.join(legacy, 'deployment-result.json'), JSON.stringify(receipt));
+  const stage = path.join(legacy, 'deployment-stage.json');
+  fs.writeFileSync(stage, JSON.stringify({ ...receipt, stage: 'deployed' }));
+  const plan = planRetention(root);
+  assert.ok(plan.candidates.some(row => row.directory === path.basename(legacy)));
+  fs.writeFileSync(stage, JSON.stringify({ ...receipt, stage: 'deployed', image: 'sha256:' + '2'.repeat(64) }));
+  assert.ok(planRetention(root).skipped.some(row => row.directory === path.basename(legacy)));
+  await assert.rejects(applyRetention(plan), /变化/);
+});

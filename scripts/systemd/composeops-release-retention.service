@@ -1,0 +1,10 @@
+[Unit]
+Description=Rotate verified ComposeOps deployment database backups
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env node %h/.local/lib/composeops-retention/release-retention.mjs --rotate=%h/.local/state/composeops --keep=2 --min-age-hours=0
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes

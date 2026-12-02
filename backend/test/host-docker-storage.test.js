@@ -22,3 +22,19 @@ test('unavailable Engine and omitted scan coverage remain explicit',async()=>{
  const result=await collectDockerStoragePaths({read:async p=>p==='/info'?{ID:'fixture'}:[{Id:'a'.repeat(64),Mounts:[{Type:'bind',Source:'/tmp/fixture'}]}],scanDirectory,mounts:[],maxPaths:0,maxLogs:0});
  assert.equal(result.bindMounts[0].state,'unknown');assert.equal(result.bindMounts[0].bytes,null);assert.equal(result.complete,false);
 });
+
+test('release archive attribution counts exact files and never follows links', async t => {
+  const { releaseBackupUsage } = await import('../../scripts/service-host/storage.mjs');
+  const root = await mkdtemp(path.join(os.tmpdir(), 'release-usage-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = path.join(root, 'deploy-legacy-20261128');
+  await mkdir(dir);
+  await writeFile(path.join(dir, 'database-before.tar'), 'fixture');
+  await symlink(path.join(dir, 'database-before.tar'), path.join(dir, 'data-volume-before.tar'));
+  await symlink(dir, path.join(root, 'deploy-alias'));
+  const report = await releaseBackupUsage(root);
+  assert.equal(report.database.count, 1);
+  assert.equal(report.volume.count, 0);
+  assert.equal(report.days[0].bytes, report.database.bytes);
+  assert.equal(report.complete, false);
+});

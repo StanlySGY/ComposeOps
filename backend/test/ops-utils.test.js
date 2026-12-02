@@ -176,7 +176,7 @@ test('docker-resources: 即使调用方传 force=true,镜像与数据卷也不�
   const originalGetVolume = docker.getVolume;
   const originalListContainers = docker.listContainers;
   const calls = [];
-  docker.getImage = (id) => ({ remove: async (options) => calls.push(['image', id, options]) });
+  docker.getImage = (id) => ({ inspect: async () => ({ Id: id }), remove: async (options) => calls.push(['image', id, options]) });
   docker.getVolume = (id) => ({ remove: async (options) => calls.push(['volume', id, options]) });
   docker.listContainers = async () => [];
   try {

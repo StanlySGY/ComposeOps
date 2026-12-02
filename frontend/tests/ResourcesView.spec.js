@@ -33,15 +33,27 @@ beforeEach(() => { for (const mock of [api.getStorageOverview, api.previewStorag
 afterEach(() => { wrapper?.unmount(); wrapper = null; useToastStore().clear(); vi.useRealTimers(); document.body.innerHTML = ''; });
 
 describe('resource cleanup workflow', () => {
+  it('removes the reviewed release tag and displays the protected rollback alias', async () => {
+    const current = inventory();
+    current.images[0].tags.push('alpha:rollback');
+    current.images[0].protectedTags = ['alpha:rollback'];
+    api.getStorageResources.mockResolvedValue(current);
+    await start();
+    expect(wrapper.find('[aria-label="删除资源 alpha:rollback"]').exists()).toBe(false);
+    await wrapper.get('[aria-label="删除资源 alpha:old"]').trigger('click');
+    expect(wrapper.get('[role="dialog"]').text()).toContain('其他标签和镜像层会保留');
+    await button('确认删除').trigger('click'); await flushPromises();
+    expect(api.removeStorageResource).toHaveBeenCalledWith('image', 'sha256:alpha', 'local', 'alpha:old');
+  });
   it('volume deletion uses a fixed preview and individual name confirmation, never the legacy delete route', async () => {
     const current = inventory(); current.volumes = [{name:'fixture-data', driver:'local', scope:'local', orphan:true}];
     api.getStorageResources.mockResolvedValue(current);
-    api.getStorageOverview.mockResolvedValue({ revision:'revision', volumes:[{name:'fixture-data',identity:'identity'}] });
+    api.getStorageOverview.mockResolvedValue({ revision:'revision', scanVersion:'scan', scannedAt:123, volumes:[{name:'fixture-data',identity:'identity'}] });
     api.previewStorageCleanup.mockResolvedValue({id:'plan',fingerprint:'fingerprint'});
     api.executeStorageCleanup.mockResolvedValue({status:'unknown'});
     await start(); await wrapper.get('#resources-tab-volumes').trigger('click'); await flushPromises();
     await wrapper.get('[aria-label="删除资源 fixture-data"]').trigger('click'); await flushPromises();
-    expect(api.previewStorageCleanup).toHaveBeenCalledWith({hostId:'local',revision:'revision',targets:[{kind:'volume',id:'fixture-data',identity:'identity'}]});
+    expect(api.previewStorageCleanup).toHaveBeenCalledWith({hostId:'local',revision:'revision',scanVersion:'scan',scannedAt:123,targets:[{kind:'volume',id:'fixture-data',identity:'identity'}]});
     expect(api.executeStorageCleanup).not.toHaveBeenCalled();
     await wrapper.get('[aria-label="数据卷删除确认"]').setValue('fixture-data');
     await button('确认删除').trigger('click'); await flushPromises();
