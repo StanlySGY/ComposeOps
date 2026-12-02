@@ -12,6 +12,23 @@ function observe(page) {
   });
   return { errors, network };
 }
+test('离线服务目录支持收藏、详情和该服务的日志', async ({ page }) => {
+  const { errors, network } = observe(page);
+  await page.goto('./#/service-platform');
+  const title = page.getByRole('button', { name: 'wiki-api', exact: true }).first();
+  await expect(title).toBeVisible();
+  const favorite = page.getByRole('button', { name: '收藏 wiki-api', exact: true }).first();
+  await favorite.click();
+  await expect(page.getByRole('button', { name: '取消收藏 wiki-api', exact: true }).first()).toHaveAttribute('aria-pressed', 'true');
+  await title.click();
+  const detail = page.locator('.service-detail');
+  await expect(detail).toBeVisible();
+  await detail.getByRole('tab', { name: '日志' }).click();
+  await expect(detail.locator('.log-output')).toContainText('Starting wiki-api');
+  expect(errors).toEqual([]);
+  expect(network).toEqual([]);
+});
+
 const routes = {
   dashboard: '运维总览', services: '服务总览', compose: 'Compose 配置', logs: '实时日志', agent: 'AI 智能运维 Agent',
   shell: '容器终端', monitor: '实时监控', resources: '存储管理', settings: '设置', topology: '服务拓扑中心', events: '事件中心',

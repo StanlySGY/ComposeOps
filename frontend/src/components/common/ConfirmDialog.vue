@@ -14,7 +14,7 @@
     </div>
     <template #footer>
       <button class="btn-ghost" :disabled="busy" @click="emit('cancel')">{{ tUi(cancelText) }}</button>
-      <button class="btn" :class="tone.btn" :disabled="busy" @click="$emit('confirm')">
+      <button class="btn" :class="tone.btn" :disabled="busy || confirmDisabled" @click="$emit('confirm')">
         <Loader2 v-if="busy" class="h-4 w-4 animate-spin" />
         <component v-else :is="tone.icon" class="h-4 w-4" />
         {{ tUi(confirmText) }}
@@ -40,6 +40,7 @@ const props = defineProps({
   cancelText: { type: String, default: '取消' },
   sizeClass: { type: String, default: 'sm:max-w-md' },
   busy: { type: Boolean, default: false },
+  confirmDisabled: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['confirm', 'cancel']);

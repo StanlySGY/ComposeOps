@@ -7,8 +7,29 @@ import { parseStat, ownerFor, safeCommand, ProcessAdapter } from '../../scripts/
 import { validateDefinition, quote } from '../../scripts/service-host/managed.mjs';
 import { validateUnit, SystemdAdapter } from '../../scripts/service-host/systemd.mjs';
 import { parsePorts } from '../../scripts/service-host/server.mjs';
+import { OptionalAdapters } from '../../scripts/service-host/optional.mjs';
+
 import { validateHealth, checkHealth } from '../../scripts/service-host/health.mjs';
 import { splitId, entity, run, redact } from '../../scripts/service-host/common.mjs';
+test('PM2 only offers actions valid for the live state and never starts an online service', async () => {
+  const adapter = new OptionalAdapters({ allowedPm2: ['worker'] });
+  const row = { pm_id: 1, name: 'worker', pid: 123, pm2_env: { status: 'stopped' } };
+  const calls = [];
+  adapter.pm2 = async (action = 'list') => { calls.push(action); return [row]; };
+  const service = async () => (await adapter.discover()).services[0];
+  const stopped = await service();
+  assert.equal(stopped.capabilities.start, true);
+  row.pm2_env.status = 'online';
+  assert.equal((await service()).capabilities.start, false);
+  await assert.rejects(adapter.action(stopped, 'start'), /状态不支持/);
+  assert.ok(calls.every(action => action === 'list'));
+  for (const state of ['launching', 'waiting restart', 'stopping', 'undocumented']) {
+    row.pm2_env.status = state;
+    const current = await service();
+    assert.equal(current.status, state === 'undocumented' ? 'unknown' : 'transitioning');
+    assert.equal(current.capabilities.start || current.capabilities.stop || current.capabilities.restart, false);
+  }
+});
 test('native ownership deduplicates Docker and systemd processes', () => {
   const units = [
     {

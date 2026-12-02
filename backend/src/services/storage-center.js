@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import db, {
   getSetting,
   setSetting,
-  listVolumeBackups,
+  listHostVolumeBackups,
   addOperation,
 } from "../lib/db.js";
 import {
@@ -172,8 +172,7 @@ export async function storageOverview(hostId = "local") {
         readOnly: !m.RW,
       });
     }
-  const backups = listVolumeBackups()
-    .filter((b) => (b.host || "local") === hostId)
+  const backups = listHostVolumeBackups(hostId)
     .map((b) => ({
       id: b.id,
       projectId: b.projectId,
@@ -287,13 +286,12 @@ const read = (key) => {
   return value ? JSON.parse(value) : null;
 };
 const save = (key, value) => setSetting(prefix + key, JSON.stringify(value));
-export const storageHistory = () =>
-  db
-    .prepare(
-      "SELECT value FROM settings WHERE key LIKE 'storage-center.run.%' ORDER BY rowid DESC LIMIT 100",
-    )
-    .all()
-    .map((row) => JSON.parse(row.value));
+export function storageHistory(hostId) {
+  const filter = hostId ? " AND json_extract(value, '$.hostId') = ?" : "";
+  const query = db.prepare("SELECT value FROM settings WHERE key LIKE 'storage-center.run.%'" +
+    filter + " ORDER BY rowid DESC LIMIT 100");
+  return (hostId ? query.all(hostId) : query.all()).map(row => JSON.parse(row.value));
+}
 async function inspectCleanupTarget(hostId, target) {
   const revision = hostConnectionRevision(hostId),
     docker = getDockerForHost(hostId);
@@ -376,6 +374,12 @@ export function createStorageManager(overrides = {}) {
       if (!["outcome_unknown", "unverified"].includes(record.status))
         return record;
       const snapshot = await deps.overview(record.hostId);
+      const origin = record.engineId ? record : deps.read("plan." + record.planId);
+      if (!origin?.engineId || snapshot.hostId !== record.hostId || snapshot.engineId !== origin.engineId)
+        throw fail("当前 Docker Engine 与原清理记录不匹配，请连接原引擎后核对", 409);
+      // Two reviewers may have scanned concurrently. Preserve the first completed review.
+      const latest = deps.read("run." + input.requestId);
+      if (!["outcome_unknown", "unverified"].includes(latest.status)) return latest;
       const next = {
         ...record,
         status: "reconciled_unknown",
@@ -395,9 +399,11 @@ export function createStorageManager(overrides = {}) {
           .map((t) => ({ kind: t.kind, id: t.id })),
         canReplay: false,
       };
-      deps.save("run." + input.requestId, next);
-      if (deps.read("uncertain." + record.hostId) === input.requestId)
-        deps.save("uncertain." + record.hostId, null);
+      db.transaction(() => {
+        deps.save("run." + input.requestId, next);
+        if (deps.read("uncertain." + record.hostId) === input.requestId)
+          deps.save("uncertain." + record.hostId, null);
+      })();
       return next;
     },
     async preview(input) {
@@ -410,6 +416,7 @@ export function createStorageManager(overrides = {}) {
       )
         throw fail("请选择 1 至 100 个不同清理目标");
       const snapshot = await deps.overview(input.hostId);
+      if (!snapshot.engineId) throw fail("无法确认 Docker Engine 身份，请重新扫描", 409);
       if (snapshot.scannedAt && (!Number.isFinite(input.scannedAt) || Date.now()-input.scannedAt > 300000 || input.scannedAt>Date.now()+5000)) throw fail('存储扫描已过期，请重新扫描',409);
       const scanVersion = snapshot.scanVersion || storageScanVersion(snapshot);
       if (input.scanVersion !== scanVersion) throw fail('存储扫描已变化，请刷新清单后重新预览', 409);
@@ -445,10 +452,7 @@ export function createStorageManager(overrides = {}) {
         createdAt: Date.now(),
         expiresAt: Date.now() + 300000,
         targets,
-        estimatedBytes: targets.reduce(
-          (n, r) => n + (r.estimatedBytes || 0),
-          0,
-        ),
+          estimatedBytes: null,
         highRisk: targets.some((r) => r.risk.level === "high"),
       };
       plan.fingerprint = hash(plan);
@@ -502,16 +506,17 @@ export function createStorageManager(overrides = {}) {
       try {
         const before = await deps.overview(plan.hostId);
         if ((before.scanVersion || storageScanVersion(before)) !== plan.scanVersion) throw fail('资源身份或引用已变化，请重新预览清理范围', 409);
-        if (before.revision !== plan.revision)
+        if (!plan.engineId || before.engineId !== plan.engineId || before.revision !== plan.revision)
           throw fail("节点连接已变化", 409);
         for (const target of plan.targets)
           if (selected(before, target).identity !== target.identity)
             throw fail("资源身份已变化，请重新审阅", 409);
-        record = {
+        const initial = {
           requestId: input.requestId,
           planId: plan.id,
           fingerprint,
           hostId: plan.hostId,
+          engineId: plan.engineId,
           actor,
           startedAt: Date.now(),
           status: "outcome_unknown",
@@ -521,9 +526,17 @@ export function createStorageManager(overrides = {}) {
           scanVersion: plan.scanVersion,
           canReplay: false,
         };
-        deps.save("claim." + plan.id, input.requestId);
-        deps.save("run." + input.requestId, record);
-        deps.save("uncertain." + plan.hostId, input.requestId);
+        const prior = db.transaction(() => {
+          // Another node may have claimed the same request ID while the overview was running.
+          const saved = deps.read("run." + input.requestId);
+          if (saved && saved.fingerprint !== fingerprint) throw fail("请求标识参数冲突", 409);
+          if (saved) return saved;
+          deps.save("claim." + plan.id, input.requestId);
+          deps.save("run." + input.requestId, initial);
+          deps.save("uncertain." + plan.hostId, input.requestId);
+        })();
+        if (prior) return prior;
+        record = initial;
         for (const target of plan.targets) {
           const current = await deps.inspectTarget(plan.hostId, target);
           if (
@@ -552,7 +565,7 @@ export function createStorageManager(overrides = {}) {
           deps.save("run." + input.requestId, record);
         }
         const after = await deps.overview(plan.hostId);
-        if (after.revision !== plan.revision)
+        if (!plan.engineId || after.engineId !== plan.engineId || after.revision !== plan.revision)
           throw fail("验证时节点连接已变化", 409);
         const absent = plan.targets.every(
           (t) =>
@@ -593,9 +606,11 @@ export function createStorageManager(overrides = {}) {
       }
       try {
         record.finishedAt = Date.now();
-        deps.save("run." + input.requestId, record);
-        if (!["outcome_unknown", "unverified"].includes(record.status))
-          deps.save("uncertain." + plan.hostId, null);
+        db.transaction(() => {
+          deps.save("run." + input.requestId, record);
+          if (!["outcome_unknown", "unverified"].includes(record.status))
+            deps.save("uncertain." + plan.hostId, null);
+        })();
         try {
           deps.audit({
             action: "storage.cleanup",

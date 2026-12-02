@@ -6,7 +6,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 const dir = await mkdtemp(path.join(tmpdir(), "storage-center-"));
 process.env.DB_PATH = path.join(dir, "test.db");
-const { createStorageManager, storageRisk, resourceIdentity, storageScanVersion } =
+const { createStorageManager, storageRisk, resourceIdentity, storageScanVersion, storageHistory } =
   await import("../src/services/storage-center.js");
 const { scanDirectory } =
   await import("../../scripts/service-host/storage.mjs");
@@ -95,6 +95,7 @@ test("cleanup binds immutable target identity and verifies deletion without inve
   assert.equal(result.status, "succeeded");
   assert.equal(result.observedFreedBytes, null);
   assert.equal(result.verified, true);
+  assert.equal(plan.estimatedBytes, null);
   await f.manager.execute(request);
   await f.manager.execute({ ...request, requestId: randomUUID() });
   assert.equal(f.writes(), 1);
@@ -278,4 +279,119 @@ test('stale inventory timestamps require another scan before preview',async()=>{
  const f=fixture();f.timestamp();
  await assert.rejects(f.manager.preview({hostId:'fixture',revision:'connection-1',scanVersion:storageScanVersion(f.snapshot()),scannedAt:Date.now()-301000,targets:[{kind:'image',id:f.images[0].id,identity:f.images[0].identity}]}),/过期/);
  assert.equal(f.writes(),0);
+});
+
+test('a replacement Engine cannot verify a deletion or clear the original uncertainty', async () => {
+  const f = fixture();
+  const plan = await preview(f);
+  const request = input(plan);
+  const manager = createStorageManager({
+    overview: async () => f.snapshot(),
+    read: key => f.saved.get(key),
+    save: (key, value) => f.saved.set(key, structuredClone(value)),
+    audit: () => {},
+    remove: () => { f.images.length = 0; f.switchEngine(); },
+  });
+  const result = await manager.execute(request);
+  assert.equal(result.status, 'outcome_unknown');
+  assert.equal(result.engineId, 'engine-one');
+  const review = { requestId: request.requestId, confirmation: 'REVIEWED_NO_REPLAY', reason: '核对原节点及其镜像清单' };
+  await assert.rejects(manager.reconcile(review), /原引擎/);
+  delete f.saved.get('run.' + request.requestId).engineId; // Legacy receipts use their original plan.
+  await assert.rejects(manager.reconcile(review), /原引擎/);
+  assert.equal(f.saved.get('uncertain.fixture'), request.requestId);
+});
+
+test('overlapping manual reviews keep the first recorded reviewer and evidence', async () => {
+  const f = fixture();
+  const request = input(await preview(f));
+  f.fail();
+  await f.manager.execute(request);
+  delete f.saved.get('run.' + request.requestId).engineId;
+  const review = { requestId: request.requestId, confirmation: 'REVIEWED_NO_REPLAY', reason: '已核对原节点和清理记录' };
+  const [first, second] = await Promise.all([f.manager.reconcile(review, 'first'), f.manager.reconcile(review, 'second')]);
+  assert.equal(first.reconciledBy, 'first');
+  assert.deepEqual(second, first);
+  assert.deepEqual(f.saved.get('run.' + request.requestId), first);
+  assert.equal(f.writes(), 1);
+});
+
+test('a storage write failure rolls back the claim, receipt and host marker before dispatch', async () => {
+  const { default: db, getSetting } = await import('../src/lib/db.js');
+  const f = fixture();
+  let writes = 0;
+  f.manager = createStorageManager({
+    overview: async () => f.snapshot(),
+    remove: () => { writes++; f.images.length = 0; },
+    audit: () => {},
+  });
+  const plan = await preview(f);
+  const request = input(plan);
+  db.exec(`CREATE TEMP TRIGGER reject_storage_marker BEFORE INSERT ON settings
+    WHEN NEW.key = 'storage-center.uncertain.fixture'
+    BEGIN SELECT RAISE(ABORT, 'marker write failed'); END;`);
+  try {
+    await assert.rejects(f.manager.execute(request), /marker write failed/);
+    assert.equal(writes, 0);
+    assert.equal(getSetting('storage-center.claim.' + plan.id), null);
+    assert.equal(getSetting('storage-center.run.' + request.requestId), null);
+  } finally {
+    db.exec('DROP TRIGGER reject_storage_marker');
+  }
+  assert.equal((await f.manager.execute(request)).status, 'succeeded');
+  assert.equal(writes, 1);
+});
+
+test('two nodes racing for one request ID dispatch only the operation that won the claim', async () => {
+  const f = fixture();
+  const writes = [];
+  const waiting = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let block = false;
+  const manager = createStorageManager({
+    overview: async hostId => {
+      if (hostId === 'other' && block) { waiting.resolve(); await release.promise; }
+      const snapshot = { ...f.snapshot(), hostId };
+      if (writes.includes(hostId)) snapshot.images = [];
+      return snapshot;
+    },
+    read: key => f.saved.get(key),
+    save: (key, value) => f.saved.set(key, structuredClone(value)),
+    remove: (_kind, _id, hostId) => { writes.push(hostId); },
+    audit: () => {},
+  });
+  const localPlan = await preview(f);
+  const otherPlan = await manager.preview({
+    hostId: 'other', revision: localPlan.revision,
+    scanVersion: storageScanVersion({ ...f.snapshot(), hostId: 'other' }),
+    targets: localPlan.targets,
+  });
+  const localRequest = input(localPlan);
+  block = true;
+  const second = manager.execute({ ...input(otherPlan), requestId: localRequest.requestId });
+  await waiting.promise;
+  try {
+    assert.equal((await manager.execute(localRequest)).status, 'succeeded');
+  } finally { release.resolve(); }
+  await assert.rejects(second, /标识参数冲突/);
+  assert.deepEqual(writes, ['fixture']);
+  assert.equal(f.saved.get('run.' + localRequest.requestId).hostId, 'fixture');
+  assert.equal(f.saved.has('claim.' + otherPlan.id), false);
+});
+
+test('storage history and backup windows apply per host, including legacy local backups', async () => {
+  const { default: db, setSetting, addVolumeBackup, listHostVolumeBackups } = await import('../src/lib/db.js');
+  db.transaction(() => {
+    for (let i = 0; i <= 501; i++) {
+      const hostId = i === 0 ? 'quiet' : 'busy';
+      const backup = { host: i === 0 ? '' : hostId, projectId: 'app', projectName: 'app', volume: 'data', file: 'archive-' + i };
+      addVolumeBackup(backup);
+      if (i < 111) setSetting('storage-center.run.history-' + i, JSON.stringify({ hostId, order: i }));
+    }
+  })();
+  assert.deepEqual(storageHistory('quiet'), [{ hostId: 'quiet', order: 0 }]);
+  assert.equal(storageHistory('busy').length, 100);
+  assert.equal(storageHistory().length, 100);
+  assert.equal(listHostVolumeBackups('local')[0].file, 'archive-0');
+  assert.equal(listHostVolumeBackups('busy').length, 500);
 });

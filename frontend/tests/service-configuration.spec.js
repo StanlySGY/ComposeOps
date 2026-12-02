@@ -3,7 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { reactive } from 'vue';
 import { createRouter, createMemoryHistory } from 'vue-router';
 const { api, state } = vi.hoisted(() => ({
-  api: { discover: vi.fn(), detail: vi.fn(), register: vi.fn(), operations: vi.fn(), logs: vi.fn() },
+  api: { discover: vi.fn(), detail: vi.fn(), register: vi.fn(), operations: vi.fn(), logs: vi.fn(), preferences: vi.fn() },
   state: { hosts: null },
 }));
 vi.mock('../src/api/service-platform.js', () => ({ servicePlatformApi: api }));
@@ -67,6 +67,25 @@ async function validForm() {
   await wrapper.get('input[placeholder="/opt/app"]').setValue('/opt/app');
 }
 describe('service registration and configuration experience', () => {
+  it('blocks duplicate favorites and ignores failures after leaving and returning to a node', async () => {
+    let reject;
+    api.preferences.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    wrapper = mount(ServicePlatformView, { global: { plugins: [router] } });
+    await flushPromises();
+    const button = () => wrapper.get('.favorite-toggle');
+    await button().trigger('click');
+    expect(button().element.disabled).toBe(true);
+    await button().trigger('click');
+    expect(api.preferences).toHaveBeenCalledTimes(1);
+    state.hosts.activeHostId = 'other';
+    await flushPromises();
+    state.hosts.activeHostId = 'local';
+    await flushPromises();
+    reject(Error('迟到的收藏错误'));
+    await flushPromises();
+    expect(button().element.disabled).toBe(false);
+    expect(wrapper.text()).not.toContain('迟到的收藏错误');
+  });
   it('rejects malformed arguments and environment values before any request, using Chinese feedback', async () => {
     await openForm();
     await validForm();

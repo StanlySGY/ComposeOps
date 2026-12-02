@@ -3,6 +3,22 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { entity, run, failure, redact, protectedName } from './common.mjs';
+const pm2States = {
+  online: 'running', stopped: 'stopped', errored: 'failed',
+  launching: 'transitioning', stopping: 'transitioning', 'waiting restart': 'transitioning',
+  'one-launch-status': 'transitioning',
+};
+const supervisorStates = {
+  RUNNING: 'running', STOPPED: 'stopped', EXITED: 'stopped', FATAL: 'failed',
+  STARTING: 'transitioning', STOPPING: 'transitioning', BACKOFF: 'transitioning', UNKNOWN: 'unknown',
+};
+function capabilities(allowed, status) {
+  const canStart = status === 'stopped' || status === 'failed';
+  return {
+    inspect: true, logs: true, start: allowed && canStart, stop: allowed && status === 'running',
+    restart: allowed && (status === 'running' || canStart),
+  };
+}
 export class OptionalAdapters {
   constructor(config) {
     this.config = config;
@@ -34,15 +50,16 @@ export class OptionalAdapters {
       for (const p of list) {
         const id = String(p.pm_id) + '@' + String(p.name),
           allowed = (this.config.allowedPm2 || []).includes(p.name) && !protectedName(p.name);
+        const status = pm2States[p.pm2_env?.status] || 'unknown';
         services.push(
           entity('pm2', id, {
             name: p.name,
             pid: p.pid || null,
             startedAt: p.pm2_env?.pm_uptime ? new Date(p.pm2_env.pm_uptime).toISOString() : null,
-            status: p.pm2_env?.status === 'online' ? 'running' : p.pm2_env?.status === 'errored' ? 'failed' : 'stopped',
+            status,
             managed: allowed,
             resources: { cpuPercent: p.monit?.cpu ?? null, memoryBytes: p.monit?.memory ?? null },
-            capabilities: { inspect: true, logs: true, start: allowed, stop: allowed, restart: allowed },
+            capabilities: capabilities(allowed, status),
             metadata: {
               nativeId: String(p.pm_id),
               createdAt: String(p.pm2_env?.created_at || ''),
@@ -68,17 +85,17 @@ export class OptionalAdapters {
           !name ||
           !/^[-A-Za-z0-9_.:]+$/.test(name) ||
           name.startsWith('-') ||
-          !['RUNNING', 'STOPPED', 'STARTING', 'BACKOFF', 'STOPPING', 'EXITED', 'FATAL', 'UNKNOWN'].includes(state)
+          !Object.hasOwn(supervisorStates, state)
         )
           continue;
         const allowed = (this.config.allowedSupervisor || []).includes(name) && !protectedName(name);
         services.push(
           entity('supervisor', name, {
             name,
-            status: state === 'RUNNING' ? 'running' : ['FATAL', 'BACKOFF'].includes(state) ? 'failed' : 'stopped',
+            status: supervisorStates[state],
             pid: Number(/pid (\d+)/.exec(line)?.[1]) || null,
             managed: allowed,
-            capabilities: { inspect: true, logs: true, start: allowed, stop: allowed, restart: allowed },
+            capabilities: capabilities(allowed, supervisorStates[state]),
             metadata: { nativeState: state, manager: 'Supervisor' },
           }),
         );
@@ -94,6 +111,7 @@ export class OptionalAdapters {
     const current = (await this.discover()).services.find((x) => x.id === s.id);
     if (!current || current.pid !== s.pid || current.startedAt !== s.startedAt || current.managed !== true)
       throw failure('原生运行时身份已变化', 409);
+    if (!current.capabilities[action]) throw failure('当前服务状态不支持此操作', 409);
     if (s.runtime === 'pm2') await this.pm2(action, s);
     else await run('supervisorctl', ['-c', this.config.supervisorConfig, action, s.runtimeId]);
     return (await this.discover()).services.find((x) => x.id === s.id);

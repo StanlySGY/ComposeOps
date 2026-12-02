@@ -2113,6 +2113,12 @@ export function listVolumeBackups(projectId = '') {
   return rows.map(mapVolumeBackupRow);
 }
 
+export function listHostVolumeBackups(hostId) {
+  return db.prepare(`SELECT * FROM volume_backups
+    WHERE COALESCE(NULLIF(host, ''), 'local') = ?
+    ORDER BY id DESC LIMIT 500`).all(hostId).map(mapVolumeBackupRow);
+}
+
 function mapVolumeBackupRow(row) {
   return {
     id: Number(row.id),

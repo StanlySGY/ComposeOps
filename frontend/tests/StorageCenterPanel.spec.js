@@ -54,9 +54,9 @@ const mountPanel = (props) =>
       stubs: {
         RouterLink: true,
         ConfirmDialog: {
-          props: ['show'],
+          props: ['show', 'busy', 'confirmDisabled'],
           emits: ['confirm'],
-          template: '<button v-if="show" class="confirm" @click="$emit(\'confirm\')">confirm</button>',
+          template: '<div v-if="show"><slot /><button class="confirm" :disabled="busy || confirmDisabled" @click="$emit(\'confirm\')">confirm</button></div>',
         },
       },
     },
@@ -71,6 +71,58 @@ it('filesystem capacity bar uses the filesystem usage percentage and explains re
   expect(wrapper.text()).toContain('系统保留');
   expect(wrapper.text()).toContain('23.7 GiB');
   expect(wrapper.find('.capacity-track span').attributes('style')).toContain('93%');
+});
+
+it('preserves the root capacity sample after a partial analysis and leaves missing measurements unknown', async () => {
+  const data = snapshot('local');
+  data.native.disks = [
+    { mountpoint: '/other', total: 100, used: null, free: null },
+    { mountpoint: '/', total: 100, used: 40, free: 40 },
+    { mountpoint: '/empty', total: 100, used: 0, free: 100 },
+  ];
+  api.getStorageOverview.mockResolvedValue(data);
+  api.getStorageAnalysis.mockResolvedValue({ ...snapshot('local'), native: { status: 'failed' } });
+  wrapper = mountPanel();
+  await flushPromises();
+  expect(wrapper.get('.capacity-row strong').text()).toBe('/');
+  expect(wrapper.get('.capacity-track span').element.style.width).toBe('50%');
+  await wrapper.findAll('button').find(button => button.text().includes('查看全部')).trigger('click');
+  const rows = wrapper.findAll('.capacity-row');
+  expect(rows[1].find('.capacity-track').exists()).toBe(false);
+  expect(rows[1].text()).toContain('未知');
+  expect(rows[2].get('.capacity-track span').element.style.width).toBe('0%');
+});
+
+it('keeps mismatched analysis out of the current host and reports the incomplete scan', async () => {
+  api.getStorageAnalysis.mockResolvedValue(snapshot('other'));
+  wrapper = mountPanel();
+  await flushPromises();
+  expect(wrapper.text()).toContain('详细存储分析未完成');
+  expect(api.getStorageCleanupHistory).toHaveBeenCalledWith(expect.any(AbortSignal), 'local');
+});
+
+it('requires fresh review notes for each receipt and submits a pending review once', async () => {
+  const operations = ['first', 'second'].map(requestId => ({
+    hostId: 'local', requestId, status: 'outcome_unknown', results: [], targets: [],
+  }));
+  api.getStorageCleanupHistory.mockResolvedValue({ operations });
+  let finish;
+  api.reconcileStorageCleanup.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  wrapper = mountPanel();
+  await flushPromises();
+  await wrapper.findAll('button').find(button => button.text() === '清理历史').trigger('click');
+  const reviews = () => wrapper.findAll('button').filter(button => button.text() === '人工核对');
+  await reviews()[0].trigger('click');
+  expect(wrapper.get('.confirm').element.disabled).toBe(true);
+  await wrapper.get('input.input').setValue('已人工对照原引擎记录');
+  await wrapper.get('.confirm').trigger('click');
+  expect(wrapper.get('.confirm').element.disabled).toBe(true);
+  expect(api.reconcileStorageCleanup).toHaveBeenCalledTimes(1);
+  finish({});
+  await flushPromises();
+  await reviews()[1].trigger('click');
+  expect(wrapper.get('input.input').element.value).toBe('');
+  expect(wrapper.get('.confirm').element.disabled).toBe(true);
 });
 
 it('service storage shows only owned mounts and exposes no cleanup selection', async () => {

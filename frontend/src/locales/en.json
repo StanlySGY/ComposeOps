@@ -6720,5 +6720,7 @@
   "同一服务事件": "Events for this service",
   "已归档": "Archived",
   "「{0}」已标记为{1}。": "“{0}” marked as {1}.",
-  "归档失败，请重试": "Archiving failed. Please retry."
+  "归档失败，请重试": "Archiving failed. Please retry.",
+  "无法确认 Docker Engine 身份，请重新扫描": "Docker Engine identity is unavailable. Scan again.",
+  "当前 Docker Engine 与原清理记录不匹配，请连接原引擎后核对": "The Docker Engine has changed. Reconnect to the original engine to review this cleanup."
 }

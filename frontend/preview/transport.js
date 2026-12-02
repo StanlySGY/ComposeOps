@@ -95,6 +95,51 @@ function agentStream(body, signal, existingRun = null) {
   return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } });
 }
 
+const servicePreferences = new Map();
+function previewServices(path, method, url, body) {
+  const hostId = url.searchParams.get('hostId') || body.hostId || 'local';
+  if (hostId !== 'local') return json({ message: '示例节点不存在' }, 404);
+  const services = projects.flatMap(project => project.containers.map(container => {
+    const id = 'docker:' + container.id;
+    return {
+      id, hostId, runtime: 'docker', runtimeId: container.id, category: 'compose',
+      name: container.name, displayName: container.name, projectId: project.id, projectName: project.projectName,
+      status: container.state === 'running' ? 'running' : 'stopped', managed: project.managed,
+      resources: { cpuPercent: null, memoryBytes: 180 * 1024 ** 2 }, ports: container.ports,
+      capabilities: { inspect: true, logs: true, configure: project.editable },
+      health: { status: container.health }, source: 'docker', confidence: 'verified', dependencies: [],
+      metadata: { service: container.service, containerIds: [container.id] }, ...servicePreferences.get(id),
+    };
+  }));
+  if (method === 'GET' && path === '/service-platform') {
+    return json({
+      hostId, sampledAt: Date.now(), services, ports: [], partial: true,
+      runtimes: [{ runtime: 'docker', status: 'ready' }, { runtime: 'host', status: 'unavailable', reason: '离线预览不连接宿主机服务管理器' }],
+      summary: {
+        total: services.length, managed: services.filter(s => s.managed).length,
+        running: services.filter(s => s.status === 'running').length,
+        stopped: services.filter(s => s.status === 'stopped').length, attention: 0,
+      },
+    });
+  }
+  if (method === 'GET' && path === '/service-platform/operations') return json({ operations: [] });
+  const service = services.find(s => s.id === (url.searchParams.get('id') || body.id));
+  if (method === 'GET' && ['/service-platform/detail', '/service-platform/logs'].includes(path)) {
+    if (!service) return json({ message: '示例服务不存在' }, 404);
+    if (path.endsWith('/detail')) return json(service);
+    return json({ text: service.name === 'wiki-api' ? logs : '[INFO] ' + service.name + ' (示例日志)' });
+  }
+  if (method === 'PUT' && path === '/service-platform/preferences' && service) {
+    if (Object.keys(body).some(key => !['id', 'hostId', 'favorite', 'group'].includes(key))) return unsupported();
+    const preferences = { ...servicePreferences.get(service.id) };
+    if (typeof body.favorite === 'boolean') preferences.favorite = body.favorite;
+    if (typeof body.group === 'string') preferences.group = body.group;
+    servicePreferences.set(service.id, preferences);
+    return json({ ...service, ...preferences });
+  }
+  return unsupported();
+}
+
 export async function previewFetch(input, options = {}) {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url, location.href);
   // No native-fetch fallback: unexpected hosts, paths and methods stay offline.
@@ -106,6 +151,7 @@ export async function previewFetch(input, options = {}) {
   if (incidentResponse) return incidentResponse;
   let body = {};
   try { body = JSON.parse(options.body || '{}'); } catch { return json({ message: '示例请求格式无效' }, 400); }
+  if (path === '/service-platform' || path.startsWith('/service-platform/')) return previewServices(path, method, url, body);
   const sreResponse = previewSreFetch(path, method, body);
   if (sreResponse) return sreResponse;
   if (path === '/projects/groups' && method === 'GET') return json({ groups: projectGroups });
@@ -142,27 +188,6 @@ export async function previewFetch(input, options = {}) {
     '/projects/standalone-containers': { hostId: 'local', hostName: '本地 Docker', containers: [] },
     '/hosts': { hosts: [previewHost] },
     '/hosts/active': { activeHostId: 'local' },
-    '/service-platform': (() => {
-      const services = projects.flatMap(project => project.containers.map(container => ({
-        id: 'docker:' + container.id, hostId: 'local', runtime: 'docker', category: project.managed ? 'compose' : 'container',
-        name: container.name, displayName: container.name, projectName: project.projectName,
-        status: container.state === 'running' ? 'running' : 'stopped', managed: project.managed,
-        resources: { cpuPercent: null, memoryBytes: 180 * 1024 ** 2 }, ports: [],
-        capabilities: { inspect: true, logs: true, start: container.state !== 'running', stop: container.state === 'running', restart: true },
-        metadata: { containerIds: [container.id] },
-      })));
-      return {
-        hostId: 'local', sampledAt: Date.now(), services, ports: [],
-        runtimes: [{ runtime: 'docker', status: 'ready' }, { runtime: 'host', status: 'unavailable', reason: '离线预览不连接宿主机服务管理器' }],
-        summary: {
-          total: services.length, managed: services.filter(service => service.managed).length,
-          running: services.filter(service => service.status === 'running').length,
-          stopped: services.filter(service => service.status === 'stopped').length,
-          attention: services.filter(service => ['failed', 'degraded', 'unknown'].includes(service.status)).length,
-        },
-        partial: true,
-      };
-    })(),
     '/system/metrics': metrics,
     '/system/capabilities': { shellEnabled: false, compose: true, platform: 'linux', version: '1.5.0', preview: true },
     '/personal/preferences': preferences,
@@ -194,9 +219,9 @@ export async function previewFetch(input, options = {}) {
       })));
       return {
         hostId: 'local', hostName: '本机 · 示例', engineId: 'preview-engine', revision: 'preview-local',
-        scannedAt: Date.now(), scanVersion: 'preview-only', disks: { disks: metrics.disk },
+        scannedAt: Date.now(), scanVersion: 'preview-only', disks: { disks: metrics.disk.map(disk => ({ ...disk, mountpoint: disk.mount })) },
         usage: { status: 'pending' }, native: {
-          status: 'unavailable', reason: '离线预览不连接宿主机目录采集器', disks: metrics.disk,
+          status: 'unavailable', reason: '离线预览不连接宿主机目录采集器',
           docker: { engineId: 'preview-engine', dockerRoot: '/var/lib/docker', logs: [], containerCount: containers.length, bindMounts: [] },
         },
         images: resources.images, volumes: resources.volumes, networks: resources.networks,
@@ -207,7 +232,7 @@ export async function previewFetch(input, options = {}) {
         ],
       };
     })(),
-    '/ops/storage/analysis': { revision: 'preview-local', usage: { status: 'unavailable', message: '离线预览不采集真实宿主容量' }, native: { status: 'unavailable', reason: '离线预览不连接宿主机' }, sources: [], containers: [], containerState: 'unavailable', volumes: [] },
+    '/ops/storage/analysis': { hostId: 'local', revision: 'preview-local', usage: { status: 'unavailable', message: '离线预览不采集真实宿主容量' }, native: { status: 'unavailable', reason: '离线预览不连接宿主机' }, sources: [], containers: [], containerState: 'unavailable', volumes: [] },
     '/ops/storage/cleanup/history': { operations: [] },
     '/ai/config': aiConfig(),
     '/ai/sessions': { sessions },

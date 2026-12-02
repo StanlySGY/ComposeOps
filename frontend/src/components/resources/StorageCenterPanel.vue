@@ -34,11 +34,10 @@
               <strong>{{ disk.mountpoint }}</strong
               ><span>{{ disk.fsType || disk.fstype || disk.source }}</span>
             </div>
-            <div class="capacity-track">
-              <span
-                :style="{ width: Math.min(100, Number.isFinite(disk.percent) ? disk.percent : disk.total ? ((disk.total - disk.free) / disk.total) * 100 : 0) + '%' }"
-              ></span>
+            <div v-if="disk.usagePercent !== null" class="capacity-track">
+              <span :style="{ width: disk.usagePercent + '%' }"></span>
             </div>
+            <small v-else>{{ tUi('未知') }}</small>
             <p>{{ tUi('已用 {0} · 可用 {1} · 总计 {2}', [bytes(disk.used), bytes(disk.free), bytes(disk.total)]) }}</p>
             <small v-if="Number.isFinite(disk.total) && Number.isFinite(disk.used) && Number.isFinite(disk.free) && disk.total > disk.used + disk.free" class="text-xs text-muted">
               {{ tUi('系统保留 {0}', [bytes(disk.total - disk.used - disk.free)]) }}
@@ -193,7 +192,7 @@
             <button
               v-if="['outcome_unknown', 'unverified'].includes(run.status)"
               class="text-link"
-              @click="reconcileRun = run"
+              @click="reconcileReason = ''; reconcileRun = run"
             >
               {{ tUi('人工核对') }}
             </button>
@@ -238,12 +237,14 @@
       :title="tUi('人工核对未知清理')"
       :message="tUi('先重新扫描并核对原目标。此操作只保存核对记录，不会重放删除，也不把未知改成成功。')"
       tone="warning"
+      :busy="busy"
+      :confirm-disabled="reconcileReason.trim().length < 8"
       @cancel="reconcileRun = null"
       @confirm="reconcile"
     >
       <label class="form-grid-label"
         ><span>{{ tUi('核对说明（至少 8 个字符）') }}</span
-        ><input v-model="reconcileReason" class="input"
+        ><input v-model="reconcileReason" class="input" maxlength="500"
       /></label>
     </ConfirmDialog>
   </section>
@@ -288,15 +289,18 @@ let generation = 0,
   active = true,
   controller,
   request = null;
-const disks = computed(() =>
-  data.value?.native?.disks?.length
-    ? data.value.native.disks.filter(d=>!d.volatile)
-    : data.value?.disks?.disks?.length
-    ? data.value.disks.disks
-    : data.value?.native.rootDisk
-      ? [data.value.native.rootDisk]
-      : []
-);
+function capacityPercent({ percent, used, free }) {
+  if (Number.isFinite(percent) && percent >= 0 && percent <= 100) return percent;
+  if (![used, free].every(value => Number.isFinite(value) && value >= 0) || used + free === 0) return null;
+  return Math.ceil(100 * used / (used + free));
+}
+const disks = computed(() => {
+  const native = data.value?.native;
+  const mounts = native?.disks?.filter(disk => !disk.volatile) || [];
+  const rows = mounts.length ? mounts : native?.rootDisk ? [native.rootDisk] : data.value?.disks?.disks || [];
+  return rows.map(disk => ({ ...disk, usagePercent: capacityPercent(disk) }))
+    .sort((a, b) => Number(b.mountpoint === '/') - Number(a.mountpoint === '/'));
+});
 function storageStateLabel(state) { return ({ pending: '分析中', failed: '采集失败', unsupported: '不支持', partial: '部分统计', unknown: '未知' })[state] || '未知'; }
 const storageMetrics = computed(() => [
   {key:'volumes',label:'Docker 数据卷',note:'持久数据，禁止自动清理'},
@@ -339,7 +343,7 @@ async function load(preserveError = false) {
     if (epoch === generation && active) {
       data.value = result;
       void analyze(result, epoch);
-      const records = await api.getStorageCleanupHistory(controller.signal);
+      const records = await api.getStorageCleanupHistory(controller.signal, result.hostId);
       if (epoch === generation && active) history.value = records.operations.filter((x) => x.hostId === result.hostId);
     }
   } catch (e) {
@@ -353,12 +357,17 @@ async function analyze(snapshot, epoch) {
   analysisError.value = '';
   try {
     const result = await api.getStorageAnalysis(snapshot.hostId, controller.signal);
-    if (epoch !== generation || !active || result.revision !== snapshot.revision) return;
+    if (epoch !== generation || !active) return;
+    if (result.revision !== snapshot.revision || result.hostId !== snapshot.hostId) throw Error('存储采样节点已变化');
     data.value = {
       ...data.value,
       usage: result.usage,
       sources: [...(data.value.sources || []).filter(s=>!['docker-usage','directories'].includes(s.kind)), ...(result.sources || [])],
-      native: result.native,
+      native: {
+        ...result.native,
+        disks: result.native?.disks?.length ? result.native.disks : snapshot.native?.disks,
+        rootDisk: result.native?.rootDisk ?? snapshot.native?.rootDisk,
+      },
       containers: result.containers || data.value.containers,
       containerState: result.containerState,
       paths: data.value.paths.map(row => {
@@ -374,7 +383,7 @@ async function analyze(snapshot, epoch) {
   }
 }
 async function preview() {
-  if (scoped.value) return;
+  if (scoped.value || busy.value || loading.value) return;
   const epoch = generation;
   busy.value = true;
   error.value = '';
@@ -417,7 +426,7 @@ async function execute() {
     if (polling || epoch !== generation || !active) return;
     polling = true;
     try {
-      const records = await api.getStorageCleanupHistory();
+      const records = await api.getStorageCleanupHistory(controller.signal, data.value.hostId);
       if (epoch !== generation || !active) return;
       const run = records.operations.find(item=>item.requestId === request?.requestId);
       if (run?.progress) executionProgress.value = run.progress;
@@ -433,7 +442,7 @@ async function execute() {
       view.value = 'history';
       if (result.status !== 'succeeded') error.value = result.error || '清理结果需要核对';
       await load(true);
-      window.dispatchEvent(new CustomEvent('composeops:storage-changed'));
+      if (activeExecution === execution) window.dispatchEvent(new CustomEvent('composeops:storage-changed'));
     }
   } catch (e) {
     if (epoch === generation) {
@@ -448,8 +457,10 @@ async function execute() {
   }
 }
 async function reconcile() {
-  if (!reconcileRun.value || reconcileReason.value.trim().length < 8) return;
+  if (busy.value || !reconcileRun.value || reconcileReason.value.trim().length < 8) return;
   const epoch = generation;
+  busy.value = true;
+  error.value = '';
   try {
     await api.reconcileStorageCleanup({
       requestId: reconcileRun.value.requestId,
@@ -458,10 +469,13 @@ async function reconcile() {
     });
     if (epoch === generation) {
       reconcileRun.value = null;
+      busy.value = false;
       await load();
     }
   } catch (e) {
     if (epoch === generation) error.value = e.message;
+  } finally {
+    if (epoch === generation) busy.value = false;
   }
 }
 function diagnose() {
@@ -489,6 +503,8 @@ function invalidate(clear = false) {
   request = null;
   selected.value = [];
   reconcileRun.value = null;
+  reconcileReason.value = '';
+  volumeConfirmation.value = '';
   if (clear) {
     data.value = null;
     history.value = [];
@@ -516,7 +532,7 @@ onActivated(() => {
 });
 onDeactivated(() => {
   active = false;
-  invalidate();
+  invalidate(true);
 });
 onBeforeUnmount(() => {
   active = false;

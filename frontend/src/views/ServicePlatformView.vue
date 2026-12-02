@@ -151,7 +151,7 @@
                     />
                   </td>
                   <td>
-                    <button class="favorite-toggle" :aria-label="tUi(s.favorite ? '取消收藏 {0}' : '收藏 {0}', [s.displayName])" :aria-pressed="s.favorite === true" @click="toggleFavorite(s)">{{ s.favorite ? '★' : '☆' }}</button>
+                    <button class="favorite-toggle" :disabled="pendingFavorites.has(s.id)" :aria-label="tUi(s.favorite ? '取消收藏 {0}' : '收藏 {0}', [s.displayName])" :aria-pressed="s.favorite === true" @click="toggleFavorite(s)">{{ s.favorite ? '★' : '☆' }}</button>
                     <button class="service-title" @click="selectService(s.id)">{{ s.displayName }}</button
                     ><small>{{
                       s.projectName ||
@@ -208,7 +208,7 @@
                 /><span class="runtime-badge">{{ tUi(runtimeLabels[s.runtime]) }}</span
                 ><span :class="['state', stateTone(s.status)]">{{ tUi(statusLabels[s.status]) }}</span>
               </div>
-              <button class="favorite-toggle" :aria-label="tUi(s.favorite ? '取消收藏 {0}' : '收藏 {0}', [s.displayName])" :aria-pressed="s.favorite === true" @click="toggleFavorite(s)">{{ s.favorite ? '★' : '☆' }}</button>
+              <button class="favorite-toggle" :disabled="pendingFavorites.has(s.id)" :aria-label="tUi(s.favorite ? '取消收藏 {0}' : '收藏 {0}', [s.displayName])" :aria-pressed="s.favorite === true" @click="toggleFavorite(s)">{{ s.favorite ? '★' : '☆' }}</button>
                     <button class="service-title" @click="selectService(s.id)">{{ s.displayName }}</button>
               <p>{{ s.projectName || s.group || tUi("独立服务") }}</p>
               <footer v-if="configurationMode">
@@ -489,12 +489,20 @@ let detailGeneration = 0,
   detailController;
 let viewActive = true;
 const availableActions = s => Object.entries({ start: '启动', stop: '停止', restart: '重启', pause: '暂停', resume: '恢复', reload: '重载配置' }).filter(([key]) => s.capabilities[key]).map(([, label]) => label);
+const pendingFavorites = ref(new Set());
 async function toggleFavorite(service) {
+  if (!viewActive || pendingFavorites.value.has(service.id)) return;
+  const epoch = actionGeneration;
+  pendingFavorites.value.add(service.id);
   const hostId = hosts.activeHostId || 'local';
   try {
     await servicePlatformApi.preferences({ id: service.id, hostId, favorite: !service.favorite });
-    if (hostId === (hosts.activeHostId || 'local')) await load();
-  } catch (error) { detailError.value = error.message; }
+    if (epoch === actionGeneration) await load();
+  } catch (error) {
+    if (epoch === actionGeneration) detailError.value = error.message;
+  } finally {
+    if (epoch === actionGeneration) pendingFavorites.value.delete(service.id);
+  }
 }
 async function selectService(id) {
   if (!viewActive || (route.query.hostId && route.query.hostId !== (hosts.activeHostId || 'local'))) return;
@@ -725,6 +733,8 @@ async function registerDefinition() {
 function stop() {
   detailGeneration++;
   actionGeneration++;
+  pendingFavorites.value.clear();
+  detailError.value = '';
   detailController?.abort();
   batchBusy.value = false;
   registerBusy.value = false;

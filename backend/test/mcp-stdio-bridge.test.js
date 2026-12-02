@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { PassThrough, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { runBridge } from '../../mcp/stdio-transport.mjs';
 
 const bridgeFile = fileURLToPath(new URL('../../mcp/stdio-bridge.mjs', import.meta.url));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -18,7 +20,7 @@ async function fixture(t, respond, env = {}) {
     respond(message, response, request);
   });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
-  const child = spawn(process.execPath, [bridgeFile], { env: { ...process.env, COMPOSEOPS_URL: `http://127.0.0.1:${server.address().port}`, COMPOSEOPS_TOKEN: 'synthetic-bridge-token', COMPOSEOPS_MCP_TIMEOUT_MS: '200', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [bridgeFile], { env: { ...process.env, COMPOSEOPS_URL: `http://127.0.0.1:${server.address().port}`, COMPOSEOPS_TOKEN: 'synthetic-bridge-token', COMPOSEOPS_MCP_TIMEOUT_MS: '2000', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
   const messages = []; let buffer = '', stderr = '';
   child.stdout.on('data', chunk => { buffer += chunk; let end; while ((end = buffer.indexOf('\n')) >= 0) { messages.push(JSON.parse(buffer.slice(0, end))); buffer = buffer.slice(end + 1); } });
   child.stderr.on('data', chunk => { stderr += chunk; });
@@ -42,10 +44,10 @@ test('stdio bridge: 保存既有版本元数据，正常消息仅输出 JSON-RPC
 });
 
 test('stdio bridge: 单次超时释放串行队列，不重放请求且后续请求可完成', async t => {
-  const f = await fixture(t, (message, response) => { if (message.id !== 'hang') reply(message, response); });
+  const f = await fixture(t, (message, response) => { if (message.id !== 'hang') reply(message, response); }, { COMPOSEOPS_MCP_TIMEOUT_MS: '500' });
   f.send({ id: 'hang', method: 'tools/call', params: { name: 'container.restart' } });
   await until(() => f.requests.length === 1);
-  await sleep(250);
+  await until(() => f.messages.some(m => m.id === 'hang'));
   f.send({ id: 'next', method: 'tools/list' });
   await until(() => f.messages.some(m => m.id === 'next'));
   assert.match(f.messages.find(m => m.id === 'hang').error.message, /超时/);
@@ -195,17 +197,45 @@ test('stdio bridge: 无效 _meta 和版本类型在发送前拒绝', async t => 
 });
 
 test('stdio bridge: 超时包含排队时间，过期写入不会被发送', async t => {
-  const f = await fixture(t, (message, response) => reply(message, response, { text: 'x'.repeat(1024 * 1024) }));
-  f.child.stdout.pause();
-  f.send({ id: 'active', method: 'tools/call' });
-  f.send({ id: 'queued', method: 'tools/call' });
-  await until(() => f.requests.length === 1);
-  // Hold the first response past the queued request's absolute deadline.
-  await sleep(350); f.child.stdout.resume();
-  await until(() => f.messages.length === 2);
-  assert.deepEqual(f.requests.map(r => r.message.id), ['active']);
-  assert.equal(f.messages[1].id, 'queued');
-  assert.equal(f.messages[1].error.data.sent, false);
+  const received = [], messages = [];
+  const server = createServer(async (request, response) => {
+    let text = '';
+    for await (const chunk of request) text += chunk;
+    const message = JSON.parse(text);
+    received.push(message.id);
+    reply(message, response);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const input = new PassThrough();
+  let release;
+  const output = new Writable({ write(chunk, _encoding, callback) {
+    messages.push(JSON.parse(chunk));
+    if (messages.length === 1) release = callback;
+    else callback();
+  } });
+  const wallTime = Date.now;
+  let clockOffset = 0;
+  t.mock.method(Date, 'now', () => wallTime() + clockOffset);
+  const bridge = runBridge({ baseUrl: `http://127.0.0.1:${server.address().port}`, token: 'synthetic',
+    protocolVersion: '2025-06-18', timeoutMs: 10000, input, output });
+  t.after(async () => {
+    input.end();
+    await bridge;
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  });
+  input.write(['active', 'queued'].map(id => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call' })).join('\n') + '\n');
+  // Hold the first completed response at the actual output callback. Advance
+  // the queue clock independently of network speed and the OS pipe capacity.
+  await until(() => release);
+  assert.deepEqual(messages[0].result, {});
+  clockOffset = 10001;
+  release();
+  await until(() => messages.length === 2);
+  assert.deepEqual(received, ['active']);
+  assert.equal(messages[1].id, 'queued');
+  assert.equal(messages[1].error.data.sent, false);
 });
 
 test('stdio bridge: 版本协商保留规范错误码和日期，剔除上游任意文本', async t => {

@@ -82,6 +82,10 @@ socket.once('connect', async () => {
       return;
     }
     if (!['start', 'stop', 'restart'].includes(action)) throw Error('Unsupported action');
+    // PM2 uses restartProcessId to start a stopped entry. Recheck the daemon
+    // state before that RPC so a stale start does not restart an online service.
+    if (action === 'start' && !['stopped', 'errored'].includes(p.pm2_env?.status))
+      throw Error('PM2 service is no longer stopped');
     await call(
       action === 'stop' ? 'stopProcessId' : 'restartProcessId',
       action === 'stop' ? Number(p.pm_id) : { id: Number(p.pm_id), env: {} },

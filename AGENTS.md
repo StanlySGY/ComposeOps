@@ -89,6 +89,7 @@
 - 任何 Compose 重建仍必须同时使用 docker-compose.yml 与 docker-compose.encrypted.yml，并设置外置数据库密钥文件路径；当前生产还使用 docker-compose.business-encrypted.yml、docker-compose.metrics.yml 与 docker-compose.archive.yml。归档目录环境变量 COMPOSEOPS_AGENT_ARCHIVE_DIR 固定为仓库外 /home/sgy/.local/state/composeops/agent-event-archive（0700），部署时必须保留该挂载；严禁删除或重建 composeops_opsdash-data。
 
 ## Git 操作经验
+- 本机日常开发目录为 `~/workspace/ComposeOps`，生产部署引用 `~/workspace/ComposeOps-production`。临时 worktree 优先放在 `~/.local/state/composeops/worktrees/`。结束时核对未提交文件、忽略文件和外部路径引用，再决定保留或归档。
 - 沙箱内 `.git` 只读:commit 需 `sandbox_permissions=require_escalated`,`prefix_rule:["git","commit","-m"]` 已批准。
 - `git push origin main` HTTPS 在沙箱握手失败;直接提升权限走已批准 `["git","push"]` 即可成功;SSH 地址 `git@github.com:StanlySGY/ComposeOps.git` 沙箱内 DNS 解析失败,需同样提升权限。
 - 提交信息用中文结构话术(标题 + `-` 分节)。
