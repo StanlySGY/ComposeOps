@@ -290,6 +290,37 @@
             </div>
             <button class="btn-primary" :disabled="busy" @click="setTab('containers')"><Plus class="h-4 w-4" />{{ tUi("选择应用备份") }}</button>
           </div>
+          <p v-if="data.backups.length" class="alert-info text-sm">
+            {{ tUi("当前本地备份共 {0} 份，归档容量 {1}。", [data.backups.length, bytes(data.backups.reduce((sum, backup) => sum + (Number(backup.bytes) || 0), 0))]) }}
+          </p>
+          <section v-if="data.retention" class="section-panel space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h3 class="section-title">{{ tUi("完整备份自动保留") }}</h3>
+              <button class="btn-secondary" :disabled="busy" @click="data.retention.enabled ? saveRetention(false) : retentionConfirm = true">{{ data.retention.enabled ? tUi("暂停自动清理") : tUi("开启自动清理") }}</button>
+            </div>
+            <p class="text-sm">{{ tUi("每个应用至少保留最近 3 份完整备份，旧副本在删除前重新校验异地内容。") }}</p>
+            <p class="text-xs text-muted">{{ data.retention.enabled ? tUi("已开启，后台每分钟检查候选；校验失败一小时后重试。") : tUi("自动清理已暂停。开启后也会检查已有的旧备份。") }}</p>
+            <p v-if="!targets.some(target => target.offsiteConfirmed && target.tested)" class="text-xs text-amber-400">{{ tUi("请在同步目标中确认异地位置并测试连接，再同步需要清理的旧备份。") }}</p>
+            <p v-if="data.retention.latestTask" class="text-xs" role="status">{{ tUi("最近清理") }} · {{ tUi(taskLabel(data.retention.latestTask.status)) }} · {{ data.retention.latestTask.stage }}<button class="maintenance-text-action ml-2" @click="setTab('tasks')">{{ tUi("查看任务记录") }}</button></p>
+          </section>
+          <details v-if="data.retention?.backups.length" class="section-panel" :aria-label='tUi("备份保留策略预览")'>
+            <summary class="maintenance-settings-summary">
+              <span class="font-medium">{{ tUi("备份保留策略预览") }}</span>
+              <span class="text-xs text-muted">{{ tUi("每个应用至少保留最近 {0} 份", [data.retention.keepPerApplication]) }}</span>
+            </summary>
+            <div class="mt-3 space-y-3">
+              <p class="text-sm text-muted">{{ tUi("候选副本须超出每个关联应用的保留份数、已完成本地和远端内容校验，且没有待完成的同步或恢复任务引用。") }}</p>
+              <div v-for="item in data.retention.backups" :key="item.id" class="flex flex-wrap items-start justify-between gap-2 border-t border-line/50 pt-2 text-sm">
+                <div class="min-w-0">
+                  <p class="font-medium break-words">{{ item.names.join('、') || item.id }}</p>
+                  <p class="text-xs text-muted">{{ time(item.createdAt) }} · {{ bytes(item.bytes) }}</p>
+                  <p v-if="item.reasons.length" class="text-xs text-muted mt-1">{{ item.reasons.join('；') }}</p>
+                </div>
+                <span :class="item.eligible ? 'text-amber-400' : 'text-muted'">{{ item.eligible ? tUi("可进入清理候选") : tUi("继续保留") }}</span>
+              </div>
+              <p class="text-xs text-muted">{{ tUi("预览按当前记录计算；执行时还会复核保留副本、远端文件及运行任务。") }}</p>
+            </div>
+          </details>
           <details class="section-panel maintenance-backup-settings" :open="!data.settings.backupPath" :aria-label='tUi("备份设置")'>
             <summary class="maintenance-settings-summary">
               <span class="flex items-center gap-2"><Settings2 class="h-4 w-4" />{{ tUi("保存位置与恢复密钥") }}</span>
@@ -323,15 +354,16 @@
                   {{ time(backup.createdAt) }} · {{ bytes(backup.bytes) }}
                 </p>
               </div>
-              <span class="maintenance-verified"><ShieldCheck class="h-4 w-4" />{{ tUi("文件校验通过") }}</span>
+              <span v-if="backupUsable(backup)" class="maintenance-verified"><ShieldCheck class="h-4 w-4" />{{ tUi("文件校验通过") }}</span>
+              <span v-else class="text-sm text-rose-400">{{ tUi("清理结果待核对") }}</span>
             </div>
             <p class="maintenance-path"><FolderArchive class="h-4 w-4 shrink-0" aria-hidden="true" /><span>{{ backup.path }}</span></p>
             <p class="text-xs text-muted"> {{ tUi("覆盖配置、挂载、全部卷、镜像、可写层及恢复清单；尚未验证实际恢复。") }} </p>
             <div class="maintenance-backup-actions">
-              <button class="btn-primary" :disabled="busy" @click="openRestore(backup)"><ArchiveRestore class="h-4 w-4" />{{ tUi("隔离恢复") }}</button>
+              <button class="btn-primary" :disabled="busy || !backupUsable(backup)" @click="openRestore(backup)"><ArchiveRestore class="h-4 w-4" />{{ tUi("隔离恢复") }}</button>
               <button
               class="btn-secondary"
-              :disabled="busy || !targets.some((t) => t.tested)"
+              :disabled="busy || !backupUsable(backup) || !targets.some((t) => t.tested)"
               :aria-describedby="!targets.some((t) => t.tested) ? 'sync-hint-' + backup.id : undefined"
               @click="openSync(backup)"
             > {{ tUi("同步此备份") }} </button>
@@ -407,7 +439,7 @@
           <EmptyState v-if="!targets.length && hasLoaded && !error" icon="Network" illustration="none" :title='tUi("给备份增加一个异地副本")'
             :description='tUi("支持 WebDAV 与 115。添加目标后，先完成授权和连接测试，再开启同步。")'
             :action-label='tUi("配置第一个目标")' :action-disabled="busy" @action="editTarget()" />
-          <p class="text-xs text-muted"> {{ tUi("保留本地副本。按节点和备份批次保存，失败可独立重试；只有全部文件通过远端校验才显示同步成功。测试连接会写入独立测试文件。") }} </p>
+          <p class="text-xs text-muted"> {{ tUi("同步按节点和备份批次保存，全部文件通过远端校验后才显示成功。本地旧副本按自动保留设置处理。测试连接会写入独立测试文件。") }} </p>
         </template>
 
         <template v-if="tab === 'tasks'">
@@ -431,6 +463,7 @@
             </div>
             <p class="text-sm break-words">{{ task.stage }}<span v-if="task.result?.root" class="block break-all text-xs mt-2">{{ tUi("恢复目录：{0} · {1} · 业务验收待执行", [task.result.root, task.result.started ? tUi("副本已启动") : tUi("副本未启动")]) }}</span></p>
             <p class="text-xs text-muted">{{ time(task.createdAt) }}</p>
+            <p v-if="task.action === 'retention' && task.result?.localState === 'deleted'" class="text-xs text-accent">{{ tUi("已释放本地文件 {0}，异地副本校验于 {1}", [bytes(task.result.reclaimedBytes), time(task.result.verifiedAt)]) }}</p>
             <p v-if="task.backupPath" class="break-all text-xs text-muted">{{ task.backupPath }}</p>
             <button
               v-if="
@@ -621,6 +654,7 @@
             placeholder="/ComposeOps"
             required
         /></label>
+        <label class="flex items-start gap-2 text-sm"><input v-model="draft.offsiteConfirmed" type="checkbox" class="mt-1 accent-emerald-500" />{{ tUi("确认该目标位于其他服务器或云盘，可作为自动清理的异地副本") }}</label>
         <p class="text-xs text-muted">{{ tUi("保存修改后需重新测试连接。自动同步开关在测试成功后开启。") }}</p>
         <div class="flex justify-end gap-2">
           <button class="btn-ghost" type="button" @click="draft = null">{{ tUi("取消") }}</button
@@ -656,6 +690,9 @@
         <button class="btn-primary" :disabled="busy" @click="syncNow">{{ tUi("确认并开始同步") }}</button>
       </div>
     </BaseModal>
+    <ConfirmDialog :show="retentionConfirm" :title='tUi("开启完整备份自动清理")'
+      :message='tUi("每个应用保留最近 3 份完整备份。超出份数的本地副本将在异地内容重新校验通过后自动删除，已有旧备份也会纳入。")'
+      :busy="busy" :confirm-text='tUi("确认开启")' @confirm="saveRetention(true)" @cancel="retentionConfirm = false" />
     <ConfirmDialog
       :show="!!recoverTarget"
       :title='tUi("恢复备份前运行状态")'
@@ -694,6 +731,7 @@ const normalizeTab = (value) => (tabs.some((t) => t.id === value) ? value : 'con
 const tab = ref(normalizeTab(route.query.tab));
 const data = ref({ containers: [], backups: [], tasks: [], hostId: '', settings: {} });
 const hasLoaded = ref(false);
+const retentionConfirm = ref(false);
 const targets = ref([]),
   selected = ref([]),
   query = ref(''),
@@ -978,6 +1016,18 @@ function savePath() {
     }
   });
 }
+function backupUsable(backup) {
+  return !['partial', 'unknown', 'deleted'].includes(backup.localState);
+}
+function saveRetention(enabled) {
+  return perform(async (valid) => {
+    const policy = await api.saveBackupRetention({ expectedHostId: data.value.hostId, enabled, confirmed: enabled });
+    if (!valid()) return;
+    retentionConfirm.value = false;
+    Object.assign(data.value.retention, policy);
+    notice.value = enabled ? '自动清理已开启，可在任务记录中查看执行结果。' : '自动清理已暂停，已提交的任务会继续完成。';
+  });
+}
 async function refresh() {
   await load();
   if (!disposed && tab.value === 'containers' && !checkingUpdates.value) void checkUpdates(false);
@@ -1180,6 +1230,7 @@ function saveTarget() {
         password: d.password || '',
         clientId: d.clientId || '',
         auto: false,
+        offsiteConfirmed: d.offsiteConfirmed === true,
       };
     if (d.id) payload.id = d.id;
     await api.saveSyncTarget(payload);
@@ -1210,7 +1261,7 @@ function openSync(backup = null, target = null) {
   if (!available.length) return;
   syncChoice.value = {
     targetId: target?.id || available[0].id,
-    backupIds: backup ? [backup.id] : data.value.backups.map((b) => b.id),
+    backupIds: backup ? [backup.id] : data.value.backups.filter(backupUsable).map((b) => b.id),
   };
 }
 function syncNow() {
@@ -1291,6 +1342,7 @@ function resetContext() {
   confirmed.value = false;
   keySaved.value = false;
   recoverTarget.value = null;
+  retentionConfirm.value = false;
   draft.value = null;
   syncChoice.value = null;
   stopAuth();
@@ -1337,7 +1389,7 @@ function taskLabel(state) {
 }
 function actionLabel(action) {
   return (
-    { backup: '完整备份', restore: '隔离恢复', sync: '远端同步', recovery: '恢复原运行状态' }[
+    { backup: '完整备份', restore: '隔离恢复', sync: '远端同步', recovery: '恢复原运行状态', retention: '旧备份清理' }[
       action
     ] || action
   );
@@ -1413,7 +1465,7 @@ function executeRestore() {
 .maintenance-count { margin-left: 6px; padding: 2px 7px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text-soft); font-size: 12px; font-weight: 400; white-space: nowrap; }
 .maintenance-settings-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; cursor: pointer; font-size: 13px; list-style: none; }
 .maintenance-settings-summary::after { content: '+'; color: var(--text-soft); font-size: 18px; }
-.maintenance-backup-settings[open] > summary::after { content: '−'; }
+details[open] > .maintenance-settings-summary::after { content: '−'; }
 .maintenance-settings-summary > .text-muted { margin-left: auto; }
 .maintenance-settings-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; border-top: 1px solid var(--line-strong); padding-top: 20px; margin-top: 16px; }
 .maintenance-backup-card { border-radius: 12px; }

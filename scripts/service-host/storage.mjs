@@ -15,10 +15,14 @@ export async function scanDirectory(root, { maxEntries = 5000, maxMs = 1500, max
   const flags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
   const rootHandle = await open(root, flags);
   let entries = 0, bytes = 0, inaccessible = 0, truncated = false;
-  const largest = [], seen = new Set();
+  const largest = [], seen = new Set(), topDirectories = new Map();
   const first = await rootHandle.stat();
+  const bucketFor = (name) => {
+    if (!topDirectories.has(name)) topDirectories.set(name, { name, path: name === '.' ? root : path.join(root, name), bytes: 0, files: 0 });
+    return topDirectories.get(name);
+  };
   const atLimit = () => entries >= maxEntries || Date.now() - started >= maxMs;
-  async function walk(directory, display, depth) {
+  async function walk(directory, display, depth, topLevel = '') {
     if (atLimit()) { truncated = true; return; }
     const pinned = `/proc/self/fd/${directory.fd}`;
     const iterator = await opendir(pinned);
@@ -33,7 +37,7 @@ export async function scanDirectory(root, { maxEntries = 5000, maxMs = 1500, max
         if (info.isDirectory()) {
           if (depth >= maxDepth) { truncated = true; continue; }
           const child = await open(item, flags);
-          try { if ((await child.stat()).dev === first.dev) await walk(child, shown, depth + 1); }
+          try { if ((await child.stat()).dev === first.dev) await walk(child, shown, depth + 1, depth === 0 ? entry.name : topLevel); }
           finally { await child.close(); }
         } else if (info.isFile()) {
           const identity = `${info.dev}:${info.ino}`;
@@ -41,6 +45,9 @@ export async function scanDirectory(root, { maxEntries = 5000, maxMs = 1500, max
           seen.add(identity);
           const allocated = Number(info.blocks) * 512;
           bytes += allocated;
+          const bucket = bucketFor(topLevel || '.');
+          bucket.bytes += allocated;
+          bucket.files++;
           largest.push({ path: shown, bytes: allocated, modifiedAt: info.mtimeMs, protected: true });
           largest.sort((a, b) => b.bytes - a.bytes);
           if (largest.length > 20) largest.pop();
@@ -50,7 +57,10 @@ export async function scanDirectory(root, { maxEntries = 5000, maxMs = 1500, max
   }
   try { await walk(rootHandle, root, 0); }
   finally { await rootHandle.close(); }
-  return { path: root, bytes, entries, inaccessible, truncated: truncated || inaccessible > 0, largest, durationMs: Date.now() - started, limits: { maxEntries, maxMs, maxDepth }, complete: !truncated && inaccessible === 0, readOnly: true };
+  const sortedDirectories = [...topDirectories.values()].sort((a, b) => b.bytes - a.bytes);
+  const topDirectoryRows = sortedDirectories.slice(0, 20);
+  const shownDirectoryBytes = topDirectoryRows.reduce((sum, row) => sum + row.bytes, 0);
+  return { path: root, bytes, entries, inaccessible, truncated: truncated || inaccessible > 0, largest, topDirectories: topDirectoryRows, topDirectoriesOmittedBytes: Math.max(0, bytes - shownDirectoryBytes), durationMs: Date.now() - started, limits: { maxEntries, maxMs, maxDepth }, complete: !truncated && inaccessible === 0, readOnly: true };
 }
 const decodeMount = value => value.replace(/\\([0-7]{3})/g, (_, octal) => String.fromCharCode(parseInt(octal, 8)));
 export function parseStorageMounts(text) {

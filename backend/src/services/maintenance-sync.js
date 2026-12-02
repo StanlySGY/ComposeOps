@@ -49,7 +49,8 @@ export class WebDAV {
       signal: AbortSignal.timeout(method === 'PUT' || method === 'GET' ? 2 * 60 * 60_000 : 30_000),
     });
   }
-  async directory(remote) {
+  async directory(remote, { create = true } = {}) {
+    if (!create) return remote;
     let accumulated = '';
     for (const part of remote.split('/').filter(Boolean)) {
       accumulated += '/' + part;
@@ -72,17 +73,31 @@ export class WebDAV {
       await response.body?.cancel();
       if (!response.ok) throw new Error('WebDAV 上传失败');
     }
-    const verify = await this.request(remote, 'GET');
-    if (!verify.ok) throw new Error('WebDAV 下载校验失败');
+    return this.verify(path.basename(file), directory, { bytes: size, sha256: hash });
+  }
+  async verify(file, directory, expected) {
+    const verify = await this.request(directory + '/' + file, 'GET');
+    if (!verify.ok) {
+      await verify.body?.cancel();
+      throw new Error('WebDAV 下载校验失败');
+    }
     const actual = createHash('sha256');
     let bytes = 0;
     for await (const chunk of verify.body) {
       actual.update(chunk);
       bytes += chunk.length;
+      if (bytes > expected.bytes) throw new Error('WebDAV 远端文件长度超限');
     }
-    if (bytes !== size || actual.digest('hex') !== hash) throw new Error('WebDAV 远端文件内容校验不一致');
-    return { bytes, sha256: hash };
+    if (bytes !== expected.bytes || actual.digest('hex') !== expected.sha256) throw new Error('WebDAV 远端文件内容校验不一致');
+    return { bytes, sha256: expected.sha256 };
   }
+}
+export function syncClient(config, { emit = () => {}, createWebDAV = (t) => new WebDAV(t), createDrive115 = (t, opts) => new Drive115(t, opts) } = {}) {
+  return config.target.type === '115'
+    ? createDrive115(config.target.credentials, {
+      onRefresh: (credentials) => emit({ type: 'credentials', sealedCredentials: sealCredentials(credentials, Buffer.from(config.key, 'base64')) }),
+    })
+    : createWebDAV(config.target);
 }
 export async function runSync(
   config,
@@ -94,15 +109,10 @@ export async function runSync(
 ) {
   const { target } = config;
   let sealedCredentials;
-  const client =
-    target.type === '115'
-      ? createDrive115(target.credentials, {
-          onRefresh: (credentials) => {
-            sealedCredentials = sealCredentials(credentials, Buffer.from(config.key, 'base64'));
-            emit({ type: 'credentials', sealedCredentials });
-          },
-        })
-      : createWebDAV(target);
+  const client = syncClient(config, { createWebDAV, createDrive115, emit: (event) => {
+    if (event.sealedCredentials) sealedCredentials = event.sealedCredentials;
+    emit(event);
+  } });
   const uploaded = [];
   if (config.test) {
     const temp = await mkdtemp('/run/composeops/test-');

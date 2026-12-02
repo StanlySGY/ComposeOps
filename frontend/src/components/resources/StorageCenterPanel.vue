@@ -169,6 +169,15 @@
               }}
             </p>
             <p v-if="directory.limits" class="text-xs text-muted">{{ tUi('已扫描 {0} 项 · {1} ms · 最深 {2} 层 · 上限 {3} 项 / {4} ms', [directory.entries, directory.durationMs, directory.limits.maxDepth, directory.limits.maxEntries, directory.limits.maxMs]) }}</p>
+            <details v-if="directory.topDirectories?.length">
+              <summary class="text-link">{{ tUi('一级目录占用') }}</summary>
+              <p v-if="directory.truncated" class="text-xs text-muted">{{ tUi('目录统计为部分结果，可能低于实际占用；不会自动清理。') }}</p>
+              <p v-for="item in directory.topDirectories" :key="item.path" class="break-all">
+                {{ item.name === '.' ? tUi('根目录文件') : item.name }} · {{ bytes(item.bytes) }} · {{ tUi('{0} 个文件', [item.files]) }}
+              </p>
+              <p v-if="directory.topDirectoriesOmittedBytes > 0" class="text-xs text-muted">{{ tUi('其余已扫描项') }} · {{ bytes(directory.topDirectoriesOmittedBytes) }}</p>
+              <p class="text-xs text-muted">{{ tUi('仅显示占用最大的 20 个一级目录；目录统计仅表示此扫描根目录，不与 Docker 分类或其它根目录相加。') }}</p>
+            </details>
             <details v-if="directory.largest?.length">
               <summary class="text-link">{{ tUi('查看大文件') }}</summary>
               <p v-for="file in directory.largest" :key="file.path" class="break-all">

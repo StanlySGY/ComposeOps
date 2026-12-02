@@ -183,6 +183,25 @@ test('真实多渠道表单支持独立保存、显隐示例密钥与顺序调�
   expect(observed.network).toEqual([]);
 });
 
+test('存储目录分析展示一级目录占用并明确示例数据来源', async ({ page }) => {
+  const observed = observe(page);
+  await page.goto('./#/resources?tab=overview&view=directories');
+  await expect(page.getByRole('heading', { name: '存储管理', exact: true })).toBeVisible();
+  const analysis = await page.evaluate(async () => (await fetch('/api/v1/ops/storage/analysis?hostId=local')).json());
+  expect(analysis.native.directories[0].topDirectories.map(item => item.name)).toContain('agent-event-archive');
+  const directoryTab = page.getByRole('button', { name: '目录与大文件', exact: true });
+  await directoryTab.click();
+  await expect(directoryTab).toHaveClass(/active/);
+  await page.getByText('一级目录占用', { exact: true }).click();
+  await expect(page.getByText('agent-event-archive', { exact: false })).toBeVisible();
+  await expect(page.getByText('一级目录占用', { exact: true })).toBeVisible();
+  await expect(page.getByText('maintenance', { exact: false })).toBeVisible();
+  await page.getByText('数据来源与采集范围').click();
+  await expect(page.getByText('fictional-preview', { exact: false }).first()).toBeVisible();
+  expect(observed.errors).toEqual([]);
+  expect(observed.network).toEqual([]);
+});
+
 test('真实服务搜索、日志与卷备份界面可交互', async ({ page }) => {
   const observed = observe(page);
   await page.goto('./#/services');

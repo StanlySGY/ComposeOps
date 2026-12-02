@@ -9,6 +9,7 @@ const client = vi.hoisted(() =>
       'prepareMaintenance',
       'executeMaintenance',
       'saveMaintenanceSettings',
+      'saveBackupRetention',
       'saveSyncTarget',
       'setSyncAutomatic',
       'startBackupSync',
@@ -36,6 +37,9 @@ const overview = () => ({
   containers: [{ id, name: 'app-web', image: 'example:1', projectName: 'app', state: 'running' }],
   tasks: [],
   backups: [],
+  retention: { keepPerApplication: 3, backups: [
+    { id: 'old-backup', names: ['app'], createdAt: '2026-01-01T00:00:00.000Z', bytes: 100, eligible: false, reasons: ['没有可证明已完成远端内容校验的副本'] },
+  ] },
 });
 const backupPlan = () => ({
   token: 'token',
@@ -82,6 +86,36 @@ async function show() {
 }
 const button = (text) => wrapper.findAll('button').find((b) => b.text() === text);
 const previewRestore = () => wrapper.get('input[placeholder="/srv/restore"]').element.closest('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+describe('完整备份保留策略预览', () => {
+  it('展示每应用保留 3 份规则、异地校验原因和当前开关', async () => {
+    route.current.query = { tab: 'backups' };
+    await show();
+    expect(wrapper.text()).toContain('每个应用至少保留最近 3 份');
+    expect(wrapper.text()).toContain('没有可证明已完成远端内容校验的副本');
+    expect(wrapper.text()).toContain('自动清理已暂停');
+    expect(wrapper.text()).toContain('执行时还会复核保留副本');
+  });
+  it('确认后发送固定节点的策略，迟到响应不能覆盖新节点', async () => {
+    route.current.query = { tab: 'backups' };
+    await show();
+    await button('开启自动清理').trigger('click');
+    expect(client.saveBackupRetention).not.toHaveBeenCalled();
+    let resolve;
+    client.saveBackupRetention.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    const dialog = wrapper.findAllComponents({ name: 'ConfirmDialog' }).find((item) => item.props('title') === '开启完整备份自动清理');
+    dialog.vm.$emit('confirm');
+    await flushPromises();
+    expect(client.saveBackupRetention).toHaveBeenCalledWith({ expectedHostId: 'local', enabled: true, confirmed: true });
+    client.getMaintenance.mockResolvedValue({ ...overview(), hostId: 'other' });
+    window.dispatchEvent(new Event('composeops:host-changed'));
+    await flushPromises();
+    resolve({ enabled: true, keepPerApplication: 3 });
+    await flushPromises();
+    expect(wrapper.text()).toContain('自动清理已暂停');
+    expect(wrapper.text()).not.toContain('自动清理已开启，可在任务记录');
+  });
+});
+
 describe('完整备份界面的真实确认条件', () => {
   it('后台轮询等待响应时保留空状态与操作入口，避免每五秒布局跳动', async () => {
     vi.useFakeTimers();
@@ -277,6 +311,21 @@ describe('完整备份界面的真实确认条件', () => {
     await flushPromises();
     expect(wrapper.text()).not.toContain('正在预检完整范围');
     expect(button('开始完整备份')).toBeDefined();
+  });
+  it('展示本地完整备份份数及累计容量', async () => {
+    route.current.query = { tab: 'backups' };
+    client.getMaintenance.mockResolvedValue({
+      ...overview(),
+      backups: [
+        { id: 'backup1', names: ['app'], path: '/backups/apps/backup1', bytes: 1024 },
+        { id: 'backup2', names: ['db'], path: '/backups/apps/backup2', bytes: 2048 },
+      ],
+    });
+    await show();
+
+    expect(wrapper.text()).toContain('当前本地备份共');
+    expect(wrapper.text()).toContain('共 2 份');
+    expect(wrapper.text()).toContain('3.0 KB');
   });
   it('隔离恢复先预览映射并确认，节点切换后关闭旧计划', async () => {
     route.current.query = { tab: 'backups' };

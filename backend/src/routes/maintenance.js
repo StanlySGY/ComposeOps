@@ -4,6 +4,8 @@ import {
   prepareFullRestore, executeFullRestore,
   maintenanceOverview,
   saveBackupSettings,
+  saveRetentionPolicy,
+  scheduleBackupRetention,
   prepareMaintenance,
   executeMaintenance,
   publicTargets,
@@ -44,7 +46,9 @@ export default async function maintenanceRoutes(app) {
     }
   };
   const monitor = setInterval(() => {
-    void refreshTasks().catch(() => {});
+    void refreshTasks().then(() => scheduleBackupRetention()).catch((error) => {
+      app.log.error({ err: error }, '完整备份任务监测或保留清理失败');
+    });
   }, 3000);
   monitor.unref();
   app.addHook('onClose', async () => clearInterval(monitor));
@@ -52,6 +56,9 @@ export default async function maintenanceRoutes(app) {
     '/',
     wrap(() => maintenanceOverview()),
   );
+  app.put('/retention', {
+    schema: { body: { ...object({ expectedHostId: { type: 'string', minLength: 1, maxLength: 128 }, enabled: { type: 'boolean' }, confirmed: { type: 'boolean' } }), required: ['expectedHostId', 'enabled'] } },
+  }, wrap((req) => saveRetentionPolicy(req.body)));
   app.put(
     '/settings',
     {
@@ -146,6 +153,7 @@ export default async function maintenanceRoutes(app) {
             password: { type: 'string', maxLength: 4000 },
             clientId: { type: 'string', maxLength: 30 },
             auto: { type: 'boolean' },
+            offsiteConfirmed: { type: 'boolean' },
           }),
           required: ['type', 'name', 'remotePath'],
         },

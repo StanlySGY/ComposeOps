@@ -111,11 +111,12 @@ export class Drive115 {
     }
     throw new Error('115 目录条目过多，请选择独立备份目录');
   }
-  async directory(remotePath, parent = '0') {
+  async directory(remotePath, parent = '0', { create = true } = {}) {
     for (const part of remotePath.split('/').filter(Boolean)) {
       if (part === '.' || part === '..') throw new Error('远端目录不合法');
       const matching = (await this.files(parent)).filter((f) => f.fn === part && String(f.fc) === '0');
       if (matching.length > 1) throw new Error('115 存在多个同名目录，请整理后重试');
+      if (!matching.length && !create) throw new Error('115 远端备份目录不存在');
       const created = matching.length
         ? matching[0]
         : await this.call('/open/folder/add', { pid: parent, file_name: part });
@@ -123,6 +124,16 @@ export class Drive115 {
       if (!/^\d+$/.test(parent)) throw new Error('115 未返回有效文件夹 ID');
     }
     return parent;
+  }
+  async existingDirectory(remotePath) {
+    return this.directory(remotePath, '0', { create: false });
+  }
+  async verify(file, directory, expected) {
+    const entries = (await this.files(directory)).filter((entry) => entry.fn === file);
+    if (entries.length !== 1 || String(entries[0].fc) !== '1' || Number(entries[0].fs) !== expected.bytes ||
+      String(entries[0].sha1).toUpperCase() !== expected.sha1.toUpperCase())
+      throw new Error('115 远端文件内容校验不一致');
+    return { bytes: expected.bytes, sha1: expected.sha1 };
   }
   async upload(file, directory) {
     const size = (await stat(file)).size;

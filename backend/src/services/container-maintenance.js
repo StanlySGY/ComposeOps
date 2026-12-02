@@ -21,6 +21,7 @@ import { imageCheckSettings } from './image-registry.js';
 
 const plans = new Map();
 const active = new Set();
+const retentionChecks = new Map();
 let refreshPromise;
 export const fault = (message, statusCode = 409) => Object.assign(new Error(message), { statusCode });
 const hash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -105,11 +106,16 @@ function rootMounts(config) {
 async function launch(runtimeInfo, config, task = false) {
   const { docker, image, host } = runtimeInfo;
   const mounts =
-    ['sync', 'restore'].includes(config.mode)
-      ? [{ Type: 'bind', Source: config.backupPath, Target: '/backup', ReadOnly: true }]
+    ['sync', 'restore', 'retention'].includes(config.mode)
+      ? [{ Type: 'bind', Source: config.backupPath, Target: '/backup', ReadOnly: config.mode !== 'retention' }]
       : rootMounts(config);
-  if (!['sync', 'restore'].includes(config.mode))
+  if (!['sync', 'restore', 'retention'].includes(config.mode))
     mounts.push({ Type: 'bind', Source: config.backupPath, Target: '/backup', ReadOnly: false });
+  if (config.mode === 'retention') {
+    mounts.push(...config.retained.map((backup, index) => ({
+      Type: 'bind', Source: path.posix.join(backup.backupPath, backup.id), Target: '/retained/' + index, ReadOnly: true,
+    })));
+  }
   if (config.mode === 'restore') {
     mounts.push({ Type: 'bind', Source: config.destination, Target: '/restore' });
     mounts.push({ Type: 'bind', Source: '/var/run/docker.sock', Target: '/var/run/docker.sock' });
@@ -123,7 +129,7 @@ async function launch(runtimeInfo, config, task = false) {
       'composeops.maintenance': config.id || 'probe',
       'composeops.host': host.id,
     },
-    NetworkDisabled: config.mode !== 'sync',
+    NetworkDisabled: !['sync', 'retention'].includes(config.mode),
     HostConfig: {
       Mounts: mounts,
       ReadonlyRootfs: true,
@@ -199,6 +205,151 @@ export async function saveBackupSettings(backupPath) {
   });
   return { ...backupSettings(), freeBytes: probe.freeBytes };
 }
+export function buildBackupRetentionPreview(backups, tasks, keepPerApplication = 3, targets = []) {
+  if (!Number.isSafeInteger(keepPerApplication) || keepPerApplication < 1)
+    throw new RangeError('每个应用的保留份数必须为正整数');
+  const ordered = backups.filter((b) => b.localState !== 'deleted').sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+  const backupTasks = new Map(tasks.filter((task) => task.action === 'backup').map((task) => [task.id, task]));
+  const keptCounts = new Map();
+  const keptIds = new Map();
+  const activeReferences = new Set();
+  const unknownReferenceHosts = new Set();
+  for (const task of tasks) {
+    if (['success', 'failed'].includes(task.status) || !['sync', 'restore', 'retention'].includes(task.action) || task.test === true) continue;
+    const ids = task.backupIds ?? (task.action === 'restore' ? task.names : undefined);
+    if (!task.hostId || !Array.isArray(ids) || !ids.length || ids.some((id) => typeof id !== 'string' || !id)) {
+      unknownReferenceHosts.add(task.hostId || null);
+      continue;
+    }
+    for (const id of ids) activeReferences.add(JSON.stringify([task.hostId, id]));
+  }
+  const rows = ordered.map((backup) => {
+    const originalTask = backupTasks.get(backup.id);
+    const task = originalTask?.hostId === backup.hostId ? originalTask : undefined;
+    // 旧目录记录从持久任务补足范围，显示名称不能作为应用身份。
+    const applicationIds = backup.applicationIds ?? task?.lockIds;
+    const engineId = backup.engineId || task?.engineId;
+    const hasScope = !!backup.hostId && !!engineId && Array.isArray(applicationIds) && applicationIds.length > 0 &&
+      applicationIds.every((id) => typeof id === 'string' && id.length > 0);
+    const complete = backup.complete === true && backup.fileVerified === true && !['partial', 'unknown'].includes(backup.localState);
+    const dated = Number.isFinite(Date.parse(backup.createdAt));
+    const reasons = [];
+    const protectedBackupIds = new Set();
+    if (hasScope && complete && dated) {
+      let keep = false;
+      for (const id of new Set(applicationIds)) {
+        const scope = JSON.stringify([backup.hostId, engineId, id]);
+        const count = (keptCounts.get(scope) || 0) + 1;
+        keptCounts.set(scope, count);
+        if (count <= keepPerApplication) {
+          keep = true;
+          keptIds.set(scope, [...(keptIds.get(scope) || []), backup.id]);
+        }
+        for (const id of keptIds.get(scope) || []) protectedBackupIds.add(id);
+      }
+      if (keep) reasons.push(`属于至少一个应用最近保留的 ${keepPerApplication} 份备份`);
+    }
+    const remoteVerified = Array.isArray(backup.remoteVerifiedTargets) && backup.remoteVerifiedTargets.some((receipt) =>
+      receipt?.targetRevision && Number.isFinite(Date.parse(receipt.verifiedAt)) &&
+      ['download-sha256', 'sha1-and-size'].includes(receipt.verification) &&
+      targets.some((target) => target.id === receipt.targetId && target.revision === receipt.targetRevision && target.offsiteConfirmed === true),
+    );
+    if (!remoteVerified) reasons.push('缺少已确认异地目标的有效内容校验记录');
+    if (activeReferences.has(JSON.stringify([backup.hostId, backup.id]))) reasons.push('仍被运行中或中断待核查的同步/恢复任务引用');
+    if (unknownReferenceHosts.has(backup.hostId) || unknownReferenceHosts.has(null)) reasons.push('存在未能确认备份范围的同步/恢复任务');
+    if (!hasScope) reasons.push('缺少可核对的应用或节点归属信息');
+    if (!complete) reasons.push('本地完整性校验尚未完成');
+    if (!dated) reasons.push('备份时间无效');
+    return {
+      id: backup.id,
+      names: Array.isArray(backup.names) ? backup.names : [],
+      createdAt: backup.createdAt,
+      bytes: backup.bytes || 0,
+      eligible: reasons.length === 0,
+      reasons,
+      protectedBackupIds: [...protectedBackupIds],
+    };
+  });
+  return { keepPerApplication, backups: rows };
+}
+
+function retentionPolicy(state, hostId) {
+  return { enabled: false, keepPerApplication: 3, ...state.retentionPolicies?.[hostId] };
+}
+
+function retentionUnresolved(task) {
+  return task.action === 'retention' && (['running', 'interrupted'].includes(task.status) ||
+    (task.status === 'failed' && task.result?.localState !== 'retained'));
+}
+
+function assertNoRetention(hostId, targetId) {
+  if (catalog().tasks.some((task) => retentionUnresolved(task) && (task.hostId === hostId || task.targetId === targetId)))
+    throw fault('旧备份清理正在执行或结果待核对，请先查看任务记录');
+}
+
+function markRetentionUnknown(state, task) {
+  if (task.action !== 'retention') return;
+  const backup = state.backups.find((b) => b.hostId === task.hostId && b.id === task.backupIds?.[0]);
+  if (backup) Object.assign(backup, { localState: 'unknown', retentionTaskId: task.id });
+}
+
+export function saveRetentionPolicy({ expectedHostId, enabled, confirmed }) {
+  const hostId = getActiveHost().id;
+  if (hostId !== expectedHostId) throw fault('节点已切换，请刷新');
+  if (typeof enabled !== 'boolean' || (enabled && confirmed !== true)) throw fault('请确认每个应用保留 3 份及异地校验后自动清理', 400);
+  mutateCatalog((state) => {
+    state.retentionPolicies ||= {};
+    state.retentionPolicies[hostId] = { ...retentionPolicy(state, hostId), enabled, updatedAt: new Date().toISOString() };
+  });
+  return retentionPolicy(catalog(), hostId);
+}
+
+// 一次只处理一份，启动前先持久登记。失败留一小时退避，未知结果永久阻止自动重放。
+export async function scheduleBackupRetention() {
+  const state = catalog();
+  for (const [hostId, policy] of Object.entries(state.retentionPolicies || {})) {
+    if (!policy.enabled || active.has(hostId) || Date.now() - (retentionChecks.get(hostId) || 0) < 60_000 || Date.now() - Date.parse(policy.lastAttemptAt || 0) < 60_000) continue;
+    retentionChecks.set(hostId, Date.now());
+    if (state.tasks.some((task) => task.hostId === hostId && (task.status === 'running' || retentionUnresolved(task)))) continue;
+    if ([...restorePlans.values()].some((plan) => plan.r.host.id === hostId && plan.expiresAt > Date.now())) continue;
+    active.add(hostId);
+    try {
+      const runtime = await localRuntime(hostId);
+      const current = catalog();
+      if (!retentionPolicy(current, hostId).enabled || current.tasks.some((t) => t.hostId === hostId && (t.status === 'running' || retentionUnresolved(t)))) continue;
+      const backups = current.backups.filter((b) => b.hostId === hostId);
+      const preview = buildBackupRetentionPreview(backups, current.tasks, 3, current.targets);
+      const candidate = preview.backups.find((row) => row.eligible && !current.tasks.some((t) => t.action === 'retention' &&
+        t.hostId === hostId && t.backupIds?.includes(row.id) && t.status === 'failed' && Date.now() - Date.parse(t.finishedAt) < 3600_000));
+      if (!candidate) continue;
+      const scoped = (id) => {
+        const backup = backups.find((b) => b.id === id);
+        const original = current.tasks.find((t) => t.id === id && t.hostId === hostId && t.action === 'backup');
+        return { ...backup, applicationIds: backup.applicationIds ?? original?.lockIds, engineId: backup.engineId || original?.engineId };
+      };
+      const backup = scoped(candidate.id), retained = candidate.protectedBackupIds.map(scoped);
+      if (backup.engineId !== runtime.engineId || [backup, ...retained].some((b) => !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(b.id) || !validBackupPath(b.backupPath))) continue;
+      const target = current.targets.find((t) => t.offsiteConfirmed && t.tested && t.credentials &&
+        !current.tasks.some((task) => task.targetId === t.id && (task.status === 'running' || retentionUnresolved(task))) && backup.remoteVerifiedTargets?.some((r) =>
+        r.targetId === t.id && r.targetRevision === t.revision && Number.isFinite(Date.parse(r.verifiedAt)) && ['download-sha256', 'sha1-and-size'].includes(r.verification)));
+      if (!target) continue;
+      const id = randomUUID();
+      const task = { id, hostId, engineId: runtime.engineId, action: 'retention', status: 'running', workerId: null,
+        backupIds: [backup.id], retainedBackupIds: retained.map((b) => b.id), backupPath: backup.backupPath,
+        targetId: target.id, targetRevision: target.revision, names: backup.names, createdAt: new Date().toISOString(), stage: '核对保留副本及异地内容' };
+      mutateCatalog((s) => {
+        s.tasks.unshift(task);
+        s.retentionPolicies[hostId].lastAttemptAt = task.createdAt;
+      });
+      const workerId = await launch(runtime, { id, mode: 'retention', backupPath: backup.backupPath, backup, retained,
+        target: { ...target, credentials: unseal(target.credentials) }, key: recoveryKey().toString('base64') }, true);
+      mutateCatalog((s) => { s.tasks.find((t) => t.id === id).workerId = workerId; });
+    } finally {
+      active.delete(hostId);
+    }
+  }
+}
+
 export async function maintenanceOverview() {
   const host = getActiveHost(),
     docker = getDockerForHost(host.id);
@@ -208,6 +359,8 @@ export async function maintenanceOverview() {
   if (getActiveHost().id !== host.id) throw fault('节点已切换，请刷新');
   return {
     hostId: host.id,
+    retention: { ...buildBackupRetentionPreview(state.backups.filter((b) => b.hostId === host.id), state.tasks, 3, state.targets),
+      ...retentionPolicy(state, host.id), latestTask: state.tasks.find((t) => t.hostId === host.id && t.action === 'retention') || null },
     settings: backupSettings(),
     imageCheck: imageCheckSettings(),
     containers: containers.map((c) => {
@@ -243,7 +396,7 @@ export async function maintenanceOverview() {
       };
     }),
     tasks: state.tasks.filter((t) => t.hostId === host.id).slice(0, 100),
-    backups: state.backups.filter((b) => b.hostId === host.id),
+    backups: state.backups.filter((b) => b.hostId === host.id && b.localState !== 'deleted'),
   };
 }
 // 纯范围判定：同 Compose 应用自动扩展；不把临时辅助容器或面板自身宣称为可完整备份。
@@ -640,6 +793,7 @@ export async function executeMaintenance({ token, confirmed, keySaved, makeDefau
   if (getActiveHost().id !== prepared.r.host.id) throw fault('节点已切换，请重新预检');
   const confirmationMode = maintenanceExecutionMode(prepared, { confirmed, keySaved }, backupSettings().backupPath);
   const hostId = prepared.r.host.id;
+  assertNoRetention(hostId);
   if (active.has(hostId) || catalog().tasks.some((t) => t.hostId === hostId && t.status === 'running'))
     throw fault('当前节点已有运维任务，请等待完成或处理异常任务');
   active.add(hostId);
@@ -742,6 +896,7 @@ async function refreshTasksOnce() {
               s.tasks.find((t) => t.id === task.id),
               { status: 'interrupted', stage: '无法确认启动结果，请检查 Docker 执行器及容器状态' },
             );
+            markRetentionUnknown(s, task);
           });
         continue;
       }
@@ -770,6 +925,7 @@ async function refreshTasksOnce() {
               stage: '执行器中断，结果未验证；请核对容器启停状态和备份目录 journal.json',
             },
           );
+          markRetentionUnknown(s, task);
         });
         continue;
       }
@@ -780,8 +936,28 @@ async function refreshTasksOnce() {
           stage: last.stage || last.message || (last.status === 'success' ? '已完成' : '执行中'),
           message: last.message || '',
           ...(last.status === 'success' && task.action === 'restore' ? { result: last.result } : {}),
+          ...(last.status === 'success' && task.action === 'sync' ? {
+            result: { uploaded: last.result?.uploaded, verification: last.result?.verification },
+          } : {}),
           finishedAt: last.status === 'running' ? null : new Date().toISOString(),
         });
+        if (task.action === 'retention' && last.status !== 'running') {
+          const result = last.result;
+          const valid = result?.backupId === task.backupIds?.[0] && ['retained', 'partial', 'unknown', 'deleted'].includes(result.localState) &&
+            (last.status !== 'success' || (result.localState === 'deleted' && Number.isFinite(Date.parse(result.verifiedAt)) &&
+              ['download-sha256', 'sha1-and-size'].includes(result.verification)));
+          stored.result = valid ? result : { backupId: task.backupIds?.[0], localState: 'unknown' };
+          if (!valid) {
+            stored.status = 'interrupted';
+            stored.stage = '清理结果缺少有效证据，请核对执行器及备份目录';
+          } else if (result.localState === 'deleted') stored.stage = '已校验异地副本并清理旧本地备份';
+          const backup = s.backups.find((b) => b.hostId === task.hostId && b.id === task.backupIds?.[0]);
+          if (backup) {
+            backup.localState = stored.result.localState;
+            backup.retentionTaskId = task.id;
+            if (backup.localState === 'deleted') backup.localDeletedAt = stored.finishedAt;
+          }
+        }
         if (
           last.status === 'success' &&
           task.action === 'backup' &&
@@ -794,7 +970,26 @@ async function refreshTasksOnce() {
             backupPath: task.backupPath,
             path: path.posix.join(task.backupPath, task.id),
             names: task.names,
+            applicationIds: task.lockIds,
+            engineId: task.engineId,
           });
+        if (last.status === 'success' && task.action === 'sync' && !task.test && Array.isArray(last.result?.uploaded)) {
+          const target = s.targets.find((item) => item.id === task.targetId);
+          for (const backupId of last.result.uploaded) {
+            const backup = s.backups.find((item) => item.id === backupId && item.hostId === task.hostId);
+            if (!backup || !task.backupIds?.includes(backupId) || !task.targetRevision || target?.revision !== task.targetRevision ||
+              !['download-sha256', 'sha1-and-size'].includes(last.result.verification)) continue;
+            const receipts = Array.isArray(backup.remoteVerifiedTargets) ? backup.remoteVerifiedTargets : [];
+            backup.remoteVerifiedTargets = [...receipts.filter((item) => item.targetId !== task.targetId), {
+              targetId: task.targetId,
+              targetRevision: task.targetRevision,
+              taskId: task.id,
+              targetName: target?.name || '同步目标',
+              verifiedAt: new Date().toISOString(),
+              verification: last.result.verification,
+            }];
+          }
+        }
         if (last.status === 'success' && last.result?.sealedCredentials) {
           const target = s.targets.find((t) => t.id === task.targetId);
           if (target?.revision === task.targetRevision) target.credentials = last.result.sealedCredentials;
@@ -819,7 +1014,10 @@ async function refreshTasksOnce() {
       mutateCatalog((s) => {
         const t = s.tasks.find((t) => t.id === task.id);
         if (t?.status === 'running') {
-          if (error.statusCode === 404) t.status = 'interrupted';
+          if (error.statusCode === 404) {
+            t.status = 'interrupted';
+            markRetentionUnknown(s, task);
+          }
           t.stage = '无法读取执行器状态，请核对容器启停状态；不会假定成功';
         }
       });
@@ -830,6 +1028,8 @@ async function refreshTasksOnce() {
 export async function recoverMaintenanceTask(id) {
   const r = await localRuntime(),
     original = catalog().tasks.find((t) => t.id === id && t.hostId === r.host.id);
+  assertNoRetention(r.host.id);
+  if (active.has(r.host.id)) throw fault('当前节点正在准备运维任务，请稍后重试');
   if (!original || !['failed', 'interrupted'].includes(original.status) || !original.originallyRunning)
     throw fault('该任务没有可恢复的停机记录');
   try {
@@ -872,6 +1072,7 @@ export function publicTargets() {
   return catalog().targets.map(({ credentials, ...t }) => ({ ...t, authorized: !!credentials }));
 }
 export function saveSyncTarget(input) {
+  if (input.id) assertNoRetention(undefined, input.id);
   if (
     !['115', 'webdav'].includes(input.type) ||
     !input.name?.trim() ||
@@ -905,6 +1106,7 @@ export function saveSyncTarget(input) {
       clientId: input.clientId || '',
       auto: false,
       tested: false,
+      offsiteConfirmed: input.offsiteConfirmed === true,
       credentials:
         before?.type === input.type && (input.type !== '115' || before.clientId === input.clientId)
           ? before.credentials
@@ -917,6 +1119,7 @@ export function saveSyncTarget(input) {
   return publicTargets().find((t) => t.id === id);
 }
 export function update115Credentials(id, credentials) {
+  assertNoRetention(undefined, id);
   mutateCatalog((s) => {
     const t = s.targets.find((t) => t.id === id);
     if (!t || t.type !== '115') throw fault('115 同步目标不存在', 404);
@@ -937,12 +1140,14 @@ export async function startSync({ targetId, backupIds, test = false, hostId }) {
   const r = await localRuntime(hostId),
     state = catalog(),
     target = state.targets.find((t) => t.id === targetId);
+  assertNoRetention(r.host.id, targetId);
+  if (active.has(r.host.id)) throw fault('当前节点正在准备运维任务，请稍后重试');
   if (!target?.credentials) throw fault('请先保存认证信息或授权登录');
   if (!test && !target.tested) throw fault('请先测试连接');
   if (state.tasks.some((t) => t.action === 'sync' && t.targetId === targetId && t.status === 'running'))
     throw fault('该目标已有同步任务');
   const backups = state.backups.filter(
-    (b) => b.hostId === r.host.id && backupIds?.includes(b.id) && b.complete && b.fileVerified,
+    (b) => b.hostId === r.host.id && backupIds?.includes(b.id) && b.complete && b.fileVerified && !['deleted', 'partial', 'unknown'].includes(b.localState),
   );
   if (!test && (!backups.length || backups.length !== new Set(backupIds).size))
     throw fault('备份不存在、未完成或属于其他节点');
@@ -971,6 +1176,7 @@ export async function startSync({ targetId, backupIds, test = false, hostId }) {
     names: [target.name],
     targetId,
     targetRevision: target.revision,
+    backupIds: backups.map((backup) => backup.id),
     test,
   };
   mutateCatalog((s) => { s.tasks.unshift(task); });
@@ -1001,21 +1207,28 @@ async function autoSyncBackup(id) {
 const restorePlans = new Map();
 export async function prepareFullRestore({ backupId, destination, expectedHostId }) {
   const r = await localRuntime();
-  if (r.host.id !== expectedHostId) throw fault('节点已变化，请重新预检');
-  if (!validBackupPath(destination)) throw fault('请选择已存在的具体恢复父目录', 400);
-  const backup = catalog().backups.find(b => b.id === backupId && b.hostId === r.host.id && b.complete);
-  if (!backup) throw fault('本节点备份不存在', 404);
-  const id = randomUUID();
-  const config = { id, backupId, destination, backupPath: backup.backupPath, sources: [], key: recoveryKey().toString('base64'), engineId: r.engineId };
-  const plan = await launch(r, { ...config, mode: 'restore-plan' });
-  config.manifestDigest = plan.manifestDigest;
-  config.destinationIdentity = plan.destinationIdentity;
-  if (getActiveHost().id !== r.host.id) throw fault('节点已变化，请重新预检');
-  const token = randomUUID(), expiresAt = Date.now() + 600000;
-  for (const [key, entry] of restorePlans) if (entry.expiresAt < Date.now()) restorePlans.delete(key);
-  if (restorePlans.size >= 50) throw fault('待确认恢复计划过多');
-  restorePlans.set(token, { r, config, expiresAt, plan });
-  return { ...plan, token, expiresAt };
+  assertNoRetention(r.host.id);
+  if (active.has(r.host.id)) throw fault('当前节点正在准备运维任务，请稍后重试');
+  active.add(r.host.id);
+  try {
+    if (r.host.id !== expectedHostId) throw fault('节点已变化，请重新预检');
+    if (!validBackupPath(destination)) throw fault('请选择已存在的具体恢复父目录', 400);
+    const backup = catalog().backups.find(b => b.id === backupId && b.hostId === r.host.id && b.complete && !['deleted', 'partial', 'unknown'].includes(b.localState));
+    if (!backup) throw fault('本节点备份不存在', 404);
+    const id = randomUUID();
+    const config = { id, backupId, destination, backupPath: backup.backupPath, sources: [], key: recoveryKey().toString('base64'), engineId: r.engineId };
+    const plan = await launch(r, { ...config, mode: 'restore-plan' });
+    config.manifestDigest = plan.manifestDigest;
+    config.destinationIdentity = plan.destinationIdentity;
+    if (getActiveHost().id !== r.host.id) throw fault('节点已变化，请重新预检');
+    const token = randomUUID(), expiresAt = Date.now() + 600000;
+    for (const [key, entry] of restorePlans) if (entry.expiresAt < Date.now()) restorePlans.delete(key);
+    if (restorePlans.size >= 50) throw fault('待确认恢复计划过多');
+    restorePlans.set(token, { r, config, expiresAt, plan });
+    return { ...plan, token, expiresAt };
+  } finally {
+    active.delete(r.host.id);
+  }
 }
 export async function executeFullRestore({ token, confirmed, start = false }) {
   const prepared = restorePlans.get(token);
@@ -1023,9 +1236,11 @@ export async function executeFullRestore({ token, confirmed, start = false }) {
   if (!confirmed) throw fault('请确认恢复范围', 400);
   if (prepared.r.host.id !== getActiveHost().id) throw fault('节点已变化，请重新预检');
   if (prepared.plan.blockers.length) throw fault('恢复预检未通过');
+  assertNoRetention(prepared.r.host.id);
+  if (active.has(prepared.r.host.id)) throw fault('当前节点正在准备运维任务，请稍后重试');
   restorePlans.delete(token);
   const { r, config } = prepared;
-  const task = { id: config.id, hostId: r.host.id, engineId: r.engineId, workerId: null, action: 'restore', status: 'running', stage: '准备隔离恢复', names: [config.backupId], createdAt: new Date().toISOString() };
+  const task = { id: config.id, hostId: r.host.id, engineId: r.engineId, workerId: null, action: 'restore', status: 'running', stage: '准备隔离恢复', names: [config.backupId], backupIds: [config.backupId], createdAt: new Date().toISOString() };
   mutateCatalog(s => s.tasks.unshift(task));
   const workerId = await launch(r, { ...config, mode: 'restore', start: start === true }, true);
   mutateCatalog(s => { s.tasks.find(t => t.id === task.id).workerId = workerId; });

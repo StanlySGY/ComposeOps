@@ -244,7 +244,7 @@ export async function previewFetch(input, options = {}) {
         ],
       };
     })(),
-    '/ops/storage/analysis': { hostId: 'local', revision: 'preview-local', usage: { status: 'unavailable', message: '离线预览不采集真实宿主容量' }, native: { status: 'unavailable', reason: '离线预览不连接宿主机' }, sources: [], containers: [], containerState: 'unavailable', volumes: [] },
+    '/ops/storage/analysis': { hostId: 'local', revision: 'preview-local', usage: { status: 'unavailable', message: '离线预览不采集真实宿主容量' }, native: { status: 'ready', reason: '以下目录数据为离线示例，不是当前主机采样', directories: [{ category: 'application', path: '/home/demo/.local/state/composeops', status: 'ready', bytes: 2.4 * 1024 ** 3, entries: 240, inaccessible: 0, truncated: false, topDirectories: [{ name: 'agent-event-archive', path: '/home/demo/.local/state/composeops/agent-event-archive', bytes: 1.2 * 1024 ** 3, files: 12 }, { name: 'maintenance', path: '/home/demo/.local/state/composeops/maintenance', bytes: 768 * 1024 ** 2, files: 8 }, { name: 'host-metrics', path: '/home/demo/.local/state/composeops/host-metrics', bytes: 128 * 1024 ** 2, files: 2 }], topDirectoriesOmittedBytes: 0, largest: [] }], docker: { engineId: 'preview-engine', dockerRoot: '/var/lib/docker', logs: [], containerCount: 0, bindMounts: [], complete: true } }, sources: [{ kind: 'directories', source: 'fictional-preview', scope: 'fixed-roots-bounded', hostId: 'local', collectedAt: Date.now(), complete: true, status: 'ready' }], containers: [], containerState: 'ready', volumes: [] },
     '/ops/storage/cleanup/history': { operations: [] },
     '/ai/config': aiConfig(),
     '/ai/sessions': { sessions },

@@ -265,6 +265,7 @@ export const api = {
   saveImageCheckSettings: (payload) => request('/maintenance/image-check/settings', { method: 'PUT', body: JSON.stringify(payload) }),
   testImageCheckProxy: (payload) => request('/maintenance/image-check/test', { method: 'POST', body: JSON.stringify(payload) }),
   saveMaintenanceSettings: (backupPath) => request('/maintenance/settings', { method: 'PUT', body: JSON.stringify({ backupPath }) }),
+  saveBackupRetention: (payload) => request('/maintenance/retention', { method: 'PUT', body: JSON.stringify(payload) }),
   prepareMaintenance: (payload) => request('/maintenance/plans', { method: 'POST', body: JSON.stringify(payload) }),
   executeMaintenance: (payload) => request('/maintenance/execute', { method: 'POST', body: JSON.stringify(payload) }),
   recoverMaintenanceTask: (id) => request(`/maintenance/tasks/${encodeURIComponent(id)}/recover`, { method: 'POST', body: JSON.stringify({ confirmed: true }) }),

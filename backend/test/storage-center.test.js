@@ -176,6 +176,30 @@ test("bounded directory scan ignores symlinks and reports truncation", async () 
   assert.equal(small.readOnly, true);
 });
 
+test("bounded directory scan attributes allocated bytes to safe top-level directories", async () => {
+  const root = path.join(dir, "breakdown");
+  await mkdir(path.join(root, "alpha", "nested"), { recursive: true });
+  await mkdir(path.join(root, "beta"), { recursive: true });
+  await writeFile(path.join(root, "root-file"), Buffer.alloc(4096));
+  await writeFile(path.join(root, "alpha", "one"), Buffer.alloc(4096));
+  await writeFile(path.join(root, "alpha", "nested", "two"), Buffer.alloc(8192));
+  await writeFile(path.join(root, "beta", "three"), Buffer.alloc(16384));
+  for (let i = 0; i < 22; i++) {
+    await mkdir(path.join(root, `extra-${i}`));
+    await writeFile(path.join(root, `extra-${i}`, "data"), Buffer.alloc(4096));
+  }
+  const result = await scanDirectory(root);
+  const rows = Object.fromEntries(result.topDirectories.map(row => [row.name, row]));
+  assert.equal(result.complete, true);
+  assert.equal(rows.alpha.files, 2);
+  assert.equal(rows.beta.files, 1);
+  assert.ok(rows.beta.bytes > rows.alpha.bytes);
+  assert.equal(rows["."].files, 1);
+  assert.equal(result.topDirectories.length, 20);
+  assert.ok(result.topDirectoriesOmittedBytes > 0);
+  assert.equal(result.topDirectories.reduce((sum, row) => sum + row.bytes, 0) + result.topDirectoriesOmittedBytes, result.bytes);
+});
+
 test("manual reconciliation preserves unknown outcome and never replays removal", async () => {
   const f = fixture(),
     plan = await preview(f),

@@ -432,6 +432,7 @@ export async function runBackup(
       type: 'full',
       createdAt: new Date().toISOString(),
       hostId: config.hostId,
+      engineId: config.engineId,
       consistency: 'all-running-containers-cleanly-stopped',
       containers: config.containers,
       projects: config.projects,
@@ -575,6 +576,11 @@ async function main() {
     } else if (config.mode === 'sync') {
       const { runSync } = await import('./maintenance-sync.js');
       emit({ status: 'success', result: await runSync(config, { emit }) });
+    } else if (config.mode === 'retention') {
+      const { runRetention } = await import('./maintenance-retention.js');
+      const result = await runRetention(config, { emit });
+      emit({ status: result.error ? 'failed' : 'success', message: result.error, result });
+      if (result.error) process.exitCode = 1;
     } else emit({ status: 'success', result: await runBackup(config, { emit }) });
   } catch (error) {
     // 仅传受控错误；外部服务错误不得输出凭据、HTTP 响应或配置内容。

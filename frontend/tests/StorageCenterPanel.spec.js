@@ -125,6 +125,35 @@ it('requires fresh review notes for each receipt and submits a pending review on
   expect(wrapper.get('.confirm').element.disabled).toBe(true);
 });
 
+it('directory analysis shows top-level storage attribution and labels partial scans', async () => {
+  const data = snapshot('local');
+  data.native = {
+    status: 'ready',
+    disks: [],
+    directories: [{
+      path: '/home/operator/.local/state/composeops',
+      status: 'ready',
+      bytes: 1536,
+      entries: 5,
+      truncated: true,
+      topDirectories: [
+        { name: 'agent-event-archive', path: '/home/operator/.local/state/composeops/agent-event-archive', bytes: 1024, files: 2 },
+        { name: '.', path: '/home/operator/.local/state/composeops', bytes: 512, files: 1 },
+      ],
+      largest: [],
+    }],
+  };
+  api.getStorageOverview.mockResolvedValue(data);
+  api.getStorageAnalysis.mockResolvedValue({ ...data, native: data.native, usage: { status: 'ready' }, containers: [] });
+  wrapper = mountPanel();
+  await flushPromises();
+  await wrapper.findAll('button').find(button => button.text() === '目录与大文件').trigger('click');
+  expect(wrapper.text()).toContain('一级目录占用');
+  expect(wrapper.text()).toContain('agent-event-archive');
+  expect(wrapper.text()).toContain('目录统计为部分结果');
+  expect(wrapper.text()).toContain('根目录文件');
+});
+
 it('service storage shows only owned mounts and exposes no cleanup selection', async () => {
   wrapper = mountPanel({ serviceId: 's', containerIds: ['mine'] });
   await flushPromises();
