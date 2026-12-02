@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { mkdir, readFile, writeFile, rename, symlink, rm, chmod } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 import { hash, run } from './common.mjs';
@@ -16,6 +16,7 @@ const files = [
   'openvpn3.mjs',
   'health.mjs',
   'storage.mjs',
+  'docker-storage.mjs',
   'pm2-rpc.cjs',
 ];
 const source = path.dirname(fileURLToPath(import.meta.url)),
@@ -46,6 +47,8 @@ for (let i = 0; i < files.length; i++) {
   await writeFile(path.join(release, files[i]), content[i]);
   await chmod(path.join(release, files[i]), 0o600);
 }
+// Verify the packaged imports before switching the running service to this release.
+await import(pathToFileURL(path.join(release, 'server.mjs')).href);
 try {
   await writeFile(
     configPath,
