@@ -139,7 +139,11 @@ try {
     }
     const nav=page.getByRole('navigation', { name: '项目内导航' });
     await nav.getByRole('link', { name: '配置', exact: true }).click();
-    await page.getByRole('button', { name: '可视化', exact: true }).click();
+    await expect(page.getByLabel('选择 Compose 项目', { exact: true })).toHaveValue(project.id);
+    const configRoute = new URL(page.url().split('#')[1], base);
+    if (configRoute.searchParams.get('service') !== 'app') {
+      await page.getByRole('button', { name: '可视化', exact: true }).click();
+    }
     await page.getByRole('button', { name: '编辑服务 app', exact: true }).click();
     const editor = page.getByRole('dialog', { name: '编辑服务' });
     const containerName=projectName+'-'+viewport.width;

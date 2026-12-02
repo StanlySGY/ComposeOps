@@ -81,6 +81,8 @@ test('本人修改密码后保留当前远程节点和已确认列表', async ({
       return original(input, init);
     };
   });
+  await page.goto('./#/settings?tab=hosts');
+  await expect(page.getByRole('button', { name: '切换 Docker 节点', exact: true })).toContainText('当前远程节点');
   await page.goto('./#/settings?tab=personal');
   await expect(page.getByRole('button', { name: '切换 Docker 节点', exact: true })).toContainText('当前远程节点');
   await page.getByLabel('当前密码', { exact: true }).fill('fictional-current-password');
