@@ -14,7 +14,7 @@ function observe(page) {
 }
 const routes = {
   dashboard: '运维总览', services: '服务总览', compose: 'Compose 配置', logs: '实时日志', agent: 'AI 智能运维 Agent',
-  shell: '容器终端', monitor: '实时监控', resources: '存储资源', settings: '设置', topology: '服务拓扑中心', events: '事件中心',
+  shell: '容器终端', monitor: '实时监控', resources: '存储管理', settings: '设置', topology: '服务拓扑中心', events: '事件中心',
   inspection: 'AI 巡检中心', 'agent/history': 'Agent 执行历史', 'ops-center': '任务中心', workflows: '工作流中心',
   cron: '定时任务', gitops: 'GitOps 集成', review: '变更与回滚', cmdb: '资产中心 (CMDB)', 'node-groups': '节点组管理',
   marketplace: '应用市场', cost: '成本分析', tickets: '长期运维任务',
@@ -32,7 +32,9 @@ test('真实应用导航和全部页面可访问，没有后端流量或渲染�
     await expect(page.locator('.app-header')).toBeVisible();
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
     await expect(page.locator('.loading-mark')).toHaveCount(0);
-    await expect(page.locator('.alert-error,.runtime-error-bar')).toHaveCount(0);
+    const routeErrors = await page.locator('.alert-error,.runtime-error-bar').allTextContents();
+    const unsupported = await page.evaluate(() => window.__previewUnsupported || []);
+    expect(routeErrors, `route ${route}: ${routeErrors.join(' | ')}; unsupported: ${unsupported.join(', ')}`).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const unnamedControls = await page.locator('button:visible, a:visible').evaluateAll((elements) => elements
       .filter((element) => ![
@@ -190,8 +192,8 @@ test('配置页直达项目、切换视图和重新选择项目后编辑器仍�
   await expect(serviceDialog).toHaveCount(0);
   await page.getByRole('button', { name: '代码', exact: true }).click();
   await expect(page.locator('.monaco-editor')).toContainText('db-old');
-  await page.getByTitle('清除当前选择,回到引导页').click();
-  await expect(page.getByText('请先选择一个已挂载的项目')).toBeVisible();
+  await page.getByRole('button', { name: '清除当前 Compose 项目' }).click();
+  await expect(page.getByRole('heading', { name: '选择项目，继续配置工作' })).toBeVisible();
   await page.locator('main select').first().selectOption('cache');
   await expect(page.locator('.monaco-editor')).toContainText('redis:7.4-alpine');
   expect(observed.errors).toEqual([]);

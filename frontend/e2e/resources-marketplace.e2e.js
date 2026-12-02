@@ -8,11 +8,11 @@ function errorsOn(page) {
 
 test('资源筛选、隐藏选择、精确确认与删除结果形成完整流程', async ({ page }) => {
   const errors = errorsOn(page);
-  await page.goto('./#/resources');
+  await page.goto('./#/resources?tab=images');
   await page.getByRole('checkbox', { name: '选择资源 example/wiki-api:2.2', exact: true }).check();
   await page.getByRole('searchbox', { name: '搜索存储资源' }).fill('worker');
   await expect(page.getByText('含 1 项被筛选隐藏')).toBeVisible();
-  const selectAll = page.getByRole('checkbox', { name: '全选可删除资源' });
+  const selectAll = page.getByRole('checkbox', { name: '选择当前页可删除资源' });
   await expect(selectAll).not.toBeChecked();
   await selectAll.check();
   await page.getByRole('button', { name: '批量删除 (2)', exact: true }).click();

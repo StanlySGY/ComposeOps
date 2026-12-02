@@ -113,7 +113,7 @@ test('手机更多功能包含配置入口，可搜索、清空和显示当前�
   await search.fill('yaml');
   await expect(drawer.getByRole('link')).toHaveCount(1);
   await drawer.getByRole('link', { name: '配置', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Compose 配置', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '配置中心', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '更多功能', exact: true })).toHaveClass(/nav-link-active/);
   await page.getByRole('button', { name: '更多功能', exact: true }).click();
   await expect(search).toHaveValue('');

@@ -61,6 +61,18 @@ const mountPanel = (props) =>
       },
     },
   });
+it('filesystem capacity bar uses the filesystem usage percentage and explains reserved blocks', async () => {
+  const data = snapshot('local');
+  data.native = { status: 'ready', disks: [{ mountpoint: '/', fsType: 'ext4', total: 467.3 * 1024 ** 3, used: 409.1 * 1024 ** 3, free: 34.5 * 1024 ** 3, percent: 93 }] };
+  api.getStorageOverview.mockResolvedValue(data);
+  api.getStorageAnalysis.mockResolvedValue({ ...data, usage: { status: 'ready' } });
+  wrapper = mountPanel();
+  await flushPromises();
+  expect(wrapper.text()).toContain('系统保留');
+  expect(wrapper.text()).toContain('23.7 GiB');
+  expect(wrapper.find('.capacity-track span').attributes('style')).toContain('93%');
+});
+
 it('service storage shows only owned mounts and exposes no cleanup selection', async () => {
   wrapper = mountPanel({ serviceId: 's', containerIds: ['mine'] });
   await flushPromises();

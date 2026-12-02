@@ -28,7 +28,8 @@ async function installEventsFixture(page, { statsFailure = false } = {}) {
         if (f.readFailure) return json({ message: '刷新暂时失败' }, 503);
         const type = url.searchParams.get('eventType');
         const status = url.searchParams.get('status');
-        return json({ events: f.events.filter(item => (!type || item.eventType === type) && (!status || item.status === status)) });
+        const query = (url.searchParams.get('query') || '').trim().toLowerCase();
+        return json({ events: f.events.filter(item => (!type || item.eventType === type) && (!status || item.status === status) && (!query || `${item.title} ${item.detail || ''} ${item.source || ''} ${item.assetName || ''}`.toLowerCase().includes(query))) });
       }
       if (/\/api\/v1\/events\/events\/\d+$/.test(path) && method === 'PATCH') {
         const id = Number(path.split('/').pop());
@@ -43,7 +44,7 @@ async function installEventsFixture(page, { statsFailure = false } = {}) {
       if (path === '/api/v1/events/events/prune') {
         f.writes.push({ method, prune: true });
         if (f.blockedPrune) await new Promise(resolve => { f.releasePrune = resolve; });
-        return f.pruneFailure ? json({ message: '清理暂不可用，请重试' }, 503) : json({ ok: true });
+        return f.pruneFailure ? json({ message: '归档暂不可用，请重试' }, 503) : json({ ok: true, removed: 0, archived: 1, evidenceRetained: true });
       }
       return original(input, init);
     };
@@ -82,19 +83,21 @@ test('保存状态期间防重复，刷新失败也保留已确认结果并恢�
   expect(await page.evaluate(() => window.eventsFixture.writes)).toHaveLength(1);
 });
 
-test('历史清理等待完成且失败可在确认框重试', async ({ page }) => {
+test('历史归档等待完成且失败可在确认框重试', async ({ page }) => {
   await installEventsFixture(page);
   await page.evaluate(() => { window.eventsFixture.blockedPrune = true; window.eventsFixture.pruneFailure = true; });
-  await page.getByRole('button', { name: '清理过期', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '清理过期事件' });
-  await dialog.getByRole('button', { name: '清理', exact: true }).click();
+  await page.getByRole('button', { name: '归档历史', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '归档历史事件' });
+  await expect(dialog).toContainText('30 天前已解决、已关闭及观察记录');
+  await dialog.getByRole('button', { name: '归档', exact: true }).click();
   await expect(dialog.getByRole('button', { name: '取消', exact: true })).toBeDisabled();
-  await expect(dialog.getByRole('button', { name: '清理', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: '归档', exact: true })).toBeDisabled();
   await page.evaluate(() => { window.eventsFixture.blockedPrune = false; window.eventsFixture.releasePrune(); });
-  await expect(dialog.getByRole('alert')).toContainText('清理暂不可用');
+  await expect(dialog.getByRole('alert')).toContainText('归档暂不可用');
   await page.evaluate(() => { window.eventsFixture.pruneFailure = false; });
-  await dialog.getByRole('button', { name: '清理', exact: true }).click();
+  await dialog.getByRole('button', { name: '归档', exact: true }).click();
   await expect(dialog).not.toBeVisible();
+  expect(await page.evaluate(() => window.eventsFixture.writes.filter(item => item.prune))).toHaveLength(2);
 });
 
 test('搜索和返回保留上下文，长详情可键盘展开，统计失败可局部恢复', async ({ page }) => {

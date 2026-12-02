@@ -11,9 +11,10 @@ async function expectHeaderAlignment(page) {
     const brand = header.querySelector('.app-brand');
     const title = header.querySelector('.brand-title');
     return {
-      mark: box(header.querySelector('.brand-mark')),
+      markVisible: visible(header.querySelector('.brand-mark')),
+      mark: visible(header.querySelector('.brand-mark')) ? box(header.querySelector('.brand-mark')) : { center: box(header).center },
       title: visible(title) ? { ...box(title), opacity: getComputedStyle(title).opacity } : null,
-      brand: box(brand), controls,
+      brandVisible: visible(brand), brand: box(brand), controls,
       viewport: innerWidth,
       contentWidth: document.documentElement.scrollWidth,
     };
@@ -25,7 +26,7 @@ async function expectHeaderAlignment(page) {
     expect(control.right).toBeLessThanOrEqual(geometry.viewport);
   }
   expect(Math.max(...geometry.controls.map(control => control.height)) - Math.min(...geometry.controls.map(control => control.height))).toBeLessThanOrEqual(1);
-  expect(geometry.brand.right).toBeLessThanOrEqual(geometry.controls[0].left);
+  if (geometry.brandVisible) expect(geometry.brand.right).toBeLessThanOrEqual(geometry.controls[0].left);
   expect(geometry.contentWidth).toBeLessThanOrEqual(geometry.viewport);
   if (geometry.title) {
     expect(Math.abs(geometry.title.center - geometry.mark.center)).toBeLessThanOrEqual(1);
@@ -52,13 +53,19 @@ test('品牌与工具栏始终对齐，滚动和紧凑模式不会隐藏或挪�
 
 test('各断点控件可见且同高，节点名不会在平板消失，窄屏触控目标完整', async ({ page }) => {
   await page.goto('./#/dashboard');
-  await expect(page.locator('.app-brand')).toBeVisible();
+  if (page.viewportSize().width > 640) await expect(page.locator('.app-brand')).toBeVisible();
+  else await expect(page.locator('.app-brand')).toBeHidden();
   for (const width of [320, 360, 390, 640, 641, 767, 768, 900, 1024, 1280, 1440, 2048]) {
     await page.setViewportSize({ width, height: 1000 });
     await expectHeaderAlignment(page);
-    const nodeName = page.locator(width <= 767 ? '.host-name-short' : '.host-name');
-    await expect(nodeName).toBeVisible();
-    await expect(nodeName).not.toHaveText('');
+    if (width <= 379) {
+      await expect(page.locator('.host-name-short')).toBeHidden();
+      await expect(page.locator('#active-host-status')).toContainText('本机');
+    } else {
+      const nodeName = page.locator(width <= 767 ? '.host-name-short' : '.host-name');
+      await expect(nodeName).toBeVisible();
+      await expect(nodeName).not.toHaveText('');
+    }
     if (width <= 640) {
       for (const label of ['打开快速跳转', '快速切换项目', '切换 Docker 节点', '打开事件中心', '退出登录']) {
         expect((await page.getByRole('button', { name: label, exact: true }).boundingBox()).height).toBeGreaterThanOrEqual(40);
@@ -114,7 +121,9 @@ test('统一顶栏保留搜索、项目与节点选择的键盘和焦点闭环',
 
 test('Logo 返回总览且尊重未保存配置保护', async ({ page }) => {
   await page.goto('./#/services');
-  const home = page.getByRole('link', { name: 'ComposeOps，返回运维总览', exact: true });
+  const home = page.viewportSize().width <= 640
+    ? page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '总览', exact: true })
+    : page.getByRole('link', { name: 'ComposeOps，返回运维总览', exact: true });
   await home.click();
   await expect(page).toHaveURL(/#\/dashboard$/);
   await page.goto('./#/compose?projectId=knowledge-base');

@@ -142,6 +142,27 @@ export async function previewFetch(input, options = {}) {
     '/projects/standalone-containers': { hostId: 'local', hostName: '本地 Docker', containers: [] },
     '/hosts': { hosts: [previewHost] },
     '/hosts/active': { activeHostId: 'local' },
+    '/service-platform': (() => {
+      const services = projects.flatMap(project => project.containers.map(container => ({
+        id: 'docker:' + container.id, hostId: 'local', runtime: 'docker', category: project.managed ? 'compose' : 'container',
+        name: container.name, displayName: container.name, projectName: project.projectName,
+        status: container.state === 'running' ? 'running' : 'stopped', managed: project.managed,
+        resources: { cpuPercent: null, memoryBytes: 180 * 1024 ** 2 }, ports: [],
+        capabilities: { inspect: true, logs: true, start: container.state !== 'running', stop: container.state === 'running', restart: true },
+        metadata: { containerIds: [container.id] },
+      })));
+      return {
+        hostId: 'local', sampledAt: Date.now(), services, ports: [],
+        runtimes: [{ runtime: 'docker', status: 'ready' }, { runtime: 'host', status: 'unavailable', reason: '离线预览不连接宿主机服务管理器' }],
+        summary: {
+          total: services.length, managed: services.filter(service => service.managed).length,
+          running: services.filter(service => service.status === 'running').length,
+          stopped: services.filter(service => service.status === 'stopped').length,
+          attention: services.filter(service => ['failed', 'degraded', 'unknown'].includes(service.status)).length,
+        },
+        partial: true,
+      };
+    })(),
     '/system/metrics': metrics,
     '/system/capabilities': { shellEnabled: false, compose: true, platform: 'linux', version: '1.5.0', preview: true },
     '/personal/preferences': preferences,
@@ -161,6 +182,33 @@ export async function previewFetch(input, options = {}) {
     '/ops/storage/resources': { ...resources, checkedAt: Date.now() },
     '/ops/storage/volume-backups': { backups },
     '/ops/storage/volume-volumes': { volumes: [{ name: 'cache_data', driver: 'local' }] },
+    '/ai/agent/roles': { roles: [
+      { id: 'auto', label: '自动分配', description: '按明确意图进行确定性路由；不确定时交给规划师' },
+      { id: 'planner', label: '规划师', description: '拆解任务并协调只读诊断与执行' },
+      { id: 'validator', label: '验证员', description: '只读检查与结果核验', safety: '只读工具集' },
+    ] },
+    '/ops/storage/overview': (() => {
+      const containers = projects.flatMap(project => project.containers.map(container => ({
+        containerId: container.id, name: container.name, projectId: project.id, projectName: project.projectName,
+        writableBytes: 0, state: 'ready',
+      })));
+      return {
+        hostId: 'local', hostName: '本机 · 示例', engineId: 'preview-engine', revision: 'preview-local',
+        scannedAt: Date.now(), scanVersion: 'preview-only', disks: { disks: metrics.disk },
+        usage: { status: 'pending' }, native: {
+          status: 'unavailable', reason: '离线预览不连接宿主机目录采集器', disks: metrics.disk,
+          docker: { engineId: 'preview-engine', dockerRoot: '/var/lib/docker', logs: [], containerCount: containers.length, bindMounts: [] },
+        },
+        images: resources.images, volumes: resources.volumes, networks: resources.networks,
+        paths: [], containers, backups, backupLimit: 500, backupBytes: backups.reduce((sum, item) => sum + item.bytes, 0),
+        recommendations: [], warnings: [], sources: [
+          { kind: 'docker', source: 'fictional-preview', scope: 'example-inventory', hostId: 'local', collectedAt: Date.now(), complete: true, status: 'ready' },
+          { kind: 'host', source: 'not-connected', scope: 'host-directories', hostId: 'local', collectedAt: null, complete: false, status: 'unavailable' },
+        ],
+      };
+    })(),
+    '/ops/storage/analysis': { revision: 'preview-local', usage: { status: 'unavailable', message: '离线预览不采集真实宿主容量' }, native: { status: 'unavailable', reason: '离线预览不连接宿主机' }, sources: [], containers: [], containerState: 'unavailable', volumes: [] },
+    '/ops/storage/cleanup/history': { operations: [] },
     '/ai/config': aiConfig(),
     '/ai/sessions': { sessions },
     '/ai/history': { history: histories.get(Number(url.searchParams.get('sessionId'))) || [], hasMore: false },

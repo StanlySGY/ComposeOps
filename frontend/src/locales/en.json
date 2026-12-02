@@ -5025,6 +5025,7 @@
   "磁盘写入": "Disk Write",
   "磁盘剩余": "Free Disk Space",
   "磁盘剩余 {0} / {1}": "Disk Remaining {0} / {1}",
+  "系统保留 {0}": "System-reserved {0}",
   "磁盘占用暂不可用，请检查 Docker 连接后重试。": "Disk usage is temporarily unavailable. Please check the Docker connection and try again.",
   "磁盘可用": "Disk Available",
   "磁盘容量": "Disk Capacity",

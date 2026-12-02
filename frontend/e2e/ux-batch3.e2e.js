@@ -43,10 +43,10 @@ test('单项目自动选择，手动清除后刷新仍尊重用户选择', async
   await expect(page).toHaveURL(/from=services/);
   await expect(page.locator('.monaco-editor')).toContainText('nginx');
   await page.getByRole('button', { name: '清除当前 Compose 项目' }).click();
-  await expect(page.getByText('请先选择一个已挂载的项目')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '选择项目，继续配置工作' })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('选择 Compose 项目')).toHaveValue('');
-  await expect(page.getByText('请先选择一个已挂载的项目')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '选择项目，继续配置工作' })).toBeVisible();
 });
 
 test('多项目恢复本次会话选择并保留来源返回', async ({ page }) => {
@@ -97,7 +97,7 @@ test('成本趋势显示独立曲线，记录快照后立即更新', async ({ pa
 
 
 test('任务导航和来源返回不会挤走首屏标题', async ({ page }) => {
-  for (const [route, name] of Object.entries({ 'ops-center': '任务中心', cron: '定时任务', workflows: '工作流中心', 'services?from=events': '服务总览', 'resources?from=cost': '存储资源' })) {
+  for (const [route, name] of Object.entries({ 'ops-center': '任务中心', cron: '定时任务', workflows: '工作流中心', 'services?from=events': '服务总览', 'resources?from=cost': '存储管理' })) {
     await page.goto('./#/' + route);
     const title = page.getByRole('heading', { name, exact: true }); await expect(title).toBeVisible();
     const box = await title.boundingBox(); expect(box.y, route).toBeLessThan(300);

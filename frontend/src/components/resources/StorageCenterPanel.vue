@@ -36,10 +36,13 @@
             </div>
             <div class="capacity-track">
               <span
-                :style="{ width: Math.min(100, disk.total ? (disk.used / disk.total) * 100 : disk.percent || 0) + '%' }"
+                :style="{ width: Math.min(100, Number.isFinite(disk.percent) ? disk.percent : disk.total ? ((disk.total - disk.free) / disk.total) * 100 : 0) + '%' }"
               ></span>
             </div>
             <p>{{ tUi('已用 {0} · 可用 {1} · 总计 {2}', [bytes(disk.used), bytes(disk.free), bytes(disk.total)]) }}</p>
+            <small v-if="Number.isFinite(disk.total) && Number.isFinite(disk.used) && Number.isFinite(disk.free) && disk.total > disk.used + disk.free" class="text-xs text-muted">
+              {{ tUi('系统保留 {0}', [bytes(disk.total - disk.used - disk.free)]) }}
+            </small>
           </article>
           <p v-if="!disks.length" class="notice">{{ tUi('主机容量尚未接入；不以面板容器的根盘代替宿主磁盘。') }}</p>
         </div>
