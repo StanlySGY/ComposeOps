@@ -18,7 +18,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
-import { getActiveHost, getDockerForHost, getHost, getProjectHost } from './docker-hosts.js';
+import { getDockerForHost, getHost, getProjectHost } from './docker-hosts.js';
 import { readCompose } from './compose-runner.js';
 import { readWorkspaceCompose } from './compose-workspace.js';
 import { withProjectOperationLock } from './project-operation-lock.js';
@@ -295,6 +295,7 @@ async function legacySourceTest(host) {
     throw error;
   });
   if (!data) return 'false';
+  // Device/inode numbers identify the panel data directory only on its own node.
   return `[ "$(stat -c '%d:%i' /src)" = "${data.dev}:${data.ino}" ]`;
 }
 

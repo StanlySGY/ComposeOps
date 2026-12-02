@@ -46,6 +46,15 @@ if (inside) {
   assert.equal(getVolumeBackup(old).verifyStatus, '');
   assert.deepEqual(readdirSync(legacy).sort(), ['.composeops-volume-interrupted.partial', 'old.tar.gz']);
   assert.equal(readFileSync(data + '/payload').length, 65536);
+  const { default: Fastify } = await import('/app/node_modules/fastify/fastify.js');
+  const { default: routes } = await import('/app/backend/src/routes/ops.js');
+  const app = Fastify();
+  try {
+    await app.register(routes);
+    const download = await app.inject({ method: 'GET', url: '/storage/volume-backups/' + first.id + '/download' });
+    assert.equal(download.statusCode, 200);
+    assert.deepEqual(download.rawPayload, readFileSync('/archive/' + first.file));
+  } finally { await app.close(); }
   await deleteVolumeBackup(first.id);
   assert.equal(readdirSync('/archive').length, 2);
   console.log(JSON.stringify({ archiveBytes: sizes, previousFilesPreserved: 2, overlappingPathsRejected: 3, isolatedRestoreVerified: true }));
@@ -65,6 +74,13 @@ if (inside) {
       '-e', 'DB_PATH=/tmp/fixture.db', '-e', 'FIXTURE_VOLUME=' + volumes[0], '-e', 'COMPOSEOPS_VOLUME_BACKUP_VOLUME=' + volumes[1],
       '-v', volumes[0] + ':/app/backend/data', '-v', volumes[1] + ':/archive:ro', '-v', '/var/run/docker.sock:/var/run/docker.sock',
       '-v', process.argv[1] + ':/tmp/recursion.mjs:ro', image, 'node', '/tmp/recursion.mjs', '--fixture');
+    const { checkArchiveMounts, limitArchiveSize } = await import('../backend/src/services/volume-archive-guard.js');
+    const check = (mountArgs, cmd, expected) => assert.throws(
+      () => docker('run', '--rm', '--network', 'none', ...mountArgs, 'busybox:1.36', 'sh', '-ec', cmd),
+      error => error.status === expected
+    );
+    check(['--tmpfs', '/backup:size=8m'], limitArchiveSize, 82);
+    check(['-v', volumes[0] + ':/backup:ro', '-v', docker('volume', 'inspect', '--format', '{{.Mountpoint}}', volumes[0]).trim() + '/business:/src:ro'], checkArchiveMounts, 80);
     console.log(output.trim().split('\n').at(-1));
   } finally {
     for (const name of created) {
