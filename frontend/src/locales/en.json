@@ -2105,6 +2105,7 @@
   "备份加密与恢复密钥": "Backup Encryption and Recovery Key",
   "备份可正常解压，但内容为空": "Backup extracted successfully, but the content is empty",
   "备份可解压,但内容为空": "Backup extracted, but the content is empty",
+  "新备份默认存入对应节点的独立 Docker 卷": "New backups use a dedicated Docker volume on the selected host by default",
   "备份存于对应 Docker 宿主机的": "Backup stored on the corresponding Docker host",
   "备份完成：已备份 {0} 个卷": "Backup complete: {0} volume(s) backed up",
   "备份已删除": "Backup deleted",

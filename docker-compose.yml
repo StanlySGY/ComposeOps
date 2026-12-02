@@ -129,7 +129,9 @@ services:
       # - /opt/app:/opt/app
       # SQLite DB (AI config + API key + history) persists across rebuilds.
       - opsdash-data:/app/backend/data
+      - volume-archives:/var/lib/composeops/volume-archives:ro
     environment:
+      - COMPOSEOPS_VOLUME_BACKUP_VOLUME=${COMPOSEOPS_VOLUME_BACKUP_VOLUME:-composeops-volume-backups}
       - SERVE_FRONTEND=1
       - PORT=3001
       - HOST=0.0.0.0
@@ -180,4 +182,6 @@ services:
       - myops.owner=Personal
 
 volumes:
+  volume-archives:
+    name: ${COMPOSEOPS_VOLUME_BACKUP_VOLUME:-composeops-volume-backups}
   opsdash-data:

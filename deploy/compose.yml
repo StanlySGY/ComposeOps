@@ -10,8 +10,10 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - opsdash-data:/app/backend/data
+      - volume-archives:/var/lib/composeops/volume-archives:ro
     environment:
       SERVE_FRONTEND: "1"
+      COMPOSEOPS_VOLUME_BACKUP_VOLUME: ${COMPOSEOPS_VOLUME_BACKUP_VOLUME:-composeops-volume-backups}
       PORT: "3001"
       HOST: "0.0.0.0"
       LOG_LEVEL: info
@@ -25,4 +27,6 @@ services:
       retries: 3
       start_period: 10s
 volumes:
+  volume-archives:
+    name: ${COMPOSEOPS_VOLUME_BACKUP_VOLUME:-composeops-volume-backups}
   opsdash-data:

@@ -41,7 +41,8 @@ jobs:
     name: Browser checks (${{ matrix.project }}, ${{ matrix.shard }})
     needs: code
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A cold WebKit/dependency install can take 19 minutes before the test step starts.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -121,6 +122,8 @@ jobs:
           node scripts/terminal-search-browser.mjs composeops:ci-test
       - name: Fresh installation, online backup and encrypted restore
         run: node scripts/image-smoke.mjs composeops:ci-test
+      - name: Check repeated self-backups and overlapping mounts
+        run: node scripts/volume-backup-recursion-integration.mjs composeops:ci-test
       - name: Compose multi-file rollback and failure compensation
         run: node scripts/compose-recovery-integration.mjs
       - name: Volume backup and full-restore failure compensation

@@ -419,8 +419,10 @@ All persistent data lives in a single SQLite database with file permission 0600:
 ```
 backend/data/
 ├── opsdash.db            # Main database (auth, sessions, AI config & history, audit, backups)
-└── volume-backups/       # Volume backup archives (overridable via backup.volume_dir)
+└── volume-backups/       # Legacy volume archives retained on upgrade
 ```
+
+New volume archives use the dedicated Docker volume `composeops-volume-backups` on the selected host. Set `backup.volume_dir` to use an external directory. Existing records keep their storage location.
 
 Compose config backups (last 20 per project) are stored in the database and restorable from the UI.
 

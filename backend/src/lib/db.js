@@ -1004,6 +1004,13 @@ const MIGRATIONS = [
     CREATE INDEX IF NOT EXISTS idx_event_dispositions_history ON event_disposition_history(event_key,id);
     CREATE INDEX IF NOT EXISTS idx_event_records_source_status ON event_records(source,status,created_at);
   `); } },
+  { version: 39, name: '固定卷备份的存储位置', up(database) {
+    addColumn(database, 'volume_backups', 'archive_dir', 'TEXT');
+    database.prepare(`UPDATE volume_backups SET archive_dir = COALESCE(NULLIF(COALESCE(
+      (SELECT value FROM settings WHERE key = 'backup.volume_dir.' || COALESCE(NULLIF(host, ''), 'local')),
+      (SELECT value FROM settings WHERE key = 'backup.volume_dir')), ''), ?)
+      WHERE archive_dir IS NULL`).run(path.join(__dirname, '../../data/volume-backups'));
+  } },
 ];
 
 /** 幂等加列:列已存在时直接返回 false,不抛错。 */
@@ -2098,10 +2105,10 @@ export function importUserData(payload) {
 
 const VOLUME_BACKUP_KEEP = 20; // 每个卷最多保留的备份份数,与 compose 备份策略一致
 
-export function addVolumeBackup({ projectId, projectName, volume, file, bytes = 0, host = 'local' }) {
+export function addVolumeBackup({ projectId, projectName, volume, file, bytes = 0, host = 'local', archiveDir = null }) {
   const result = db.prepare(
-    'INSERT INTO volume_backups(project_id, project_name, volume, file, bytes, host) VALUES(?, ?, ?, ?, ?, ?)'
-  ).run(projectId, projectName, volume, file, Number(bytes) || 0, host);
+    'INSERT INTO volume_backups(project_id, project_name, volume, file, bytes, host, archive_dir) VALUES(?, ?, ?, ?, ?, ?, ?)'
+  ).run(projectId, projectName, volume, file, Number(bytes) || 0, host, archiveDir);
   // 超限清理由服务层负责(pruneVolumeBackups 只查询,删文件与删行必须同处执行)
   return Number(result.lastInsertRowid);
 }
@@ -2137,7 +2144,7 @@ function mapVolumeBackupRow(row) {
 
 export function getVolumeBackup(id) {
   const row = db.prepare('SELECT * FROM volume_backups WHERE id = ?').get(Number(id));
-  return row ? mapVolumeBackupRow(row) : null;
+  return row ? { ...mapVolumeBackupRow(row), archiveDir: row.archive_dir } : null;
 }
 
 /** 记录还原演练结果(status: verified | empty | failed)。 */
@@ -2169,7 +2176,7 @@ export function pruneVolumeBackups(projectId, volume, keepOrOptions = VOLUME_BAC
     WHERE project_id = ? AND volume = ?${hostClause} AND id NOT IN (
       SELECT id FROM volume_backups WHERE project_id = ? AND volume = ?${hostClause} ORDER BY id DESC LIMIT ?
     )
-  `).all(...params).map((row) => ({ id: Number(row.id), file: row.file, host: row.host || 'local' }));
+  `).all(...params).map((row) => ({ id: Number(row.id), file: row.file, host: row.host || 'local', archiveDir: row.archive_dir }));
 }
 
 // ===== 巡检报告 =====

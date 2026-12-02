@@ -13,7 +13,7 @@
     <p class="backup-caution"><CircleAlert class="h-4 w-4 shrink-0" aria-hidden="true" /><span>{{ tUi("数据库卷请先停写，或使用数据库原生备份。持续写入时，卷快照不保证事务一致。") }}</span></p>
     <details class="backup-notes">
       <summary>{{ tUi("备份范围与保存规则") }}<ChevronDown class="h-3.5 w-3.5" aria-hidden="true" /></summary>
-      <div><p>{{ tUi("仅备份命名卷；bind mount 与变量引用不纳入。每卷保留最近 20 份，新备份成功后才清理超额旧包。磁盘不足时保留已有恢复点。") }}</p><p>{{ tUi("备份存于对应 Docker 宿主机的") }} <code>data/volume-backups</code>{{ tUi("，可通过") }} <code>backup.volume_dir</code> {{ tUi("配置。下载后可在其他位置留存一份。") }}</p></div>
+      <div><p>{{ tUi("仅备份命名卷；bind mount 与变量引用不纳入。每卷保留最近 20 份，新备份成功后才清理超额旧包。磁盘不足时保留已有恢复点。") }}</p><p>{{ tUi("新备份默认存入对应节点的独立 Docker 卷") }} <code>composeops-volume-backups</code>{{ tUi("，可通过") }} <code>backup.volume_dir</code> {{ tUi("配置。下载后可在其他位置留存一份。") }}</p></div>
     </details>
     <div v-if="projectsError" class="backup-load-error" role="alert"><span>{{ tUi("项目列表读取失败：{0}", [projectsError]) }}</span><button class="btn-secondary btn-sm" :aria-label='tUi("重新读取备份项目")' @click="loadProjects()">{{ tUi("重试") }}</button></div>
     <div class="backup-create-row">

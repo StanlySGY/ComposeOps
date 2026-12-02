@@ -200,7 +200,7 @@ ComposeOps 面向个人服务器上的 Compose 运维，重点是可审核的 AI
 ### 💾 数据保护
 
 - 🗂️ **Compose 备份**：每次保存自动留档，最近 20 份，diff 预览与一键回滚
-- 📦 **数据卷备份**：helper 容器把命名卷打包为 tar.gz（存于宿主机 `data/volume-backups`），支持手动备份、恢复、下载与删除；可作为定时任务自动执行，每卷保留最近 20 份
+- 📦 **数据卷备份**：helper 容器把命名卷打包为 tar.gz（默认存于所选节点的独立命名卷 `composeops-volume-backups`），支持手动备份、恢复、下载与删除；可作为定时任务自动执行，每卷保留最近 20 份
 - 🧪 **备份自证（还原演练）**：备份完不立马信它——tar 完整性校验 + 解进一次性临时卷统计文件数，通过后记录挂"✓ N 文件"标记，全程不碰原卷
 - ⏰ **定时任务**：数据库 Dump、Docker 安全/深度清理、镜像更新检查、定时拉取镜像、数据卷备份
 
@@ -433,7 +433,7 @@ npm run build
 
 - **SQLite 数据库**：`backend/data/opsdash.db`（文件权限 0600；AI 配置、会话、审计、备份记录）
 - **Docker 卷持久化**：`opsdash-data`（生产部署）
-- **数据卷备份目录**：`backend/data/volume-backups`（可用 `backup.volume_dir` 覆盖）
+- **数据卷备份**：默认写入独立 Docker 卷 `composeops-volume-backups`，可用 `backup.volume_dir` 指定卷外目录。已有记录保留原路径。
 - **不应提交到 Git**：`*.db`、`*.db-wal`、`*.db-shm`、`.env`、`dist/`
 
 ---

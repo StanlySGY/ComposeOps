@@ -1,8 +1,9 @@
+import { checkArchiveMounts, limitArchiveSize, checkArchiveExit } from './volume-archive-guard.js';
 import { addVolumeWarning, recordVolumeOutcome, volumeOutcomeWarnings, volumeOutcomeFailure } from './volume-backup-outcomes.js';
 /**
  * 数据卷备份:用一次性 helper 容器(busybox)把项目的命名卷打包为 tar.gz。
  *
- * - 备份目录:setting 'backup.volume_dir',默认 <backend/data>/volume-backups;
+ * - 备份目录:setting 'backup.volume_dir',默认独立 Docker 命名卷;
  *   该路径始终解析在**当前激活 Docker 宿主**的文件系统上(远程 SSH/TCP 宿主同理)。
  * - 仅备份命名卷(compose 顶层 volumes / 服务引用的命名卷);bind mount 与
  *   变量引用会被跳过并在结果里注明原因。
@@ -27,9 +28,13 @@ import { getSetting, addVolumeBackup, listVolumeBackups, getVolumeBackup, delete
 const HELPER_IMAGE = 'busybox:1.36';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+const legacyDataDir = path.join(__dirname, '../../data');
+const defaultVolume = process.env.COMPOSEOPS_VOLUME_BACKUP_VOLUME || 'composeops-volume-backups';
+const defaultStore = 'volume:' + assertVolumeName(defaultVolume);
+
 export function getBackupDir(host = null) {
   const hostId = host?.id || 'local';
-  return getSetting(`backup.volume_dir.${hostId}`, getSetting('backup.volume_dir', '')) || path.join(__dirname, '../../data/volume-backups');
+  return getSetting(`backup.volume_dir.${hostId}`, getSetting('backup.volume_dir', '')) || defaultStore;
 }
 
 function hostForId(hostId) {
@@ -144,7 +149,9 @@ export async function listProjectVolumes(project, host = getProjectHost(project)
     const all = await docker.listVolumes();
     for (const volume of all?.Volumes || all || []) existing.add(volume.Name);
   } catch { /* Docker API 不可列出卷时仅返回未确认存在。 */ }
-  return resolveProjectVolumeNames(volumes, project.projectName, existing);
+  return resolveProjectVolumeNames(volumes, project.projectName, existing).map(item =>
+    item.name === defaultVolume && getBackupDir(host) === defaultStore
+      ? { ...item, skip: '此卷保存备份归档' } : item);
 }
 
 export function safeFileName(projectName, volume, timestamp = Date.now()) {
@@ -261,13 +268,38 @@ async function resolveBackupDirForDocker(docker, host, dir) {
   }
 }
 
-async function resolveBackupBind(host, docker, mode = 'rw') {
-  const backupHostPath = await resolveBackupDirForDocker(docker, host, getBackupDir(host));
-  return `${backupHostPath}:/backup:${mode}`;
+async function resolveBackupBind(host, docker, mode, dir) {
+  // A stored volume reference survives changing the configured destination.
+  if (dir.startsWith('volume:')) {
+    const name = dir.slice(7);
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]+$/.test(name)) throw Object.assign(new Error('备份卷名不合法'), { statusCode: 400 });
+    return name + ':/backup:' + mode;
+  }
+  if (!path.posix.isAbsolute(dir) || dir.includes(':')) {
+    throw Object.assign(new Error('请使用卷外的绝对路径作为备份目录'), { statusCode: 400 });
+  }
+  const source = await resolveBackupDirForDocker(docker, host, dir);
+  return `${source}:/backup:${mode}`;
 }
 
-async function volumeBinds(volume, mode, host = getActiveHost(), docker = getDockerForHost(host?.id || 'local')) {
-  return [`${volume}:/src:${mode}`, await resolveBackupBind(host, docker)];
+async function volumeBinds(volume, mode, host, docker, dir) {
+  return [`${volume}:/src:${mode}`, await resolveBackupBind(host, docker, 'rw', dir)];
+}
+
+// The old default belongs only to this panel's data directory. An unrelated
+// application can legitimately have files under that same relative name.
+async function legacySourceTest(host) {
+  if (!isLocalHost(host)) return 'false';
+  const data = await stat(legacyDataDir, { bigint: true }).catch(error => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (!data) return 'false';
+  return `[ "$(stat -c '%d:%i' /src)" = "${data.dev}:${data.ino}" ]`;
+}
+
+function recordDir(record, host) {
+  return record.archiveDir || getBackupDir(host);
 }
 
 /** 备份单个命名卷,返回新纪录。 */
@@ -291,44 +323,48 @@ export async function createVolumeBackup(project, volumeName, { beforeEffect = a
 
     const dir = getBackupDir(host);
     const docker = getDockerForHost(hostId);
-    if (isLocalHost(host)) await mkdir(dir, { recursive: true });
+    if (!dir.startsWith('volume:') && isLocalHost(host)) await mkdir(dir, { recursive: true });
     const file = safeFileName(project.projectName, volumeName);
     const temporaryFile = `.composeops-volume-${randomBytes(12).toString('hex')}.partial`;
     const started = Date.now();
     const command = [
       'set -eu',
+      checkArchiveMounts,
+      limitArchiveSize,
+      `if ${await legacySourceTest(host)}; then set -- --exclude ./volume-backups; else set --; fi`,
       `tmp="/backup/${temporaryFile}"`,
       `trap 'rm -f "$tmp"' EXIT`,
-      'tar czf "$tmp" -C /src .',
+      'write_archive "$tmp" "$@" -C /src .',
       'size_output=$(du -b "$tmp")',
       'bytes=$(printf "%s\\n" "$size_output" | cut -f1)',
       `mv "$tmp" "/backup/${file}"`,
       `printf '%s\\n' "$bytes"`,
-    ].join('; ');
+    ].join('\n');
     const { exitCode, output } = await runHelper(
       docker,
       command,
-      await volumeBinds(volumeName, 'ro', host, docker),
+      await volumeBinds(volumeName, 'ro', host, docker, dir),
       { beforeEffect },
     ).catch((error) => {
       throw Object.assign(new Error(`helper 容器执行失败:${error.message}`), { statusCode: 502 });
     });
+    checkArchiveExit(exitCode);
     if (exitCode !== 0) {
       const detail = output.slice(0, 200);
-      const lowSpace = /\bENOSPC\b|no space left on device|disk quota exceeded/i.test(output);
+      const lowSpace = /\bENOSPC\b|no space left on device|disk quota exceeded|file size limit exceeded/i.test(output);
       const message = lowSpace
-        ? `备份目录空间不足:${detail}。失败的临时归档会通过 EXIT trap 清理；为保护现有恢复点，本次不会自动删除任何已有备份。请先释放备份目录空间或调整 backup.volume_dir 后重试。`
+        ? `备份目录空间不足:${detail}。正常退出时会清理临时归档，强制中断可能留下 .partial；为保护现有恢复点，本次不会自动删除任何已有备份。请先释放备份目录空间或调整 backup.volume_dir 后重试。`
         : `卷备份失败(exit ${exitCode}):${detail}`;
       throw Object.assign(new Error(message), { statusCode: 502, code: lowSpace ? 'VOLUME_BACKUP_DISK_FULL' : 'VOLUME_BACKUP_FAILED' });
     }
-    const bytes = Number(output.split('\n').pop()) || (isLocalHost(host)
+    const bytes = Number(output.split('\n').pop()) || (!dir.startsWith('volume:') && isLocalHost(host)
       ? (await stat(path.join(dir, file)).catch(() => null))?.size || 0
       : 0);
     let id;
     try {
-      id = addVolumeBackup({ projectId: project.id, projectName: project.projectName, volume: volumeName, file, bytes, host: hostId });
+      id = addVolumeBackup({ projectId: project.id, projectName: project.projectName, volume: volumeName, file, bytes, host: hostId, archiveDir: dir });
     } catch (error) {
-      await removeBackupFile(file, hostId).catch((cleanupError) => {
+      await removeBackupFile(file, hostId, dir).catch((cleanupError) => {
         console.error('[volume-backup] 数据库写入失败且新备份文件清理失败:', cleanupError.message);
       });
       throw error;
@@ -342,7 +378,7 @@ export async function createVolumeBackup(project, volumeName, { beforeEffect = a
     try {
       for (const stale of pruneVolumeBackups(project.id, volumeName, { host: hostId })) {
         try {
-          await removeBackupFile(stale.file, stale.host);
+          await removeBackupFile(stale.file, stale.host, stale.archiveDir);
           deleteVolumeBackupRow(stale.id);
         } catch (error) { addVolumeWarning(warnings, 'retention_incomplete', error); }
       }
@@ -351,11 +387,11 @@ export async function createVolumeBackup(project, volumeName, { beforeEffect = a
   });
 }
 
-async function removeBackupFile(file, hostId = 'local') {
+async function removeBackupFile(file, hostId, dir) {
   file = assertBackupFileName(file);
   const host = hostForId(hostId);
   const docker = getDockerForHost(host.id);
-  const { exitCode, output } = await runHelper(docker, `rm -f "/backup/${file}"`, [await resolveBackupBind(host, docker)]);
+  const { exitCode, output } = await runHelper(docker, `rm -f "/backup/${file}"`, [await resolveBackupBind(host, docker, 'rw', dir || getBackupDir(host))]);
   if (exitCode !== 0) throw Object.assign(new Error(`删除备份文件失败(exit ${exitCode}):${output.slice(0, 200)}`), { statusCode: 502 });
 }
 
@@ -373,6 +409,15 @@ export async function restoreVolumeBackup(id) {
     const host = hostForId(record.host);
     const docker = getDockerForHost(host.id);
 
+    const dir = recordDir(record, host);
+    const legacy = await legacySourceTest(host);
+    const preflight = [checkArchiveMounts,
+      `if ${legacy} && [ -d /src/volume-backups ]; then entry=$(find /src/volume-backups -mindepth 1 -maxdepth 1 -print -quit) || exit 81; [ -z "$entry" ] || exit 83; fi`,
+    ].join('\n');
+    const check = await runHelper(docker, preflight, [`${volume}:/src:ro`, await resolveBackupBind(host, docker, 'ro', dir)]);
+    checkArchiveExit(check.exitCode);
+    if (check.exitCode !== 0) throw new Error('卷恢复前置检查失败');
+
     // Verify the whole archive and extraction in a disposable volume before touching the target.
     const verified = await verifyVolumeBackup(id);
     const warnings = [...(verified.warnings || [])];
@@ -382,6 +427,8 @@ export async function restoreVolumeBackup(id) {
     const safetyFile = `.composeops-restore-${record.id}-${randomBytes(8).toString('hex')}.tar.gz`;
     const command = [
       'set -eu',
+      preflight,
+      limitArchiveSize,
       `rollback="/backup/${safetyFile}"`,
       'snapshot_ready=0',
       'committed=0',
@@ -403,7 +450,7 @@ export async function restoreVolumeBackup(id) {
       '  exit "$status"',
       '}',
       'trap cleanup_restore EXIT',
-      'tar czf "$rollback" -C /src .',
+      'write_archive "$rollback" -C /src .',
       'snapshot_ready=1',
       'find /src -mindepth 1 -maxdepth 1 -exec rm -rf {} +',
       `tar xzf "/backup/${file}" -C /src`,
@@ -412,19 +459,20 @@ export async function restoreVolumeBackup(id) {
 
     let result;
     try {
-      result = await runHelper(docker, command, await volumeBinds(volume, 'rw', host, docker));
+      result = await runHelper(docker, command, await volumeBinds(volume, 'rw', host, docker, dir));
     } catch (error) {
       const message = `helper 容器执行失败:${error.message}`;
       recordVolumeOutcome(warnings, { operation: { action: 'volume.restore', status: 'failed', detail: `${record.projectName}/${record.volume} ← ${record.file}: ${message}` } });
       throw volumeOutcomeFailure(message, warnings);
     }
+    checkArchiveExit(result.exitCode);
     if (result.exitCode !== 0) {
       const compensationFailed = result.output.includes('ROLLBACK_FAILED');
       let recoveryBackupId = null;
       if (compensationFailed) {
         try {
-          const safetyBytes = isLocalHost(host)
-            ? (await stat(path.join(getBackupDir(host), safetyFile)).catch(() => null))?.size || 0
+          const safetyBytes = !dir.startsWith('volume:') && isLocalHost(host)
+            ? (await stat(path.join(dir, safetyFile)).catch(() => null))?.size || 0
             : 0;
           recoveryBackupId = addVolumeBackup({
             projectId: record.projectId,
@@ -432,14 +480,14 @@ export async function restoreVolumeBackup(id) {
             volume: record.volume,
             file: safetyFile,
             bytes: safetyBytes,
-            host: host.id,
+            host: host.id, archiveDir: dir,
           });
         } catch (registrationError) {
           console.error('[volume-backup] 卷恢复补偿失败，安全包未能登记为可下载备份:', registrationError.message);
         }
       }
       const message = compensationFailed
-        ? `卷恢复失败(exit ${result.exitCode})，且原数据补偿恢复失败；安全包 ${safetyFile}${recoveryBackupId ? ` 已登记为备份记录 #${recoveryBackupId}，可下载并再次验证恢复` : ` 保留在备份目录 ${getBackupDir(host)}，但未能登记为可下载备份`}`
+        ? `卷恢复失败(exit ${result.exitCode})，且原数据补偿恢复失败；安全包 ${safetyFile}${recoveryBackupId ? ` 已登记为备份记录 #${recoveryBackupId}，可下载并再次验证恢复` : ` 保留在备份位置 ${dir}，但未能登记为可下载备份`}`
         : `卷恢复失败(exit ${result.exitCode})；已尝试补偿恢复原卷数据:${result.output.slice(0, 200)}`;
       recordVolumeOutcome(warnings, { operation: { action: 'volume.restore', status: 'failed', detail: `${record.projectName}/${record.volume} ← ${record.file}: ${message}` } });
       throw volumeOutcomeFailure(message, warnings);
@@ -481,7 +529,7 @@ export async function verifyVolumeBackup(id, { onResource = () => {} } = {}) {
     const listing = await runHelper(
       docker,
       `tar tzf "/backup/${file}" >/dev/null && tar tzf "/backup/${file}" | wc -l`,
-      [await resolveBackupBind(host, docker, 'ro')], { onResource, timeoutMs: 300000 },
+      [await resolveBackupBind(host, docker, 'ro', recordDir(record, host))], { onResource, timeoutMs: 300000 },
     ).catch((error) => { throw fail(`helper 容器执行失败:${error.message}`); });
     if (listing.exitCode !== 0) {
       throw fail(`备份已损坏(exit ${listing.exitCode}):${listing.output.slice(0, 200)}`);
@@ -498,7 +546,7 @@ export async function verifyVolumeBackup(id, { onResource = () => {} } = {}) {
       const restore = await runHelper(
         docker,
         `tar xzf "/backup/${file}" -C /src && find /src -type f | wc -l && du -sh /src | cut -f1`,
-        [`${tmpVolume}:/src:rw`, await resolveBackupBind(host, docker, 'ro')], { onResource, timeoutMs: 300000 },
+        [`${tmpVolume}:/src:rw`, await resolveBackupBind(host, docker, 'ro', recordDir(record, host))], { onResource, timeoutMs: 300000 },
       ).catch((error) => { throw fail(`helper 容器执行失败:${error.message}`); });
       if (restore.exitCode !== 0) {
         throw fail(`还原演练失败(exit ${restore.exitCode}):${restore.output.slice(0, 200)}`);
@@ -543,7 +591,7 @@ export async function deleteVolumeBackup(id) {
   return withProjectOperationLock(initial.projectId, async () => {
     const record = getVolumeBackup(id);
     if (!record) throw Object.assign(new Error('备份记录不存在'), { statusCode: 404 });
-    await removeBackupFile(record.file, record.host);
+    await removeBackupFile(record.file, record.host, record.archiveDir);
     deleteVolumeBackupRow(id);
     const warnings = [];
     recordVolumeOutcome(warnings, { operation: { action: 'volume.backup.delete', status: 'success', detail: `${record.projectName}/${record.volume} × ${record.file}` } });
@@ -560,8 +608,9 @@ async function resolveBackupFile(record) {
   const file = assertBackupFileName(record.file);
   const host = hostForId(record.host);
   const isLocal = isLocalHost(host);
-  if (isLocal) {
-    const target = path.join(getBackupDir(host), file);
+  const dir = recordDir(record, host);
+  if (isLocal && !dir.startsWith('volume:')) {
+    const target = path.join(dir, file);
     const info = await stat(target).catch(() => null);
     if (!info?.isFile()) throw Object.assign(new Error('备份文件已不存在(可能被清理)'), { statusCode: 410 });
     return { kind: 'local', path: target, bytes: info.size };
@@ -589,7 +638,7 @@ export async function streamBackupToReply(id, reply) {
     Image: HELPER_IMAGE,
     Cmd: ['sh', '-c', `cat "/backup/${file}"`],
     // A recovery archive remains downloadable even after its source volume is gone.
-    HostConfig: { Binds: [await resolveBackupBind(host, docker, 'ro')], NetworkMode: 'none' },
+    HostConfig: { Binds: [await resolveBackupBind(host, docker, 'ro', recordDir(record, host))], NetworkMode: 'none' },
     Labels: { 'composeops.role': 'volume-backup' },
   });
   let attach = null;
