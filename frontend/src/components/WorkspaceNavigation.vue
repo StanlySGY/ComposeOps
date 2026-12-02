@@ -13,7 +13,7 @@
       <li v-else-if="route.name !== 'dashboard'" class="navigation-parent"><span>{{ tUi(page.group) }}</span><ChevronRight class="h-3 w-3" aria-hidden="true" /></li>
       <li class="navigation-current" aria-current="page" :title="tUi(page.label)">{{ tUi(page.label) }}</li>
     </ol>
-    <ReturnLink :exclude-path="backTarget?.fullPath" class="ml-auto hidden lg:block" />
+    <ReturnLink :exclude-path="backTarget?.path" class="ml-auto hidden lg:block" />
     <span class="sr-only" role="status" aria-live="polite">{{ loading ? tUi("正在打开页面") : tUi(page.label) }}</span>
     <span v-if="loading" class="navigation-progress" aria-hidden="true"></span>
   </nav>

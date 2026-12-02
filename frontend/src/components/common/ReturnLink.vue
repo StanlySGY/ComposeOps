@@ -1,5 +1,5 @@
 <template>
-  <nav v-if="target && target.path !== route.path && target.fullPath !== excludePath" class="shrink-0" :aria-label='tUi("返回来源页面")'>
+  <nav v-if="target && target.path !== route.path && target.path !== excludePath" class="shrink-0" :aria-label='tUi("返回来源页面")'>
     <button class="btn-ghost" @click="back"><ArrowLeft class="h-4 w-4" />{{ tUi(source.label) }}</button>
   </nav>
 </template>
