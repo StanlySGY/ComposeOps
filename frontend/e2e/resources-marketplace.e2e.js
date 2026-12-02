@@ -23,9 +23,10 @@ test('资源筛选、隐藏选择、精确确认与删除结果形成完整流�
   await expect(page.getByText('已选择 2 项', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: '批量删除 (2)', exact: true }).click();
   await dialog.getByRole('button', { name: '确认删除', exact: true }).click();
-  await expect(page.getByText(/已删除 2 项资源/)).toBeVisible();
+  await expect(page.getByText(/已删除 1 项资源，已移除 1 个标签/)).toBeVisible();
   await page.getByRole('button', { name: '重置筛选', exact: true }).first().click();
   await expect(page.getByRole('checkbox', { name: '选择资源 example/wiki-api:2.2', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '查看资源 example/wiki-api:previous', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '查看资源 example/wiki-api:2.3', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });

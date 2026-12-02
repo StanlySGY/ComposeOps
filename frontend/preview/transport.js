@@ -348,6 +348,17 @@ export async function previewFetch(input, options = {}) {
     const row = resources[key]?.find(item => (kind === 'volume' ? item.name : item.id) === id);
     if (!row) return json({ message: '示例资源不存在' }, 404);
     if (row.inUse || row.builtin || (kind === 'volume' && !row.orphan) || (kind === 'network' && !row.unused)) return json({ message: '资源仍被引用，拒绝删除' }, 409);
+    if (kind === 'image') {
+      const tag = url.searchParams.get('imageTag');
+      if (tag) {
+        if (!row.tags.includes(tag) || row.tags.length < 2 || /rollback|backup/i.test(tag))
+          return json({ message: '标签已变化或受保护，请重新核对' }, 409);
+        row.tags = row.tags.filter(item => item !== tag);
+        return json({ ok: true, untagged: tag, kind, id });
+      }
+      if (row.tags.length > 1 || row.tags.some(tag => /rollback|backup/i.test(tag)))
+        return json({ message: '请逐项核对镜像标签' }, 409);
+    }
     resources[key] = resources[key].filter(item => item !== row);
     return json({ ok: true, removed: true, kind, id });
   }
