@@ -1069,12 +1069,6 @@
 .web-search-toggle { @apply inline-flex cursor-pointer select-none items-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] text-surface-400 transition-colors hover:text-surface-200; }
 .web-search-toggle input { @apply sr-only; }
 
-/* ===== 路由切换过渡:极短淡入,切换感知顺滑且不拖慢节奏 ===== */
-.page-fade-enter-active { transition: opacity 0.13s ease, transform 0.13s ease; }
-.page-fade-leave-active { transition: opacity 0.09s ease; }
-.page-fade-enter-from { opacity: 0; transform: translateY(3px); }
-.page-fade-leave-to { opacity: 0; }
-
 /* ===== AI/Agent Markdown 通用修正 ===== */
 /* assistant 气泡继承 .message 的 whitespace-pre-wrap 会让 marked 输出里
    标签间的换行变成可见空行,markdown 整体显乱;富文本容器必须恢复 normal。 */
@@ -1456,10 +1450,6 @@ body {
 .page-title,
 .metric-tile strong,
 .brand-title { letter-spacing: 0; }
-.page-fade-enter-active { transition: opacity 220ms ease, transform 220ms var(--ease-out-soft); }
-.page-fade-leave-active { transition: opacity 140ms ease; }
-.page-fade-enter-from { opacity: 0; transform: translateY(5px); }
-.page-fade-leave-to { opacity: 0; }
 .modal-backdrop, .command-backdrop, .drawer-backdrop { backdrop-filter: blur(8px); }
 /* 长表单必须在视口内滚动，避免居中弹窗的顶部和提交按钮超出屏幕。 */
 .modal { max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
@@ -2422,31 +2412,10 @@ pre:hover .code-copy-btn, .code-copy-btn:focus-visible { opacity: 1; }
   box-shadow: 0 1px 0 rgba(var(--ui-ink-rgb), 0.045), 0 8px 24px rgba(0, 0, 0, 0.18);
 }
 
-/* 页面内容入场:子元素逐个上浮(keep-alive 复用时不重播) */
-@keyframes page-rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.page-shell > * {
-  animation: page-rise 0.45s var(--ease-ios) backwards;
-}
-.page-shell > *:nth-child(2) {
-  animation-delay: 50ms;
-}
-.page-shell > *:nth-child(3) {
-  animation-delay: 100ms;
-}
-.page-shell > *:nth-child(4) {
-  animation-delay: 150ms;
-}
-.page-shell > *:nth-child(n + 5) {
-  animation-delay: 190ms;
+/* Paint the destination immediately. Only the incoming page has a short fade. */
+@media (prefers-reduced-motion: no-preference) {
+  .page-fade-enter-active { transition: opacity 90ms ease-out; }
+  .page-fade-enter-from { opacity: .88; }
 }
 
 /* 抽屉加饱和度,材质更接近 iOS */
@@ -2735,11 +2704,6 @@ a.card:hover, button.card:hover, .service-project-card:hover {
   border-color: rgba(251, 113, 133, 0.78);
   box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.1);
 }
-.page-shell > * { animation-duration: 180ms; }
-.page-shell > *:nth-child(2) { animation-delay: 20ms; }
-.page-shell > *:nth-child(3) { animation-delay: 40ms; }
-.page-shell > *:nth-child(4) { animation-delay: 60ms; }
-.page-shell > *:nth-child(n + 5) { animation-delay: 80ms; }
 
 @media (min-width: 1536px) {
   .page-shell { gap: 22px; }

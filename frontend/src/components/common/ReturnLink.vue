@@ -1,6 +1,6 @@
 <template>
-  <nav v-if="target && target.path !== route.path && target.path !== excludePath" class="shrink-0" :aria-label='tUi("返回来源页面")'>
-    <button class="btn-ghost" @click="back"><ArrowLeft class="h-4 w-4" />{{ tUi(target.label) }}</button>
+  <nav v-if="target && target.path !== route.path && target.fullPath !== excludePath" class="shrink-0" :aria-label='tUi("返回来源页面")'>
+    <button class="btn-ghost" @click="back"><ArrowLeft class="h-4 w-4" />{{ tUi(source.label) }}</button>
   </nav>
 </template>
 <script setup>
@@ -9,15 +9,16 @@ import { msg as tUi } from '../../i18n/index.js';
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft } from 'lucide-vue-next';
-import { cockpitReturn } from '../../lib/infrastructure.js';
+import { fallbackTarget, historyTarget } from '../../lib/navigation.js';
 import { returnTarget } from '../../lib/deep-links.js';
 defineProps({ excludePath: String });
 const route = useRoute();
 const router = useRouter();
-const target = computed(() => returnTarget(route.query.from));
+const source = computed(() => returnTarget(route.query.from));
+const target = computed(() => source.value && fallbackTarget(router, route));
 function back() {
-  const previous = window.history.state?.back;
-  if (previous && router.resolve(previous).path === target.value.path) router.back();
-  else router.push(route.query.from === 'dashboard' ? cockpitReturn(route.query.returnTo) : target.value.path);
+  const previous = historyTarget(router, window.history.state?.back, route);
+  if (previous?.fullPath === target.value.fullPath) router.back();
+  else router.push(target.value.fullPath);
 }
 </script>

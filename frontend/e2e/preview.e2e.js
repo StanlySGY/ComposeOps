@@ -35,7 +35,24 @@ const routes = {
   inspection: 'AI 巡检中心', 'agent/history': 'Agent 执行历史', 'ops-center': '任务中心', workflows: '工作流中心',
   cron: '定时任务', gitops: 'GitOps 集成', review: '变更与回滚', cmdb: '资产中心 (CMDB)', 'node-groups': '节点组管理',
   marketplace: '应用市场', cost: '成本分析', tickets: '长期运维任务',
+  'service-platform': '全部服务', configuration: '配置中心', maintenance: '完整备份',
+  'maintenance-plan': '定时运维计划', oncall: 'AI 值守', reliability: '应用可靠性',
 };
+test('服务状态概况从端口页返回目录，空筛选可以直接清除', async ({ page }) => {
+  await page.goto('./#/service-platform');
+  await expect(page.getByRole('button', { name: 'wiki-api', exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: '端口与网络', exact: true }).click();
+  await page.getByLabel('搜索端口').fill('not-a-port');
+  await expect(page.getByText('没有匹配的端口')).toBeVisible();
+  await page.getByRole('button', { name: '清除筛选' }).click();
+  await expect(page.getByLabel('搜索端口')).toHaveValue('');
+  await page.locator('.platform-summary button').first().click();
+  await page.getByLabel('搜索服务', { exact: true }).fill('not-a-service');
+  await expect(page.locator('.directory-caption')).toContainText('0 个服务 · 0 个已纳管');
+  await page.getByRole('button', { name: '清除筛选' }).click();
+  await expect(page.getByRole('button', { name: 'wiki-api', exact: true }).first()).toBeVisible();
+});
+
 test('真实应用导航和全部页面可访问，没有后端流量或渲染错误', async ({ page }) => {
   test.setTimeout(60000);
   const observed = observe(page);
@@ -66,6 +83,7 @@ test('真实应用导航和全部页面可访问，没有后端流量或渲染�
     expect(unnamedForms, `存在未命名表单：${route}`).toEqual([]);
   }
   expect(observed.errors).toEqual([]);
+  expect(await page.evaluate(() => window.__previewUnsupported || [])).toEqual([]);
   expect(observed.network).toEqual([]);
 });
 

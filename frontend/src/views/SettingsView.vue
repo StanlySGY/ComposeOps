@@ -304,9 +304,16 @@
     </section>
     <section v-if="tab === 'about'" class="settings-section">
       <SettingsLoadState :state="loads.capabilities" name="capabilities" :label='tUi("系统信息")' @retry="loadCapabilities" />
-      <h2 class="section-title">ComposeOps <span class="count-badge">v{{ capabilities.version || '?' }}</span></h2>
-      <p class="text-sm text-surface-400">{{ tUi("单用户 Docker Compose 运维台。默认建议仅监听本机或通过 Tailscale 访问。") }}</p>
-      <div v-if="loads.capabilities.ready" class="text-sm space-y-1"><p>Web Shell：{{ capabilities.shellEnabled ? tUi("已启用") : tUi("未启用") }}</p><p>{{ tUi("环境指标范围：{0}", [capabilities.hostMetricsScope === 'host' ? tUi("宿主机") : tUi("ComposeOps 容器")]) }}</p></div>
+      <h2 class="section-title">ComposeOps <span v-if="capabilities.version" class="count-badge">v{{ capabilities.version }}</span></h2>
+      <p class="text-sm text-surface-400">{{ tUi("管理员和授权成员可以按节点和项目管理服务。") }}</p>
+      <div v-if="loads.capabilities.ready" class="text-sm space-y-1">
+        <p v-if="capabilities.preview">{{ tUi("离线预览 · 使用示例数据") }}</p>
+        <p v-else>{{ tUi("构建提交") }}
+          <a v-if="capabilities.buildRevision" class="text-link font-mono" :href="'https://github.com/StanlySGY/ComposeOps/commit/' + capabilities.buildRevision" :title="capabilities.buildRevision" target="_blank" rel="noopener noreferrer">{{ capabilities.buildRevision.slice(0, 7) }}</a>
+          <span v-else>{{ tUi("此构建未记录提交号") }}</span>
+        </p>
+        <p>Web Shell · {{ capabilities.shellEnabled ? tUi("已启用") : tUi("未启用") }}</p><p>{{ tUi("环境指标范围：{0}", [capabilities.hostMetricsScope === 'host' ? tUi("宿主机") : tUi("ComposeOps 容器")]) }}</p>
+      </div>
       <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-surface-800 pt-4">
         <a class="btn-secondary inline-flex" href="https://github.com/StanlySGY" target="_blank" rel="noopener noreferrer"><Github class="w-4 h-4" />{{ tUi("作者 @StanlySGY") }}</a>
         <a class="btn-secondary inline-flex" href="https://github.com/StanlySGY/ComposeOps" target="_blank" rel="noopener noreferrer"><Github class="w-4 h-4" />{{ tUi("项目仓库") }}</a>
@@ -329,7 +336,7 @@ import { useSelectedTabReveal } from '../composables/useSelectedTabReveal.js';
 import ThemeSelect from '../components/common/ThemeSelect.vue';
 import ImageUpdatePanel from '../components/services/ImageUpdatePanel.vue';
 import DataMaintenancePanel from '../components/settings/DataMaintenancePanel.vue';
-import { computed, markRaw, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, markRaw, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { usePullRefresh } from '../composables/usePullRefresh.js';
 import { useRoute, useRouter } from 'vue-router';
 import { Activity, Bell, Bot, Download, FolderCog, Github, HardDrive, Info, KeyRound, Pencil, Plug, RefreshCw, Save, Send, Server, ShieldCheck, SlidersHorizontal, Star, Trash2, Upload, Wrench, Zap } from 'lucide-vue-next';
@@ -374,7 +381,7 @@ async function loadSection(key, read, apply) {
     if (!disposed) state.error = cause.message || '请求失败，请重试';
   } finally { if (!disposed) state.loading = false; }
 }
-const preferencesLoading = ref(true);
+const preferencesLoading = ref(false);
 const preferencesReady = ref(false);
 const preferencesError = ref('');
 const removeHostTarget = ref(null);
@@ -518,7 +525,7 @@ async function confirmRemoveHost() {
 }
 
 async function loadPreferences() {
-  if (savingPreferences.value) return;
+  if (savingPreferences.value || preferencesLoading.value) return;
   preferencesLoading.value = true;
   preferencesReady.value = false;
   preferencesError.value = '';
@@ -549,14 +556,12 @@ function loadUpdates() {
 function loadCapabilities() {
   return loadSection('capabilities', () => api.getCapabilities(), config => { capabilities.value = config; });
 }
-async function loadSettings() {
-  await Promise.allSettled([loadPreferences(), loadAi(), loadNotifications(), loadUpdates(), loadCapabilities(), loadMountPlan(false), hostsStore.load()]);
-}
-onMounted(loadSettings);
 // 下拉刷新只重读只读面板(磁盘占用、渠道健康、节点),不动用户正在编辑的配置表单。
 usePullRefresh(async () => {
-  void hostsStore.load();
-  await Promise.all([tab.value === 'maintenance' ? loadUsage() : undefined, loads.ai.ready ? refreshChannelHealth() : undefined]);
+  if (tab.value === 'hosts') await hostsStore.load();
+  if (tab.value === 'maintenance') await loadUsage();
+  if (tab.value === 'ai' && loads.ai.ready) await refreshChannelHealth();
+  if (tab.value === 'about') await loadCapabilities();
 }, { keepAlive: true, refreshOnActivate: true });
 async function saveAi() {
   if (savingAi.value || !loads.ai.ready) return;
@@ -722,7 +727,9 @@ async function loadMountPlan(showMessage = true, force = false) {
 }
 watch(() => hostsStore.activeHostId, () => {
   mountPlan.value = null; loads.mounts.ready = false;
-  void loadMountPlan(false, true);
+  ++mountRequest;
+  mountLoading.value = false; loads.mounts.loading = false;
+  if (route.name === 'settings' && tab.value === 'mounts') void loadMountPlan(false);
 });
 async function saveManagement() {
   if (removedProjectCount.value) { managementConfirm.value = true; return; }
@@ -757,12 +764,20 @@ function setTab(next) {
   else query.tab = next;
   router.replace({ query });
 }
-watch(() => route.query.tab, (value) => {
-  if (route.name && route.name !== 'settings') return;
+watch([() => route.name, () => route.query.tab], ([name, value]) => {
+  if (name && name !== 'settings') return;
   tab.value = tabs.some((item) => item.id === value) ? value : 'ai';
 });
-watch(tab, (value) => {
+watch([tab, () => route.name], ([value, name]) => {
+  if (name && name !== 'settings') return;
+  if (value === 'personal' && !preferencesReady.value) void loadPreferences();
+  if (value === 'ai' && !loads.ai.ready) void loadAi();
+  if (value === 'notifications' && !loads.notifications.ready) void loadNotifications();
+  if (value === 'about' && !loads.capabilities.ready) void loadCapabilities();
+  if (value === 'mounts' && !loads.mounts.ready) void loadMountPlan(false);
+  if (value === 'hosts') void hostsStore.load();
   if (value === 'mcp' && !loads.mcp.ready) void loadMcp();
+  if (value === 'maintenance' && !loads.updates.ready) void loadUpdates();
   if (value === 'maintenance' && !loads.usage.ready) void loadUsage();
 }, { immediate: true });
 watch(selectedProjectIds, (ids) => { selectedMountProjectIds.value = selectedMountProjectIds.value.filter((id) => ids.includes(id)); }, { deep: true });

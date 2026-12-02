@@ -1,4 +1,5 @@
 import { previewSchedule, validateCron, nextRunTime } from '../../backend/src/lib/cron-expression.js';
+import product from '../package.json' with { type: 'json' };
 import { parseDocument } from 'yaml';
 import { at, projects, projectGroups, metrics, inspection, operations, alerts, storage, costReport, resources, marketplaceTemplates, channels, preferences, backups, logs, compose } from './fixtures.js';
 
@@ -154,6 +155,15 @@ export async function previewFetch(input, options = {}) {
   if (path === '/service-platform' || path.startsWith('/service-platform/')) return previewServices(path, method, url, body);
   const sreResponse = previewSreFetch(path, method, body);
   if (sreResponse) return sreResponse;
+  if (method === 'GET' && path === '/maintenance/') {
+    return json({
+      hostId: 'local', settings: { backupPath: '' }, imageCheck: { proxyUrl: '' }, tasks: [], backups: [],
+      containers: projects.flatMap(project => project.containers.map(container => ({
+        ...container, projectId: project.id, projectName: project.projectName, managed: project.managed,
+        updateCheckAvailable: false, updateCheckReason: '离线预览使用示例数据',
+      }))),
+    });
+  }
   if (path === '/projects/groups' && method === 'GET') return json({ groups: projectGroups });
   if (path === '/projects/groups' && method === 'POST') {
     const name = String(body.name || '').trim(); if (!name) return json({ message: '请填写分组名称' }, 400);
@@ -185,11 +195,13 @@ export async function previewFetch(input, options = {}) {
       principal: { id: 'admin', username: 'admin', displayName: '预览管理员', role: 'admin', enabled: true },
     },
     '/projects': { projects },
+    '/events/task-reviews': { reviews: [] },
+    '/maintenance/targets': { targets: [] },
     '/projects/standalone-containers': { hostId: 'local', hostName: '本地 Docker', containers: [] },
     '/hosts': { hosts: [previewHost] },
     '/hosts/active': { activeHostId: 'local' },
     '/system/metrics': metrics,
-    '/system/capabilities': { shellEnabled: false, compose: true, platform: 'linux', version: '1.5.0', preview: true },
+    '/system/capabilities': { shellEnabled: false, compose: true, platform: 'linux', version: product.version, buildRevision: null, preview: true },
     '/personal/preferences': preferences,
     '/personal/notifications': { enabled: false, channels: [] },
     '/personal/updates': { enabled: false, lastResults: [], lastCheck: at },

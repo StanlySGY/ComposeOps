@@ -27,7 +27,7 @@
         <div class="content-outer mx-auto h-full min-h-full w-full">
           <div v-if="['ops-center', 'ops-tickets', 'maintenance-plan', 'workflows', 'cron'].includes(route.name)" class="route-prefix px-4 pt-4 sm:px-6"><TaskNavigation /></div>
           <router-view v-slot="{ Component }">
-            <transition name="page-fade" mode="out-in" @after-enter="restoreRouteScroll">
+            <transition name="page-fade" @leave="(_element, done) => done()">
               <keep-alive :include="keepAliveViews">
                 <component :is="Component" />
               </keep-alive>
@@ -53,7 +53,7 @@
 import { msg as tUi } from './i18n/index.js';
 
 import { onBeforeUnmount, onErrorCaptured, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute } from 'vue-router';
 import TaskNavigation from './components/common/TaskNavigation.vue';
 import AppHeader from './components/AppHeader.vue';
 import AppSidebar from './components/AppSidebar.vue';
@@ -85,7 +85,6 @@ const keepAliveViews = [
 
 const auth = useAuthStore();
 const route = useRoute();
-const router = useRouter();
 const servicesStore = useServicesStore();
 const toast = useToastStore();
 usePullRefresh(() => auth.authenticated && auth.isAdmin && servicesStore.refresh(true));
@@ -145,21 +144,16 @@ const refreshOnHostChange = () => { void servicesStore.refreshForHost(); };
 
 // Keep the shared app scroller position per route while pages are cached.
 const routeScrollPositions = new Map();
-let pendingScrollRestoreRoute = null;
-watch(() => route.fullPath, (currentPath, previousPath) => {
+watch(() => route.name, (_next, previous) => {
   const scroller = document.querySelector('.app-main');
-  const previousName = router.resolve(previousPath).name;
-  if (previousName && scroller) routeScrollPositions.set(previousName, scroller.scrollTop);
-  pendingScrollRestoreRoute = router.resolve(currentPath).name;
+  if (previous && scroller) routeScrollPositions.set(previous, scroller.scrollTop);
 });
-function restoreRouteScroll() {
-  const routeName = pendingScrollRestoreRoute || route.name;
-  pendingScrollRestoreRoute = null;
+watch(() => route.name, name => {
   const scroller = document.querySelector('.app-main');
   if (!scroller) return;
-  scroller.scrollTop = routeScrollPositions.get(routeName) || 0;
+  scroller.scrollTop = routeScrollPositions.get(name) || 0;
   document.querySelector('.app-header')?.classList.toggle('scrolled', scroller.scrollTop > 28);
-}
+}, { flush: 'post' });
 
 function onGlobalKeydown(event) {
   if (event.key !== '?' || event.metaKey || event.ctrlKey || event.altKey) return;

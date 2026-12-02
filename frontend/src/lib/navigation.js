@@ -48,10 +48,15 @@ export function historyTarget(router, value, current) {
 }
 
 export function fallbackTarget(router, route) {
-  const source = returnTarget(route.query?.from) ? route.query.from : null;
+  const source = route.query?.from;
+  const target = returnTarget(source);
   if (source === 'dashboard') return router.resolve(cockpitReturn(route.query?.returnTo));
-  const name = source || pageDetails(route).parent || 'dashboard';
+  const name = target ? source : pageDetails(route).parent || 'dashboard';
   if (route.name === name) return null;
   const projectId = typeof route.query?.projectId === 'string' ? route.query.projectId : '';
-  return router.resolve(name === 'services' ? projectReturnLocation(route.query?.returnTo, projectId) : { name });
+  if (name === 'services') {
+    const hostId = typeof route.query?.hostId === 'string' ? route.query.hostId : '';
+    return router.resolve(projectReturnLocation(route.query?.returnTo, projectId, { hostId }));
+  }
+  return router.resolve(target?.path || { name });
 }

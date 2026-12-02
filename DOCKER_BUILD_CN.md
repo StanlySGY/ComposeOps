@@ -75,6 +75,8 @@ docker compose build --build-arg APT_MIRROR=
 
 ## 走代理构建
 
+从干净的 Git 工作区构建时，可传入 `--build-arg COMPOSEOPS_BUILD_REVISION="$(git rev-parse HEAD)"`。设置页的「关于」会显示包版本和该提交。GitHub CI 和由 `git archive` 生成的构建上下文会自动携带提交号。
+
 如果你有代理(例如 Clash):
 
 ```bash

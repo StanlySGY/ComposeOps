@@ -160,11 +160,23 @@ describe('设置草稿与刷新保护', () => {
 });
 
 describe('设置页面表单可访问性', () => {
+  it('关于页只读取系统信息，显示实际构建提交及旧接口的缺失状态', async () => {
+    mocks.route.query = { tab: 'about' };
+    const revision = 'a'.repeat(40);
+    mocks.api.getCapabilities.mockResolvedValue({ version: '2.0.0', buildRevision: revision });
+    await mountSettings();
+    expect(wrapper.get('a[title="' + revision + '"]').text()).toBe(revision.slice(0, 7));
+    expect(mocks.aiStore.loadConfig).not.toHaveBeenCalled();
+    expect(mocks.api.getMountPlan).not.toHaveBeenCalled();
+    wrapper.unmount();
+    mocks.api.getCapabilities.mockResolvedValue({ version: '2.0.0' });
+    await mountSettings();
+    expect(wrapper.text()).toContain('此构建未记录提交号');
+  });
+
   it('偏好读取完成前不能保存默认值，其他面板慢加载不阻塞偏好', async () => {
     let finishPreferences;
-    let finishMounts;
     mocks.api.getPreferences.mockImplementationOnce(() => new Promise(resolve => { finishPreferences = resolve; }));
-    mocks.api.getMountPlan.mockImplementationOnce(() => new Promise(resolve => { finishMounts = resolve; }));
     await mountSettings();
     const save = () => wrapper.findAll('button').find(button => button.text().trim() === '保存偏好');
     expect(save().element.disabled).toBe(true);
@@ -177,7 +189,7 @@ describe('设置页面表单可访问性', () => {
     await save().trigger('click');
     await flushPromises();
     expect(mocks.api.savePreferences).toHaveBeenCalledWith({ refreshInterval: 10, logTail: 150 });
-    finishMounts({ projects: [], summary: {} });
+    expect(mocks.api.getMountPlan).not.toHaveBeenCalled();
     await flushPromises();
     expect(wrapper.get('input[aria-label="日志默认行数"]').element.value).toBe('150');
   });
@@ -196,13 +208,14 @@ describe('设置页面表单可访问性', () => {
   it('AI 配置失败不阻塞通知、项目纳管和更新策略', async () => {
     mocks.aiStore.loadConfig.mockRejectedValueOnce(new Error('模型配置不可达'));
     await mountSettings();
-    expect(mocks.api.getNotifications).toHaveBeenCalled();
-    expect(mocks.api.getUpdateSettings).toHaveBeenCalled();
-    expect(mocks.api.getMountPlan).toHaveBeenCalled();
+    expect(mocks.api.getNotifications).not.toHaveBeenCalled();
+    expect(mocks.api.getUpdateSettings).not.toHaveBeenCalled();
+    expect(mocks.api.getMountPlan).not.toHaveBeenCalled();
     await wrapper.findAll('button').find(button => button.text().trim() === '通知').trigger('click');
     await flushPromises();
     expect(wrapper.get('input[aria-label="通知轮询间隔（秒）"]').element.value).toBe('30');
     await wrapper.findAll('button').find(button => button.text().trim() === 'AI').trigger('click');
+    await flushPromises();
     expect(wrapper.find('ai-channels-panel-stub').exists()).toBe(false);
     await wrapper.get('[data-settings-load="ai"] button').trigger('click');
     await flushPromises();

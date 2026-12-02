@@ -13,8 +13,9 @@ export const RETURN_ROUTES = {
   'ops-center': ['任务中心', '/ops-center'], review: ['变更与回滚', '/review'],
 };
 export function returnTarget(from) {
-  const entry = RETURN_ROUTES[String(from || '')];
-  return entry ? { label: `返回${entry[0]}`, path: entry[1] } : null;
+  if (typeof from !== 'string' || !Object.hasOwn(RETURN_ROUTES, from)) return null;
+  const [label, path] = RETURN_ROUTES[from];
+  return { label: `返回${label}`, path };
 }
 export function deepLink(path, params = {}) {
   const query = new URLSearchParams();

@@ -21,7 +21,8 @@
         v-for="s in summaryCards"
         :key="s.key"
         :class="{ selected: status === s.filter }"
-        @click="status = s.filter"
+        :aria-pressed="mode === 'services' && status === s.filter"
+        @click="mode = 'services'; status = s.filter"
       >
         <span>{{ tUi(s.label) }}</span
         ><strong>{{ data?.summary?.[s.key] ?? '—' }}</strong
@@ -33,6 +34,7 @@
         v-for="(r, i) in data?.runtimes || []"
         :key="r.runtime + String(i)"
         :class="{ offline: r.status !== 'ready' }"
+        :aria-expanded="showRuntimes"
         @click="showRuntimes = !showRuntimes"
       >
         <span class="runtime-dot"></span>{{ tUi(runtimeLabels[r.runtime] || r.runtime)
@@ -110,7 +112,7 @@
       <div :class="['platform-workspace', { 'with-detail': !!detail }]">
         <section class="service-directory" :aria-label='tUi("服务列表")'>
           <div class="directory-caption">
-            <span>{{ tUi("{0} 个服务 · {1} 个已纳管", [filtered.length, data?.summary?.managed || 0]) }}</span
+            <span>{{ tUi("{0} 个服务 · {1} 个已纳管", [filtered.length, filtered.filter(s => s.managed).length]) }}</span
             ><span v-if="data?.sampledAt">{{ tUi("{0} 更新", [new Date(data.sampledAt).toLocaleTimeString()]) }}</span>
           </div>
           <div v-if="layout === 'table'" class="service-table-wrap">
@@ -222,10 +224,11 @@
               </template>
             </article>
           </div>
-          <p v-if="!filtered.length" class="platform-empty">
-            {{ loading ? tUi("正在发现服务…") : tUi("没有匹配的服务。可清除筛选，或检查运行时是否已接入。") }}
+          <p v-if="!filtered.length && !error" class="platform-empty" role="status">
+            {{ loading ? tUi("正在发现服务…") : hasFilters ? tUi("没有匹配的服务") : tUi("当前节点尚未发现服务") }}
+            <button v-if="hasFilters && !loading" class="text-link" @click="clearFilters">{{ tUi("清除筛选") }}</button>
           </p>
-          <footer class="pagination">
+          <footer v-if="pages > 1" class="pagination">
             <button class="btn-secondary btn-sm" :disabled="page === 1" @click="page--">{{ tUi("上一页") }}</button
             ><span>{{ page }} / {{ pages }}</span
             ><button class="btn-secondary btn-sm" :disabled="page >= pages" @click="page++">{{ tUi("下一页") }}</button>
@@ -286,6 +289,10 @@
           </tbody>
         </table>
       </div>
+      <p v-if="!portRows.length && !error" class="platform-empty" role="status">
+        {{ loading ? tUi("正在发现服务…") : portSearch ? tUi("没有匹配的端口") : tUi("当前节点尚未发现端口") }}
+        <button v-if="portSearch && !loading" class="text-link" @click="portSearch = ''">{{ tUi("清除筛选") }}</button>
+      </p>
       <p class="management-note">{{ tUi("相同端口可能属于不同地址、协议或容器网络；不会仅按端口数字误报冲突。") }}</p>
     </section>
     <section v-else class="section-panel">
@@ -442,6 +449,13 @@ const summaryCards = [
   { key: 'attention', label: '需要关注', filter: 'attention', hint: '故障、异常或未知' },
 ];
 const groups = computed(() => [...new Set((data.value?.services || []).map((s) => s.group).filter(Boolean))].sort());
+const hasFilters = computed(() => !!(search.value || runtime.value || status.value || group.value));
+function clearFilters() {
+  search.value = '';
+  runtime.value = '';
+  status.value = '';
+  group.value = '';
+}
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase();
   return (data.value?.services || [])
@@ -514,7 +528,7 @@ async function selectService(id) {
     const s = await servicePlatformApi.detail(id, hosts.activeHostId || 'local', detailController.signal);
     if (epoch === detailGeneration) {
       detail.value = s;
-      await router.replace({ query: { ...route.query, service: id } });
+      if (route.query.service !== id) await router.replace({ query: { ...route.query, service: id } });
     }
   } catch (e) {
     if (epoch === detailGeneration && e.name !== 'AbortError') {

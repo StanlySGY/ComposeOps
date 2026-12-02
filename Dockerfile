@@ -88,6 +88,11 @@ WORKDIR /app/backend
 # Workspace 依赖已提升到根 node_modules(Node 会沿 /app/backend → /app 向上解析)
 COPY --from=backend-build /app/node_modules /app/node_modules
 COPY backend/ ./
+ARG COMPOSEOPS_BUILD_REVISION
+RUN if [ -n "$COMPOSEOPS_BUILD_REVISION" ]; then \
+      printf '%s\n' "$COMPOSEOPS_BUILD_REVISION" | grep -Exq '[0-9a-f]{40}' && \
+      printf '%s\n' "$COMPOSEOPS_BUILD_REVISION" > build-revision; \
+    fi
 
 # Built frontend, placed so index.js staticRoot (backend/src/../../frontend/dist) resolves
 COPY --from=frontend-build /app/frontend/dist /app/frontend/dist

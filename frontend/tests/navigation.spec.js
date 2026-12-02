@@ -25,6 +25,9 @@ describe('工作台返回路径', () => {
     expect(fallbackTarget(router, route).query).toEqual({ q: 'redis', filter: 'managed', sort: 'name', focus: 'p' });
   });
   it('日志直达遵守明确来源，拒绝任意 from 跳转', () => {
+    expect(fallbackTarget(router, router.resolve('/services?from=cmdb')).fullPath).toBe('/cmdb?tab=graph');
+    expect(fallbackTarget(router, router.resolve('/logs?hostId=remote&projectId=p')).query).toEqual({ focus: 'p', hostId: 'remote' });
+    expect(fallbackTarget(router, router.resolve('/logs?from=constructor')).name).toBe('services');
     expect(fallbackTarget(router, router.resolve('/logs?from=topology')).name).toBe('topology');
     expect(fallbackTarget(router, router.resolve('/logs?projectId=p&from=dashboard')).name).toBe('dashboard');
     expect(fallbackTarget(router, router.resolve('/logs?from=https://example.com')).name).toBe('services');

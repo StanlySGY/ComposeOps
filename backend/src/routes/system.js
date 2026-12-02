@@ -1,7 +1,16 @@
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const APP_VERSION = require('../../package.json').version;
+const revisionFile = new URL('../../build-revision', import.meta.url);
+let recordedRevision;
+try {
+  recordedRevision = readFileSync(revisionFile, 'utf8').trim();
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
+const buildRevision = /^[0-9a-f]{40}$/.test(recordedRevision) ? recordedRevision : null;
 
 import { readPanelMetrics } from '../services/panel-environment.js';
 import { listHosts, getActiveHostId } from '../services/docker-hosts.js';
@@ -18,6 +27,7 @@ async function readContainerStats(host) {
 export default async function systemRoutes(fastify) {
   fastify.get('/capabilities', async () => ({
     version: APP_VERSION,
+    buildRevision,
     shellEnabled: process.env.ENABLE_SHELL === '1',
     hostMetricsScope: process.env.HOST_METRICS === '1' ? 'host' : 'container',
   }));

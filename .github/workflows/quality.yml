@@ -101,6 +101,7 @@ jobs:
           # Hosted runners use Debian's global CDN; the regional mirror can
           # return 403 to these runners even when local builds succeed.
           build-args: |
+            COMPOSEOPS_BUILD_REVISION=${{ github.sha }}
             NPM_REGISTRY=https://registry.npmjs.org
             APT_MIRROR=deb.debian.org
           cache-from: type=gha
@@ -175,6 +176,7 @@ jobs:
           # Hosted runners use Debian's global CDN; the regional mirror can
           # return 403 to these runners even when local builds succeed.
           build-args: |
+            COMPOSEOPS_BUILD_REVISION=${{ github.sha }}
             NPM_REGISTRY=https://registry.npmjs.org
             APT_MIRROR=deb.debian.org
           cache-from: type=gha
