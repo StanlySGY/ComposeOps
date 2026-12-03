@@ -105,21 +105,23 @@ export async function buildApp({ logger = { level: process.env.LOG_LEVEL || 'inf
   }
 
   fastify.addHook('onRequest', async (request, reply) => {
-    const protectedPath = request.url.startsWith('/api/v1/') || request.url.startsWith('/ws/');
     const pathname = request.url.split('?')[0];
-    const publicAuthPath = PUBLIC_AUTH_PATHS.includes(pathname);
+    // The router accepts encoded static path segments. Authorize its matched
+    // route, never just the raw URL; keep raw-prefix protection for unknown paths.
+    const routePath = request.routeOptions?.url || pathname;
+    const protectedPath = [routePath, pathname].some(value => value.startsWith('/api/v1/') || value.startsWith('/ws/'));
+    const publicAuthPath = PUBLIC_AUTH_PATHS.includes(routePath);
     // GitOps webhook 有独立的 token 校验(未配置 token 时端点直接 403),不走会话认证。
-    const gitopsWebhookPath = pathname.startsWith('/api/v1/gitops/webhook/');
+    const gitopsWebhookPath = routePath === '/api/v1/gitops/webhook/:id';
     if (protectedPath && !publicAuthPath && !gitopsWebhookPath && !isAuthenticated(request)) {
       return reply.code(401).send({ error: 'unauthorized', message: '请先登录' });
     }
     request.principal = getPrincipal(request);
     if (protectedPath && !publicAuthPath && !gitopsWebhookPath && request.principal?.role !== 'admin') {
-      const routePath = request.routeOptions?.url || pathname;
       const memberAllowed = routePath.startsWith('/api/v1/team/') || ['/api/v1/auth/logout', '/api/v1/auth/password'].includes(routePath);
       if (!memberAllowed) return reply.code(403).send({ error: 'admin_required', message: '该功能仅管理员可用，请在成员工作台管理授权项目' });
     }
-    if (request.url.startsWith('/ws/') && !validateOrigin(request)) {
+    if ((routePath.startsWith('/ws/') || pathname.startsWith('/ws/')) && !validateOrigin(request)) {
       return reply.code(403).send({ error: 'origin_rejected', message: 'WebSocket 请求来源不可信' });
     }
     if (protectedPath && !['GET', 'HEAD', 'OPTIONS'].includes(request.method) && !validateOrigin(request)) {
