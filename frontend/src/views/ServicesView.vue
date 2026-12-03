@@ -692,7 +692,7 @@ watch([() => route.name, () => route.query.focus, () => route.query.service, () 
   if (route.name === 'services') {
     if (!route.query.focus) { focusedProject.value = ''; focusNotice.value = ''; }
     void focusProject();
-  } else focusedProject.value = '';
+  }
 }, { deep: true });
 usePullRefresh(manualRefresh, { keepAlive: true });
 onMounted(async () => {

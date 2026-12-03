@@ -1,5 +1,22 @@
 import { test, expect } from '@playwright/test';
 
+test('已定位项目进入日志再返回时保持阅读位置', async ({ page }) => {
+  await page.goto('./#/services?q=wiki-api&focus=knowledge-base');
+  const card = page.locator('#project-knowledge-base');
+  const log = card.locator('[data-container="demo-wiki-api"]').getByRole('link', { name: '实时日志', exact: true });
+  await expect(log).toBeVisible();
+  await log.scrollIntoViewIfNeeded();
+  // Capture the position at the actual click after browser actionability scrolling.
+  await page.evaluate(() => document.addEventListener('click', event => {
+    if (event.target.closest('a[aria-label="实时日志"]')) window.savedProjectScroll = document.querySelector('.app-main').scrollTop;
+  }, { capture: true }));
+  await log.click();
+  await expect(page.getByRole('heading', { name: '实时日志', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '返回服务总览', exact: true }).click();
+  await expect(card).toBeVisible();
+  await expect(page.locator('.app-main')).toHaveJSProperty('scrollTop', await page.evaluate(() => window.savedProjectScroll));
+});
+
 test('任务导航在窄屏直达与切换时完整显示当前入口', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto('./#/cron');
