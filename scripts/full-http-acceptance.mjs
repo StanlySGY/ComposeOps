@@ -36,9 +36,15 @@ try{
  for(const {url,methods} of routes){if(!url.startsWith('/api/v1/'))continue;for(const method of methods.filter(m=>!['GET','HEAD'].includes(m)))await request(url.replace(/:[A-Za-z]+/g,'acceptance-missing'),{method,origin:'https://untrusted.invalid',status:403});}
  checks.push('every registered API write rejects foreign Origin before execution');
  const needsQuery=new Set(['/api/v1/metrics/historical','/api/v1/cron/preview','/api/v1/sre/onboarding/context','/api/v1/ops/storage/volume-volumes','/api/v1/ops/storage/full-backup-plan','/api/v1/projects/directories','/api/v1/sre/business-recovery/candidates','/api/v1/sre/recovery/candidates']);
+ const requiredQueryField=new Map([['/api/v1/service-platform/detail','id'],['/api/v1/service-platform/logs','id'],['/api/v1/ops/storage/overview','hostId'],['/api/v1/ops/storage/analysis','hostId']]);
  const readResults=[];
  for(const {url,methods} of routes){if(!url.startsWith('/api/v1/')||!methods.includes('GET')||url.includes(':')||url.endsWith('/')||url.includes('/auth/')||url.endsWith('/stream'))continue;
-  const result=await request(url,{status:needsQuery.has(url)?[400,404]:200});readResults.push({url,keys:typeof result.data==='object'?Object.keys(result.data):[]});
+  const result=await request(url,{status:requiredQueryField.has(url)?400:needsQuery.has(url)?[400,404]:200});
+  if(requiredQueryField.has(url)){
+   assert.equal(result.data.error,'validation_failed',url+' requires explicit query context');
+   assert.ok(result.data.message.includes(requiredQueryField.get(url)),url+' must name the missing query field');
+  }
+  readResults.push({url,keys:typeof result.data==='object'?Object.keys(result.data):[]});
  }
  writeFileSync(path.join(output,'read-results.json'),JSON.stringify(readResults,null,2));checks.push('authenticated read endpoints return expected JSON or explicit required-context validation');
  const hostId=(await api('/hosts/active')).data.activeHostId;
