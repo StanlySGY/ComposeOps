@@ -27,7 +27,7 @@ jobs:
   docker:
     name: Publish tested ${{ matrix.arch }} image
     needs: quality
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -35,8 +35,13 @@ jobs:
         include:
           - arch: amd64
             image: composeops:ci-test
+            runner: ubuntu-latest
           - arch: arm64
             image: composeops:ci-arm64
+            # docker load on an amd64 host re-wraps a foreign-architecture image,
+            # which changes the image Id and breaks the identity test. Load, verify
+            # and push arm64 natively so the Id stays the tested one.
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/download-artifact@v4
         with:
