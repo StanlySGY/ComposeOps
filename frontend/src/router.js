@@ -48,10 +48,18 @@ const routes = [
   { path: '/:pathMatch(.*)*', redirect: '/services' },
 ];
 
+const history = createWebHashHistory();
 const router = createRouter({
-  history: createWebHashHistory(),
+  history,
   routes,
 });
+// Vue Router installs its history listener after the first lazy route settles.
+// Preserve address-bar/back navigation while that initial import is pending.
+// Replacing selects the new destination without adding another history entry.
+const stopInitialHistory = history.listen(to => {
+  void router.replace(to).catch(() => { /* navigationRecovery owns the notice. */ });
+});
+void router.isReady().then(stopInitialHistory, stopInitialHistory);
 navigationRecovery(router);
 
 /**

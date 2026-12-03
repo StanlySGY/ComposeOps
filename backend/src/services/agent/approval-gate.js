@@ -22,20 +22,19 @@ export function persistentPolicyMaySkipConfirmation(policyDecision, risk, isMacr
   return policyDecision === 'allow' && ['low', 'medium'].includes(risk) && !isMacro && !confirmationRequired;
 }
 
-/** 参数域指纹:全部参数按键名排序序列化,嵌套对象走 JSON,保证同一调用稳定、不同调用可区分。 */
+function canonicalParams(value) {
+  if (Array.isArray(value)) return value.map(canonicalParams);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalParams(value[key])]));
+  }
+  return value;
+}
+
+/** 保留 JSON 的键值边界、类型和 null；字符串分隔符不能改变授权范围。
+ * 此处必须比较原始值，不能复用脱敏审计指纹，否则不同秘密会共用授权。
+ */
 function paramsFingerprint(params = {}) {
-  if (!params || typeof params !== 'object') return '';
-  const keys = Object.keys(params)
-    .filter((key) => params[key] !== undefined && params[key] !== null)
-    .sort();
-  if (!keys.length) return '';
-  return keys
-    .map((key) => {
-      const value = params[key];
-      const text = value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value);
-      return `${key}=${text}`;
-    })
-    .join('|');
+  return JSON.stringify(canonicalParams(params));
 }
 
 export class ApprovalGate {

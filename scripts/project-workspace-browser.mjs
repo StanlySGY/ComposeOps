@@ -176,7 +176,9 @@ try {
     await nav.getByRole('link', { name: '项目', exact: true }).click();
     await card.getByRole('button', { name: '更多操作', exact: true }).click();
     await card.getByRole('button', { name: '停止项目', exact: true }).click();
-    await page.getByRole('dialog', { name: '停止项目', exact: true }).getByRole('button', { name: '取消', exact: true }).click();
+    const stopDialog = page.getByRole('dialog', { name: '停止项目', exact: true });
+    await stopDialog.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(stopDialog).toHaveCount(0);
     assert.equal(docker(['inspect', containerName, '--format', '{{.State.Status}}']), 'running');
     assert.deepEqual(errors, []);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

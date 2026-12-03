@@ -198,6 +198,26 @@ test('真实 SSE: 审批编辑后的参数重新匹配拒绝规则,阻断执行�
     && event.ruleId === rule.id && event.parametersHash === editedHash));
 });
 
+test('真实 SSE: 记住同参数后，分隔符碰撞不能跳过另一调用的审批', async t => {
+  mockModel(t);
+  const { sessionId } = await request('/agent/sessions', {});
+  const approved = { note: 'one', value: 'first|value=second' };
+  const changed = { note: 'one|value=first', value: 'second' };
+  replies = [stream([{ tool_calls: [approved, changed].map((params, index) => ({
+    index, id: `fingerprint-${index}`, type: 'function', function: { name: 'test.approval', arguments: JSON.stringify(params) },
+  })) }]), stream([{ content: '只执行明确批准的一次调用' }])];
+  let confirmations = 0;
+  const events = await run(sessionId, async event => {
+    if (event.type !== 'confirmation_required') return;
+    confirmations++;
+    await request('/agent/approve', { executionId: event.executionId, toolCallId: event.toolCallId,
+      approved: confirmations === 1, ...(confirmations === 1 ? { remember: 'call' } : {}) });
+  });
+  assert.equal(confirmations, 2);
+  assert.deepEqual(executions, [approved]);
+  assert.ok(events.some(event => event.type === 'tool_rejected' && event.toolCallId === 'fingerprint-1'));
+});
+
 test('真实 SSE: 成功与失败执行都写入完成和后置检查审计事件', async t => {
   mockModel(t);
   const { sessionId: successSession } = await request('/agent/sessions', {});

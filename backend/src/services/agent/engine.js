@@ -594,7 +594,8 @@ export class OperationsAgent {
       // 时,先压缩再加载历史,避免长会话无节制膨胀顶爆上下文;手动压缩入口保留在会话菜单。
       // 必须在读取 storedMessages / compactSummary 之前完成,本轮即可享受压缩后的视图。
       if (context.sessionId) {
-        const autoCompactThreshold = Math.max(Math.floor(Number(getSetting('agent.auto_compact_messages', '60')) || 60), 0);
+        const configuredThreshold = Number(getSetting('agent.auto_compact_messages', '60'));
+        const autoCompactThreshold = Number.isFinite(configuredThreshold) ? Math.max(Math.floor(configuredThreshold), 0) : 60;
         if (autoCompactThreshold > 0) {
           const activeCount = getAiActiveMessageCount(Number(context.sessionId));
           if (activeCount > autoCompactThreshold) {

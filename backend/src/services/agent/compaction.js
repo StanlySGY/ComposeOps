@@ -8,7 +8,7 @@
  *    引擎每轮把摘要注入 system、模型只读分界后的活跃区历史(双视图既有约定)。
  */
 import { UNTRUSTED_GUARD, fenceUntrusted } from '../ai.js';
-import { getAiHistory, getAiSessionCompaction, setAiSessionCompaction, setAiSessionSummary } from '../../lib/db.js';
+import db, { getAiHistory, getAiSessionCompaction, setAiSessionCompaction, setAiSessionSummary } from '../../lib/db.js';
 
 const FACT_LIMITS = {
   userTurns: 8,
@@ -164,15 +164,31 @@ export async function compactSessionHistory(sessionId, { keepRecent = 6, callMod
   const boundary = getAiSessionCompaction(sessionId);
   // 必须拉全量再裁剪:超过最近窗口的更早消息如果既不进摘要、又落在分界点之外,
   // 就会永久丢失(与手动压缩路由保持同一语义)。
-  const evictable = getAiHistory(100000, sessionId).filter((item) => Number(item.id) > boundary);
+  const history = getAiHistory(100000, sessionId);
+  const evictable = history.filter((item) => Number(item.id) > boundary);
   const candidates = evictable.slice(0, Math.max(evictable.length - keepRecent, 0));
   if (candidates.length < 2) {
     throw Object.assign(new Error('活跃区历史太少,无需压缩'), { code: 'nothing_to_compact' });
   }
-  const { summary, facts, fallback } = await buildCompactSummary(candidates, { callModel });
   const newBoundary = Number(candidates[candidates.length - 1].id);
-  setAiSessionCompaction(sessionId, Math.max(newBoundary, boundary));
-  setAiSessionSummary(sessionId, summary);
+  // Rebuild bounded facts from the retained transcript, including earlier
+  // compacted turns, so a second compaction does not erase the original goal.
+  const summarySource = history.filter(item => Number(item.id) <= newBoundary);
+  const sourceStart = Number(summarySource[0].id);
+  const { summary, facts, fallback } = await buildCompactSummary(summarySource, { callModel });
+  // Model work may finish after another compaction. The summary and boundary
+  // describe one snapshot; save both atomically and reject a stale snapshot.
+  db.transaction(() => {
+    // Existing messages are immutable; editing removes a suffix. Counting the
+    // exact candidate interval detects edits/deletion while allowing new turns.
+    const remaining = db.prepare('SELECT COUNT(*) AS count FROM ai_history WHERE session_id = ? AND id >= ? AND id <= ?')
+      .get(Number(sessionId), sourceStart, newBoundary).count;
+    if (getAiSessionCompaction(sessionId) !== boundary || Number(remaining) !== summarySource.length) {
+      throw Object.assign(new Error('会话历史已变化，请重新压缩'), { code: 'compaction_conflict', statusCode: 409 });
+    }
+    setAiSessionCompaction(sessionId, Math.max(newBoundary, boundary));
+    setAiSessionSummary(sessionId, summary);
+  })();
   return {
     summary,
     facts,
