@@ -28,13 +28,14 @@ try{
  const lines=app.printRoutes({commonPrefix:false}).split('\n'),stack=[],routes=[];
  for(const line of lines){const match=line.match(/[├└]── (.+) \(([A-Z, ]+)\)$/);if(!match)continue;const depth=Math.floor(line.indexOf(match[0])/4),url=(depth?stack[depth-1]:'')+match[1];stack[depth]=url;routes.push({url,methods:match[2].split(', ')});}
  writeFileSync(path.join(output,'route-inventory.json'),JSON.stringify(routes,null,2));
+ const pathVariants=url=>[url,url.replace('/api/','/%61pi/')];
  for(const {url,methods} of routes){if(!url.startsWith('/api/v1/')||url.startsWith('/api/v1/auth/')||url.startsWith('/api/v1/gitops/webhook/'))continue;
-  for(const method of methods.filter(m=>m!=='HEAD'))await request(url.replace(/:[A-Za-z]+/g,'acceptance-missing'),{method,anonymous:true,status:401});
+  for(const variant of pathVariants(url))for(const method of methods.filter(m=>m!=='HEAD'))await request(variant.replace(/:[A-Za-z]+/g,'acceptance-missing'),{method,anonymous:true,status:401});
  }
- checks.push('every registered protected API method rejects missing session');
+ checks.push('every registered protected API method rejects missing session for literal and encoded prefixes');
  const password=randomBytes(24).toString('hex');cookie=(await api('/auth/setup',{method:'POST',body:{password}})).cookie;assert.ok(cookie);
- for(const {url,methods} of routes){if(!url.startsWith('/api/v1/'))continue;for(const method of methods.filter(m=>!['GET','HEAD'].includes(m)))await request(url.replace(/:[A-Za-z]+/g,'acceptance-missing'),{method,origin:'https://untrusted.invalid',status:403});}
- checks.push('every registered API write rejects foreign Origin before execution');
+ for(const {url,methods} of routes){if(!url.startsWith('/api/v1/'))continue;for(const variant of pathVariants(url))for(const method of methods.filter(m=>!['GET','HEAD'].includes(m)))await request(variant.replace(/:[A-Za-z]+/g,'acceptance-missing'),{method,origin:'https://untrusted.invalid',status:403});}
+ checks.push('every registered API write rejects foreign Origin before execution for literal and encoded prefixes');
  const needsQuery=new Set(['/api/v1/metrics/historical','/api/v1/cron/preview','/api/v1/sre/onboarding/context','/api/v1/ops/storage/volume-volumes','/api/v1/ops/storage/full-backup-plan','/api/v1/projects/directories','/api/v1/sre/business-recovery/candidates','/api/v1/sre/recovery/candidates']);
  const requiredQueryField=new Map([['/api/v1/service-platform/detail','id'],['/api/v1/service-platform/logs','id'],['/api/v1/ops/storage/overview','hostId'],['/api/v1/ops/storage/analysis','hostId']]);
  const readResults=[];
