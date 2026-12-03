@@ -306,7 +306,13 @@ export default async function wsRoutes(fastify) {
       stream.on('end', endStream);
       stream.on('close', endStream);
       // Docker可能先建立hijack流，再把OCI启动错误写入流；流打开不代表Shell已运行。
-      const state = await exec.inspect();
+      let state = await exec.inspect();
+      // Hijack响应可能先于Docker处理启动请求；没有退出码时仍在等待启动。
+      while (!state.Running && !Number.isInteger(state.ExitCode) && !streamEnded && !session.destroyed) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        if (session.destroyed || streamEnded) break;
+        state = await exec.inspect();
+      }
       if (session.destroyed) return;
       if (!state.Running || streamEnded) {
         throw new Error(`Shell 未能启动或已退出${Number.isInteger(state.ExitCode) ? `（退出码 ${state.ExitCode}）` : ''}，请确认容器内已安装 ${cmd}，并查看下方输出`);

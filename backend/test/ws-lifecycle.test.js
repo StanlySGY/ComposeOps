@@ -180,15 +180,50 @@ test('Docker流打开但Shell进程启动失败时保留诊断且不发送ready'
 });
 
 test('就绪前用户输入与resize等进程核对完再送达', async (t) => {
-  const request = await fixture(t), inspected = deferred(), raw = new PassThrough(), writes = [], resizes = [];
+  const request = await fixture(t), inspected = deferred(), inspecting = deferred(), raw = new PassThrough(), writes = [], resizes = [];
+  let inspections = 0;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   t.mock.method(raw, 'write', value => { writes.push(value.toString()); return true; });
-  t.mock.method(docker, 'getContainer', () => ({ exec: async () => ({ start: async () => raw, inspect: () => inspected.promise, resize: async value => resizes.push(value) }) }));
-  const socket = new Socket(), opening = routes.get('/exec')(socket, request); await settle();
+  t.mock.method(docker, 'getContainer', () => ({ exec: async () => ({ start: async () => raw,
+    inspect: () => { inspecting.resolve(); return ++inspections === 1 ? Promise.resolve({ Running: false, ExitCode: null }) : inspected.promise; },
+    resize: async value => resizes.push(value) }) }));
+  const socket = new Socket(), opening = routes.get('/exec')(socket, request);
+  await inspecting.promise; await settle();
   socket.emit('message', Buffer.from('pwd\n'), true);
   socket.emit('message', Buffer.from('{"type":"resize","cols":90,"rows":30}'), false);
   assert.deepEqual(writes, []); assert.deepEqual(resizes, []);
+  assert.equal(socket.messages.length, 0);
+  t.mock.timers.tick(50); await settle();
   inspected.resolve({ Running: true }); await opening;
+  assert.equal(inspections, 2);
+  assert.equal(socket.messages.filter(value => JSON.parse(value).type === 'ready').length, 1);
   assert.deepEqual(writes, ['pwd\n']); assert.deepEqual(resizes, [{ w: 90, h: 30 }]);
+});
+
+test('等待Docker启动时断连或超时停止查询，不能重启exec或伪报就绪', async (t) => {
+  const request = await fixture(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const reason of ['disconnect', 'timeout', 'stream-end']) {
+    const raw = new PassThrough(), inspecting = deferred();
+    let inspections = 0, starts = 0;
+    t.mock.method(docker, 'getContainer', () => ({ exec: async () => ({
+      start: async () => { starts++; return raw; },
+      inspect: async () => { inspections++; inspecting.resolve(); return { Running: false, ExitCode: null }; },
+    }) }));
+    const socket = new Socket(), opening = routes.get('/exec')(socket, request);
+    await inspecting.promise; await settle();
+    assert.equal(inspections, 1);
+    if (reason === 'disconnect') socket.close();
+    if (reason === 'timeout') t.mock.timers.tick(30000);
+    if (reason === 'stream-end') { raw.end(); await settle(); }
+    t.mock.timers.tick(50); await opening;
+    assert.equal(starts, 1); assert.equal(inspections, 1);
+    assert.equal(raw.destroyed, true);
+    assert.equal(activeExecSessions.has(socket), false);
+    assert.equal(socket.messages.some(value => typeof value === 'string' && JSON.parse(value).type === 'ready'), false);
+    if (reason === 'timeout') assert.match(socket.messages.join(''), /初始化超时/);
+    if (reason === 'stream-end') assert.match(socket.messages.join(''), /Shell 未能启动/);
+  }
 });
 
 
