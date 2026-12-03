@@ -48,6 +48,7 @@ RUN if [ -n "$APT_MIRROR" ]; then \
  && npm config set fetch-timeout 300000 \
  && npm config set fetch-retries 5 \
  && npm_config_nodedir=/usr/local npm ci --workspace backend --no-audit --no-fund \
+ && mkdir -p backend/node_modules \
  && rm -rf /var/lib/apt/lists/*
 
 # ---------- Stage 3: runtime ----------
@@ -85,9 +86,10 @@ RUN if [ -n "$APT_MIRROR" ]; then \
 
 WORKDIR /app/backend
 
-# Workspace 依赖已提升到根 node_modules(Node 会沿 /app/backend → /app 向上解析)
+# npm 可将依赖提升到根或保留在 workspace，两处都必须进入镜像。
 COPY --from=backend-build /app/node_modules /app/node_modules
 COPY backend/ ./
+COPY --from=backend-build /app/backend/node_modules /app/backend/node_modules
 ARG COMPOSEOPS_BUILD_REVISION
 RUN if [ -n "$COMPOSEOPS_BUILD_REVISION" ]; then \
       printf '%s\n' "$COMPOSEOPS_BUILD_REVISION" | grep -Exq '[0-9a-f]{40}' && \

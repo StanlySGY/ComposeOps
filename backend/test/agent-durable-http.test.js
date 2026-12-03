@@ -1,6 +1,8 @@
 import './helpers/isolated-db.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import WebSocket from 'ws';
 import { buildApp } from '../src/app.js';
 import { getAgent } from '../src/services/agent/engine.js';
 import { getRun } from '../src/services/agent/run-store.js';
@@ -39,11 +41,13 @@ test('HTTP: explicit stop aborts pending approval, cannot silently detach', asyn
   const stopped = await app.inject({ method: 'POST', url: `/api/v1/ai/agent/runs/${connection.id}/stop`, headers: { cookie }, payload: {} }); assert.equal(stopped.statusCode, 200);
   await until(() => getRun(connection.id)?.status === 'interrupted'); connection.abort.abort(); await connection.reader.cancel().catch(() => {});
 });
-test('HTTP: existing administrator WebSocket is closed immediately when role revoked', async () => {
+test('HTTP: existing administrator WebSocket is closed immediately when role revoked', { timeout: 10000 }, async t => {
   const user = saveAccount({ username: 'namedadmin', password: 'durable-admin-password', role: 'admin', grants: [] }, 'admin');
   const login = await app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { username: user.username, password: 'durable-admin-password' } });
-  const socket = await app.injectWS('/ws/events', { headers: { cookie: login.headers['set-cookie'].split(';')[0] } });
-  const closed = new Promise(resolve => socket.once('close', resolve)); saveAccount({ ...user, role: 'viewer', grants: [] }, 'admin'); await closed;
+  const socket = new WebSocket(base.replace(/^http/, 'ws') + '/ws/events', { headers: { cookie: login.headers['set-cookie'].split(';')[0] } });
+  t.after(() => socket.terminate());
+  await once(socket, 'open');
+  const closed = once(socket, 'close'); saveAccount({ ...user, role: 'viewer', grants: [] }, 'admin'); await closed;
   assert.equal(socket.readyState, 3);
 });
 test.after(async () => { agent.executeWithLoop = original; await app.close(); });

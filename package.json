@@ -11,6 +11,12 @@
   "engines": {
     "node": ">=22"
   },
+  "overrides": {
+    "js-beautify": {
+      "editorconfig": "^4.0.3",
+      "glob": "^14.0.6"
+    }
+  },
   "scripts": {
     "build": "npm run build --workspace=frontend",
     "dev": "npm run build --workspace=frontend && node backend/src/index.js",
