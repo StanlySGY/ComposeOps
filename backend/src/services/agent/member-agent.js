@@ -44,7 +44,9 @@ export class MemberAgent extends OperationsAgent {
   }
   getTool(name) { return this.tools.get(name) || null; }
   listTools() { return [...this.tools.values()].map(({ execute: _execute, ...tool }) => tool); }
-  async executeTool(name, params, context) {
+  async executeTool(name, params, context, _trace = [], executionContext = null) {
+    const signal = executionContext?.signal || context.signal;
+    signal?.throwIfAborted();
     const tool = this.getTool(name);
     if (!tool || !context.memberScope || !context.durableRunId) throw fail('工具未授权');
     validateParams(tool.parameters, params);
@@ -52,12 +54,15 @@ export class MemberAgent extends OperationsAgent {
     const policy = evaluateAgentPolicy({ toolName: name, params, projectId: context.projectId });
     if (policy.decision === 'deny') throw fail('管理员策略拒绝该操作');
     const perform = async () => {
+      signal?.throwIfAborted();
       const { project, revision, docker } = await memberProject(context, !tool.readOnly);
+      signal?.throwIfAborted();
       assertMemberTarget(context, revision, !tool.readOnly);
       if (name === 'compose.ps') return { projectId: project.id, name: project.projectName, containers: project.containers.map(c => ({ id: c.id, name: c.name, service: c.service, state: c.state, status: c.statusText })) };
       if (!project.containers.some(c => c.id === params.containerId)) throw fail('容器不属于当前授权项目');
       const container = docker.getContainer(params.containerId);
       const inspected = await container.inspect();
+      signal?.throwIfAborted();
       assertContainerIdentity(inspected, params.containerId, project.projectName);
       assertMemberTarget(context, revision, !tool.readOnly);
       if (name === 'compose.logs') {

@@ -18,6 +18,7 @@ import { AlertCircle, RefreshCw, Sparkles } from 'lucide-vue-next';
 import { api } from '../../api/client.js';
 import { deepLink } from '../../lib/deep-links.js';
 import { buildImageUpdateSummary } from '../../lib/image-update-summary.js';
+import { onAuthEpochChange } from '../../lib/auth-context.js';
 const props = defineProps({ project: { type: Object, default: null }, compact: Boolean });
 const emit = defineEmits(['result', 'open']);
 const route = useRoute(); const router = useRouter();
@@ -47,9 +48,13 @@ function openProject(id) {
 function cancel() { requestId++; controller?.abort(); controller = null; busy.value = false; }
 function reset() { cancel(); error.value = ''; result.value = null; projects.value = []; nodeErrors.value = []; checked.value = false; emit('result', null); }
 function hostChanged() { reset(); }
+const offAuth = onAuthEpochChange((_epoch, { identityChanged }) => {
+  reset();
+  if (!identityChanged && props.project) void check(false);
+});
 onMounted(() => { window.addEventListener('composeops:host-changed', hostChanged); if (props.project) void check(false); });
 watch([() => props.project?.id, () => props.project?.hostId, () => props.project?.managed, () => props.project?.editable], () => { reset(); if (props.project) void check(false); });
 onDeactivated(() => { active = false; cancel(); });
 onActivated(() => { if (active) return; active = true; if (props.project && !result.value) void check(false); });
-onBeforeUnmount(() => { active = false; cancel(); window.removeEventListener('composeops:host-changed', hostChanged); });
+onBeforeUnmount(() => { active = false; cancel(); offAuth(); window.removeEventListener('composeops:host-changed', hostChanged); });
 </script>

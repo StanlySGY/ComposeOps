@@ -10,6 +10,7 @@
 
 import { findProject } from './scanner.js';
 import { getProjectDocker } from './docker-hosts.js';
+import { toolResultFailure } from './agent/tool-outcomes.js';
 
 /** 工具分类定义 */
 export const TOOL_CATEGORIES = {
@@ -138,7 +139,10 @@ export class PostconditionValidator {
    * @param {object} context - 上下文
    * @returns {Promise<{valid: boolean, reason?: string}>}
    */
-  static async validate(toolName, params, result, context) {
+  static async validate(toolName, params, result, context, { readOnly = false } = {}) {
+    // A query can successfully report that an earlier operation is unknown.
+    const failure = readOnly ? null : toolResultFailure(result);
+    if (failure) return { valid: false, ...failure };
     // 后台任务(compose.up/pull background=true)尚未产生最终效果,
     // 此刻的容器状态不代表动作结果,客观验收改由任务完成后的通知环节承担。
     if (result && typeof result === 'object' && result.background === true) return { valid: true, status: 'pending' };
@@ -162,6 +166,13 @@ export class PostconditionValidator {
 
     return { valid: true };
   }
+}
+
+function requestedServicesRunning(containers, services) {
+  const running = containers.filter(container => container.State === 'running');
+  return services?.length
+    ? services.every(service => running.some(container => container.Labels?.['com.docker.compose.service'] === service))
+    : running.length > 0;
 }
 
 /** 前置条件定义 */
@@ -280,7 +291,7 @@ const POSTCONDITIONS = {
         const containers = await docker.listContainers({
           filters: { label: [`com.docker.compose.project=${project.projectName}`] }
         });
-        return containers.some(c => c.State === 'running');
+        return requestedServicesRunning(containers, params.services);
       },
       errorMessage: '重启后未检测到运行中的容器,请检查日志确认是否启动失败'
     }
@@ -297,8 +308,8 @@ const POSTCONDITIONS = {
           filters: { label: [`com.docker.compose.project=${project.projectName}`] }
         });
         
-        // 至少有一个容器在运行
-        return containers.some(c => c.State === 'running');
+        // 指定服务必须逐项有运行证据，不能由其他服务代替。
+        return requestedServicesRunning(containers, params.services);
       },
       errorMessage: '服务启动后未检测到运行中的容器，请检查配置和日志'
     }

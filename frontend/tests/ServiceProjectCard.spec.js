@@ -74,6 +74,52 @@ it('收起卡片取消依赖读取，失去纳管权限后不保留旧访问入�
   expect(api.getProjectWebUi).toHaveBeenCalledTimes(1);
 });
 
+it('返回缓存卡片读取到空 Compose 时移除旧依赖，不继续显示过期关系', async () => {
+  const visible = ref(true);
+  api.getComposeFile.mockResolvedValueOnce({ content: 'services:\n  api:\n    depends_on: [old-db]\n' });
+  const state = { id: 'kept', projectName: '缓存项目', managed: true, editable: true, status: 'running', containers: [] };
+  const router = createRouter({ history: createMemoryHistory(), routes: ['/services', '/logs', '/shell', '/compose', '/agent', '/review'].map(path => ({ path, component: {} })) });
+  await router.push('/services');
+  wrapper = mount({ setup: () => () => h(KeepAlive, null, { default: () => visible.value ? h(Card, { project: state, expanded: true }) : null }) }, { global: { plugins: [router, createPinia()], stubs: { SparklineChart: true } } });
+  await vi.waitFor(() => expect(wrapper.text()).toContain('old-db'));
+  visible.value = false; await flushPromises();
+  api.getComposeFile.mockResolvedValueOnce({ content: '' });
+  visible.value = true; await flushPromises();
+  await vi.waitFor(() => expect(api.getComposeFile).toHaveBeenCalledTimes(2));
+  await flushPromises();
+  expect(wrapper.text()).not.toContain('old-db');
+});
+
+it.each(['host', 'account'])('%s 变化立即清除旧指标并拒绝迟到帧', async change => {
+  await start();
+  const [, onFrame, signal] = streamProjectStats.mock.calls.at(-1);
+  onFrame({ type: 'stats', data: [{ containerId: 'running', cpuPercent: 12, memUsageMB: 64 }] });
+  await flushPromises();
+  expect(wrapper.get('[data-container="running"]').text()).toContain('CPU 12.0%');
+  if (change === 'host') window.dispatchEvent(new Event('composeops:host-changed'));
+  else advanceAuthEpoch();
+  await flushPromises();
+  expect(signal.aborted).toBe(true);
+  onFrame({ type: 'stats', data: [{ containerId: 'running', cpuPercent: 99, memUsageMB: 99 }] });
+  await flushPromises();
+  expect(wrapper.get('[data-container="running"]').text()).not.toContain('CPU');
+});
+
+it('同一账号刷新登录凭据后重新订阅，旧流不能覆盖新凭据下的指标', async () => {
+  await start();
+  const [, oldFrame, oldSignal] = streamProjectStats.mock.calls.at(-1);
+  advanceAuthEpoch({ identityChanged: false }); await flushPromises();
+  expect(oldSignal.aborted).toBe(true);
+  expect(streamProjectStats).toHaveBeenCalledTimes(2);
+  const [, currentFrame, signal] = streamProjectStats.mock.calls.at(-1);
+  expect(signal.aborted).toBe(false);
+  currentFrame({ type: 'stats', data: [{ containerId: 'running', cpuPercent: 23, memUsageMB: 64 }] });
+  oldFrame({ type: 'stats', data: [{ containerId: 'running', cpuPercent: 99, memUsageMB: 99 }] });
+  await flushPromises();
+  expect(wrapper.get('[data-container="running"]').text()).toContain('CPU 23.0%');
+  expect(wrapper.get('[data-container="running"]').text()).not.toContain('CPU 99.0%');
+});
+
 describe('项目卡片操作契约', () => {
   it('单容器展开后只保留一组日志、终端和诊断入口，折叠后保留快捷操作', async () => {
     await start({ status: 'running', containers: [{ id: 'single', name: 'single', service: 'web', state: 'running', image: 'nginx', ports: [] }] });

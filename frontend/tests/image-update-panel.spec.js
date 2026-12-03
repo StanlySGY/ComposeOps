@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, KeepAlive, ref } from 'vue';
 import ImageUpdatePanel from '../src/components/services/ImageUpdatePanel.vue';
+import { advanceAuthEpoch } from '../src/lib/auth-context.js';
 const mocks = vi.hoisted(() => ({ project: vi.fn(), all: vi.fn(), push: vi.fn() }));
 vi.mock('../src/api/client.js', () => ({ api: { getProjectUpdates: mocks.project, checkAllUpdates: mocks.all } }));
 vi.mock('vue-router', () => ({ useRoute: () => ({ name: 'settings' }), useRouter: () => ({ push: mocks.push }) }));
@@ -98,6 +99,25 @@ describe('统一镜像更新入口', () => {
     expect(panel.text()).not.toContain('旧节点项目');
     panel.unmount();
   });
+  it('账号变化清除已完成检查，迟到的旧账号响应不能恢复项目', async () => {
+    mocks.all.mockResolvedValueOnce({ projects: [{ ...updates, projectId: 'old', projectName: '旧账号项目' }] });
+    const panel = mount(ImageUpdatePanel);
+    try {
+      await panel.get('button').trigger('click'); await flushPromises();
+      expect(panel.text()).toContain('旧账号项目');
+      let finish;
+      mocks.all.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      await panel.get('button').trigger('click');
+      const signal = mocks.all.mock.calls.at(-1)[0].signal;
+      advanceAuthEpoch(); await flushPromises();
+      expect(signal.aborted).toBe(true);
+      expect(panel.text()).not.toContain('旧账号项目');
+      finish({ projects: [{ ...updates, projectId: 'late', projectName: '迟到项目' }] });
+      await flushPromises();
+      expect(panel.text()).not.toContain('迟到项目');
+      expect(panel.find('[role=status]').exists()).toBe(false);
+    } finally { panel.unmount(); }
+  });
   it('缓存失活取消读取，返回恢复未完成检查，不重复已完成请求', async () => {
     const show = ref(true);
     const project = { id: 'p1', managed: true };
@@ -116,5 +136,16 @@ describe('统一镜像更新入口', () => {
     show.value = true; await flushPromises();
     expect(mocks.project).toHaveBeenCalledTimes(2);
     panel.unmount();
+  });
+  it('同一账号更新凭据后恢复项目检查，组件销毁后不再响应身份通知', async () => {
+    mocks.project.mockResolvedValue(updates);
+    const panel = mount(ImageUpdatePanel, { props: { project: { id: 'p1', managed: true }, compact: true } });
+    await flushPromises();
+    advanceAuthEpoch({ identityChanged: false }); await flushPromises();
+    expect(mocks.project).toHaveBeenCalledTimes(2);
+    expect(panel.text()).toContain('可升级 2 项');
+    panel.unmount();
+    advanceAuthEpoch({ identityChanged: false }); await flushPromises();
+    expect(mocks.project).toHaveBeenCalledTimes(2);
   });
 });

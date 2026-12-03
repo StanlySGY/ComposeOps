@@ -3,6 +3,7 @@ import db, { getAgentBackgroundTask } from '../../lib/db.js';
 import { readDurableOperation } from './operations.js';
 import { redactSecretValue, harvestSecretValues } from '../../lib/secret-redactor.js';
 import { assertAgentAuthority } from './scope.js';
+import { toolResultFailure } from './tool-outcomes.js';
 
 const parse = (value, fallback = null) => { try { return JSON.parse(value); } catch { return fallback; } };
 const safeJson = value => JSON.stringify(redactSecretValue(value));
@@ -78,7 +79,7 @@ export async function runDurableEffect(runId, tool, params, execute) {
     .run(id, runId, tool, fingerprint, safeJson(params), now, now);
   try {
     const result = await execute();
-    const uncertain = result?.success === false || result?.ok === false || (typeof result?.exitCode === 'number' && result.exitCode !== 0);
+    const uncertain = toolResultFailure(result) !== null;
     db.prepare('UPDATE agent_run_effects SET status=?,result_json=?,updated_at=? WHERE id=?').run(uncertain ? 'unknown' : 'succeeded', safeJson(result), Date.now(), id);
     return result;
   } catch (error) {

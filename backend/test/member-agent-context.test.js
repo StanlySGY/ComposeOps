@@ -84,3 +84,28 @@ test('member agent: prior-version succeeded effects retain their deduplication i
   await runDurableEffect(context.durableRunId, 'compose.restart', { hostId: 'local', projectId: project.id, containerId }, async () => ({ ok: true, state: 'running', verification: { status: 'passed' } }));
   const result = await execute(); assert.equal(result.success, true); assert.equal(writes, 0); assert.equal(runEffects(context.durableRunId).length, 1);
 });
+
+test('member agent: an already cancelled execution cannot dispatch or create effect evidence', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(agent.executeTool('compose.restart', { containerId }, context, [], { signal: controller.signal }), /abort/i);
+  assert.equal(writes, 0);
+  assert.deepEqual(runEffects(context.durableRunId), []);
+});
+
+test('member agent: cancellation during container inspection blocks dispatch before durable effect starts', async () => {
+  const controller = new AbortController();
+  onInspect = () => controller.abort();
+  await assert.rejects(agent.executeTool('compose.restart', { containerId }, context, [], { signal: controller.signal }), /abort/i);
+  assert.equal(writes, 0);
+  assert.deepEqual(runEffects(context.durableRunId), []);
+});
+
+test('member agent: cancellation after dispatch still preserves the real verified outcome', async () => {
+  const controller = new AbortController();
+  onWrite = () => controller.abort();
+  const result = await agent.executeTool('compose.restart', { containerId }, context, [], { signal: controller.signal });
+  assert.equal(writes, 1);
+  assert.equal(result.success, true);
+  assert.equal(runEffects(context.durableRunId)[0].status, 'succeeded');
+});

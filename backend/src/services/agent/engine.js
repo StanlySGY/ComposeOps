@@ -222,6 +222,16 @@ function truncateToolResult(text) {
   return `${text.slice(0, half)}\n…[已截断 ${text.length - TOOL_RESULT_MAX} 字符]…\n${text.slice(-half)}`;
 }
 
+/** 宏的叶子结果也带共享 trace；仅移除执行信封中的轨迹，不改工具证据或公开动态。 */
+function compactModelToolResult(result) {
+  const { thoughts: _thoughts, ...compact } = result;
+  if (compact.isMacro && Array.isArray(compact.steps)) compact.steps = compact.steps.map(compactModelToolResult);
+  if (compact.result?.page?.screenshotBase64) {
+    compact.result = { ...compact.result, page: { ...compact.result.page, screenshotBase64: undefined } };
+  }
+  return compact;
+}
+
 /**
  * 静默轮次恢复(借鉴 EnsoCode silentTurn):模型返回了空轮(既无文本也无
  * 工具调用)时,不是继续空转或直接失败,而是剔掉空消息、在 system 末尾
@@ -342,6 +352,8 @@ export class OperationsAgent {
   }
 
   async executeScopedTool(toolName, params = {}, _context = {}, trace = [], executionContext = null) {
+    const signal = executionContext?.signal || _context.signal;
+    signal?.throwIfAborted();
     // 宏工具展开
     if (toolName.startsWith('macro.')) {
       const macro = MACRO_TOOLS[toolName];
@@ -354,6 +366,7 @@ export class OperationsAgent {
       // 必须逐步进行,否则宏内一次失败的清理在事后无法追溯。
       const results = [];
       for (const step of expanded) {
+        signal?.throwIfAborted();
         const audit = executionContext;
         const parametersHash = fingerprintAgentParams(step.params);
         const policy = evaluateAgentPolicy({
@@ -448,26 +461,45 @@ export class OperationsAgent {
     }
     
     await assertPermission(tool, resolved);
-    if (_context.authorizationAccountId) {
-      const owner = accountById(_context.authorizationAccountId);
-      if (!owner?.enabled || owner.role !== 'admin') throw Object.assign(new Error('任务发起者权限已撤销'), { statusCode: 403 });
-    }
+    const assertDispatchAllowed = () => {
+      signal?.throwIfAborted();
+      if (_context.authorizationAccountId) {
+        const owner = accountById(_context.authorizationAccountId);
+        if (!owner?.enabled || owner.role !== 'admin') throw Object.assign(new Error('任务发起者权限已撤销'), { statusCode: 403 });
+      }
+    };
+    assertDispatchAllowed();
     validateParams(tool.parameters, effectiveParams);
     this.addThought('executing', `正在执行 ${toolName}`, { params: effectiveParams }, trace);
     const started = Date.now();
     try {
+      const execute = async () => {
+        try {
+          const result = await tool.execute(effectiveParams, resolved);
+          // 必须在副作用证据/审计持久化之前发现完整结果中的秘密，失败结果也保留证据。
+          try { harvestSecretValues(JSON.stringify(result)); } catch { /* 保持原工具结果 */ }
+          return result;
+        } catch (error) {
+          harvestSecretValues(error.message || '');
+          throw error;
+        }
+      };
       const result = isReadOnlyTool(tool)
-        ? await tool.execute(effectiveParams, resolved)
-        : await withProjectOperationLock(resolved.project?.id, () => runDurableEffect(_context.durableRunId, toolName, { hostId: resolved.hostId || _context.hostId, params: effectiveParams }, () => tool.execute(effectiveParams, resolved)));
+        ? await execute()
+        : await withProjectOperationLock(resolved.project?.id, () => {
+          // 排队等待期间可能被取消或撤权；尚未派发时不得创建“结果未知”的副作用记录。
+          assertDispatchAllowed();
+          return runDurableEffect(_context.durableRunId, toolName, { hostId: resolved.hostId || _context.hostId, params: effectiveParams }, execute);
+        });
       
       // 后置条件验证
       const postcondition = toolName === 'service.operate'
         ? { valid: result?.status === 'succeeded' && result?.verified === true, reason: result?.verified ? '原生运行状态验收通过' : '操作未通过验收；保留原请求回执，禁止自动重放' }
-        : await PostconditionValidator.validate(toolName, effectiveParams, result, { ..._context, ...resolved });
+        : await PostconditionValidator.validate(toolName, effectiveParams, result, { ..._context, ...resolved }, { readOnly: isReadOnlyTool(tool) });
       if (!postcondition.valid) {
         this.addThought('validating', `后置条件验证失败:${postcondition.reason}`, { tool: toolName }, trace);
         return { success: false, error: postcondition.reason, result, thoughts: trace,
-          durationMs: Date.now() - started, postconditionStatus: 'failed', postconditionReason: postcondition.reason };
+          durationMs: Date.now() - started, postconditionStatus: postcondition.status || 'failed', postconditionReason: postcondition.reason };
       }
       
       return { success: true, result, thoughts: trace, durationMs: Date.now() - started,
@@ -543,10 +575,10 @@ export class OperationsAgent {
     const abortController = new AbortController();
     this.activeExecutions.set(planId, abortController);
     
-    // 外部信号触发时也中断内部 controller
-    if (signal) {
-      signal.addEventListener('abort', () => abortController.abort());
-    }
+    // 上下文识别会先等待扫描；期间已发生的中断也必须传递。
+    const onExternalAbort = () => abortController.abort(signal.reason);
+    if (signal?.aborted) onExternalAbort();
+    else signal?.addEventListener('abort', onExternalAbort, { once: true });
 
     try {
       const publishTrace = (phase, content, metadata = {}) => {
@@ -1126,15 +1158,12 @@ export class OperationsAgent {
                 reason: result.postconditionReason || '', parametersHash,
               });
 
-              const { thoughts: _thoughts, ...compactResult } = result;
-              const modelSafeResult = result?.result?.page?.screenshotBase64
-                ? { ...compactResult, result: { ...result.result, page: { ...result.result.page, screenshotBase64: undefined } } }
-                : compactResult;
+              const modelSafeResult = compactModelToolResult(result);
 
               // 值级脱敏:工具结果先收割 KEY=VALUE 形态的敏感值,再在回喂文本
               // 里把已知值与静态 token 形态(sk-/ghp_/xox/AKIA)统一抹掉。媒体预览不进入模型上下文。
               try {
-                harvestSecretValues(JSON.stringify(modelSafeResult.success ? modelSafeResult.result : { error: modelSafeResult.error }));
+                harvestSecretValues(JSON.stringify(modelSafeResult));
               } catch { /* 收割失败不阻断执行 */ }
 
               // RunawayGuard:死循环检测,命中时在结果前注入提醒(不打断 SSE 协议)
@@ -1211,6 +1240,7 @@ export class OperationsAgent {
       return { success: false, messages, finalContent: `达到最大循环次数 ${maxLoops}`, maxLoopsReached: true };
 
     } finally {
+      signal?.removeEventListener('abort', onExternalAbort);
       // 观测导出只包含 span 元数据与 token 用量，不包含提示词、回复、日志或工具参数。
       try {
         const planStatus = getAgentPlan(planId)?.status || 'unknown';

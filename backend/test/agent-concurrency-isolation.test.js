@@ -66,3 +66,39 @@ test('agent: concurrent macro runs keep audit ownership and runaway guards isola
   assert.equal(guardCalls.b, 4, 'run B must observe only its own four macro steps');
   assert.equal(agent._loopAudit, undefined, 'execution-scoped state must not live on the Agent singleton');
 });
+
+test('交错宏任务只停止被取消的一条，不派发它的后续步骤', async () => {
+  const agent = new OperationsAgent();
+  const planA = createAgentPlan(0, '取消宏 A', { role: 'planner', steps: [] });
+  const planB = createAgentPlan(0, '继续宏 B', { role: 'planner', steps: [] });
+  const startedA = deferred(), startedB = deferred(), releaseA = deferred(), releaseB = deferred();
+  const controllerA = new AbortController(), controllerB = new AbortController();
+  const calls = { a: [], b: [] };
+  const original = agent.executeTool.bind(agent);
+  agent.executeTool = async (name, params) => {
+    const key = params.projectId === 'project-a' ? 'a' : 'b';
+    calls[key].push(name);
+    if (name === 'backup.trigger') {
+      (key === 'a' ? startedA : startedB).resolve();
+      await (key === 'a' ? releaseA : releaseB).promise;
+    }
+    return { success: true, result: { ok: true }, postconditionStatus: 'passed' };
+  };
+  const run = (projectId, planId, signal) => original('macro.safe_restart', { projectId }, {}, [], {
+    planId, signal, runawayGuard: { observe: () => null },
+  }).catch(error => ({ success: false, error: error.message }));
+  const pendingA = run('project-a', planA, controllerA.signal);
+  await startedA.promise;
+  const pendingB = run('project-b', planB, controllerB.signal);
+  await startedB.promise;
+  controllerA.abort();
+  releaseA.resolve();
+  releaseB.resolve();
+  const [resultA, resultB] = await Promise.all([pendingA, pendingB]);
+  assert.deepEqual(calls.a, ['backup.trigger']);
+  assert.deepEqual(calls.b, ['backup.trigger', 'compose.stop', 'config.validate', 'compose.up']);
+  assert.equal(resultA.success, false);
+  assert.equal(resultB.success, true);
+  assert.deepEqual(listAgentExecutions(planA).map(row => row.tool_name), ['backup.trigger']);
+  assert.equal(listAgentExecutions(planB).length, 4);
+});

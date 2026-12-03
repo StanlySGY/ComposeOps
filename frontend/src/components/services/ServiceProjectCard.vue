@@ -266,8 +266,19 @@ function invalidateMutations(preserveReads = false) {
   noteOpen.value = false; noteDraft.value = ''; noteError.value = '';
   intentDraft.value = props.project.operationalIntent || 'unknown';
 }
-const stopAuthListener = onAuthEpochChange(invalidateMutations);
-window.addEventListener('composeops:host-changed', invalidateMutations);
+function invalidateCardContext() {
+  invalidateMutations();
+  closeStats();
+}
+const stopAuthListener = onAuthEpochChange((_epoch, { identityChanged }) => {
+  invalidateCardContext();
+  if (!identityChanged && cardActive) {
+    void loadWebUi();
+    void loadDependencies();
+    void openStats();
+  }
+});
+window.addEventListener('composeops:host-changed', invalidateCardContext);
 watch([() => props.project.id, () => props.project.hostId, () => props.project.managed, () => props.project.editable], () => {
   invalidateMutations();
   if (cardActive) { void loadWebUi(); void loadDependencies(); }
@@ -289,7 +300,7 @@ onActivated(() => {
 onDeactivated(() => { cardActive = false; invalidateMutations(true); closeStats(); webuiOpen.value = false; });
 onBeforeUnmount(() => {
   cardActive = false; invalidateMutations(); closeStats(); stopAuthListener();
-  window.removeEventListener('composeops:host-changed', invalidateMutations);
+  window.removeEventListener('composeops:host-changed', invalidateCardContext);
 });
 function cancelCardReads(clear = true) {
   webuiController?.abort();
@@ -333,16 +344,16 @@ async function loadDependencies(preserveResults = false) {
     const yaml = await import('yaml');
     if (!current()) return;
     const doc = yaml.parse(file.content || '');
+    const map = new Map();
     if (doc?.services && typeof doc.services === 'object') {
-      const map = new Map();
       for (const [name, service] of Object.entries(doc.services)) {
         const raw = service?.depends_on;
         if (!raw) continue;
         const deps = Array.isArray(raw) ? raw : typeof raw === 'object' ? Object.keys(raw) : String(raw).split(',');
         map.set(name, deps);
       }
-      dependencyMap.value = map;
     }
+    dependencyMap.value = map;
   } catch {
     if (current()) dependencyMap.value = new Map(); // 静默失败
   } finally {
