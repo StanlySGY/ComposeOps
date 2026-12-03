@@ -32,6 +32,48 @@ beforeEach(() => {
 afterEach(() => { wrapper?.unmount(); document.body.innerHTML = ''; });
 const button = name => wrapper.findAll('button').find(item => item.text() === name);
 
+it('离开缓存页面取消卡片读取，返回后的新结果不会被迟到入口或依赖覆盖', async () => {
+  const visible = ref(true), oldWeb = deferred(), oldCompose = deferred();
+  api.getProjectWebUi.mockReturnValueOnce(oldWeb.promise);
+  api.getComposeFile.mockReturnValueOnce(oldCompose.promise);
+  const state = { id: 'kept', projectName: '缓存项目', managed: true, editable: true, status: 'running', containers: [] };
+  const router = createRouter({ history: createMemoryHistory(), routes: ['/services', '/logs', '/shell', '/compose', '/agent', '/review'].map(path => ({ path, component: {} })) });
+  await router.push('/services');
+  wrapper = mount({ setup: () => () => h(KeepAlive, null, { default: () => visible.value ? h(Card, { project: state, expanded: true }) : null }) }, { global: { plugins: [router, createPinia()], stubs: { SparklineChart: true, WebUiLauncher: true } } });
+  await flushPromises();
+  const webSignal = api.getProjectWebUi.mock.calls[0][1];
+  const composeSignal = api.getComposeFile.mock.calls[0][3];
+  visible.value = false; await flushPromises();
+  expect(webSignal?.aborted).toBe(true);
+  expect(composeSignal?.aborted).toBe(true);
+  visible.value = true; await flushPromises();
+  expect(api.getProjectWebUi).toHaveBeenCalledTimes(2);
+  expect(api.getComposeFile).toHaveBeenCalledTimes(2);
+  oldWeb.resolve({ links: [{ ports: [{ url: 'https://old.example.invalid', port: 80 }] }] });
+  oldCompose.resolve({ content: 'services:\n  stale-api:\n    depends_on: [stale-db]\n' });
+  await flushPromises();
+  expect(wrapper.findComponent({ name: 'WebUiLauncher' }).exists()).toBe(false);
+  expect(wrapper.text()).not.toContain('stale-db');
+});
+
+it('收起卡片取消依赖读取，失去纳管权限后不保留旧访问入口', async () => {
+  const web = deferred(), compose = deferred();
+  api.getProjectWebUi.mockReturnValueOnce(web.promise);
+  api.getComposeFile.mockReturnValueOnce(compose.promise);
+  await start();
+  const webSignal = api.getProjectWebUi.mock.calls[0][1];
+  const composeSignal = api.getComposeFile.mock.calls[0][3];
+  await wrapper.setProps({ expanded: false });
+  expect(composeSignal?.aborted).toBe(true);
+  await wrapper.setProps({ project: { ...project, managed: false, editable: false } });
+  expect(webSignal?.aborted).toBe(true);
+  web.resolve({ links: [{ ports: [{ url: 'https://old.example.invalid', port: 80 }] }] });
+  compose.resolve({ content: 'services:\n  stale-api:\n    depends_on: [stale-db]\n' });
+  await flushPromises();
+  expect(wrapper.findComponent({ name: 'WebUiLauncher' }).exists()).toBe(false);
+  expect(api.getProjectWebUi).toHaveBeenCalledTimes(1);
+});
+
 describe('项目卡片操作契约', () => {
   it('单容器展开后只保留一组日志、终端和诊断入口，折叠后保留快捷操作', async () => {
     await start({ status: 'running', containers: [{ id: 'single', name: 'single', service: 'web', state: 'running', image: 'nginx', ports: [] }] });

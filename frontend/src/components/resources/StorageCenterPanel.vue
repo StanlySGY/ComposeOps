@@ -4,7 +4,8 @@
       <p class="text-sm text-muted">
         {{ tUi('资源清单先显示，容量分析随后更新；每次清理前重新核对目标。') }}
       </p>
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
+        <router-link v-if="!scoped" class="btn-secondary" :to="{ path: '/maintenance', query: { hostId: hosts.activeHostId || 'local', tab: 'backups', from: 'resources' } }">{{ tUi('完整备份与自动保留') }}</router-link>
         <button class="btn-secondary" @click="diagnose">{{ tUi('AI 分析空间') }}</button
         ><button class="btn-primary" :disabled="loading || busy" @click="load">
           {{ tUi(loading ? '正在扫描…' : '扫描存储') }}
@@ -76,7 +77,7 @@
         </div>
       </template>
       <nav v-if="!scoped" class="tabs-segment" :aria-label="tUi('存储分析视图')">
-        <button v-for="item in views" :key="item.key" :class="{ active: view === item.key }" @click="view = item.key">
+        <button v-for="item in views" :key="item.key" :class="{ active: view === item.key }" :aria-pressed="view === item.key" @click="setView(item.key)">
           {{ tUi(item.label) }}
         </button>
       </nav>
@@ -276,7 +277,7 @@
 </template>
 <script setup>
 import { computed, onMounted, onBeforeUnmount, onActivated, onDeactivated, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { api } from '../../api/client.js';
 import { useHostsStore } from '../../stores/hosts.js';
 import { onAuthEpochChange } from '../../lib/auth-context.js';
@@ -287,6 +288,7 @@ const props = defineProps({ serviceId: String, projectName: String, containerIds
 const scoped = computed(() => !!(props.serviceId || props.projectName));
 const hosts = useHostsStore(),
   route = useRoute(),
+  router = useRouter(),
   { openAgent } = useAgentConsole();
 const showMounts = ref(false), executionProgress = ref(null);
 const sourceLabels = {host:'宿主文件系统',docker:'Docker 资源清单',backups:'备份登记', 'docker-usage':'Docker 用量', directories:'目录分析'};
@@ -301,7 +303,7 @@ const data = ref(null),
   plan = ref(null),
   volumeConfirmation = ref(''),
   history = ref([]),
-  view = ref(route.query.view === 'directories' ? 'directories' : 'recommendations'),
+  view = ref(normalizeView(route.query.view)),
   reconcileRun = ref(null),
   reconcileReason = ref('');
 const views = [
@@ -310,6 +312,17 @@ const views = [
   { key: 'directories', label: '目录与大文件' },
   { key: 'history', label: '清理历史' },
 ];
+function normalizeView(value) {
+  return ['recommendations', 'associations', 'directories', 'history'].includes(value) ? value : 'recommendations';
+}
+function setView(value) {
+  view.value = normalizeView(value);
+  if (route.name === 'resources' && !scoped.value) void router.push({ query: { ...route.query, view: view.value } });
+}
+function syncView() {
+  if (active && route.name === 'resources' && !scoped.value) view.value = normalizeView(route.query.view);
+}
+watch(() => route.query.view, syncView);
 let generation = 0,
   active = true,
   controller,
@@ -465,7 +478,7 @@ async function execute() {
       plan.value = null;
       request = null;
       selected.value = [];
-      view.value = 'history';
+      setView('history');
       if (result.status !== 'succeeded') error.value = result.error || '清理结果需要核对';
       await load(true);
       if (activeExecution === execution) window.dispatchEvent(new CustomEvent('composeops:storage-changed'));
@@ -474,7 +487,7 @@ async function execute() {
     if (epoch === generation) {
       plan.value = null;
       error.value = '请求结果未确认，请先查询清理历史，不要重复提交。';
-      view.value = 'history';
+      setView('history');
       await load(true);
     }
   } finally {
@@ -554,6 +567,7 @@ watch(
 onMounted(load);
 onActivated(() => {
   active = true;
+  syncView();
   if (!data.value) void load();
 });
 onDeactivated(() => {

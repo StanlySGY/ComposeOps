@@ -65,7 +65,7 @@ export const cancelRoutePreload = () => routePreloader.cancel();
 
 // Container alert links may target another node. Switch before loading the destination.
 router.beforeEach(async (to) => {
-  if (!to.query.hostId || !['/configuration', '/service-platform', '/dashboard', '/logs', '/services', '/shell', '/agent', '/resources', '/review', '/compose'].includes(to.path)) return;
+  if (!to.query.hostId || !['/configuration', '/service-platform', '/dashboard', '/logs', '/services', '/shell', '/agent', '/resources', '/maintenance', '/review', '/compose'].includes(to.path)) return;
   if (to.path === '/dashboard' && to.query.hostId === 'all') return;
   const store = useHostsStore();
   const id = String(to.query.hostId);

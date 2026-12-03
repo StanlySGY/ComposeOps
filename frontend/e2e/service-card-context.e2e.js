@@ -1,5 +1,40 @@
 import { test, expect } from '@playwright/test';
 
+test('离开服务页取消卡片读取，返回时重新读取并丢弃迟到数据', async ({ page }) => {
+  await page.goto('./#/dashboard');
+  await expect(page.locator('.app-header')).toBeVisible();
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.cardReads = [];
+    window.fetch = async (input, init = {}) => {
+      const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
+      if (/\/projects\/cache\/(webui|compose)$/.test(path)) {
+        const entry = { path, aborted: false };
+        window.cardReads.push(entry);
+        init.signal?.addEventListener('abort', () => { entry.aborted = true; });
+        return new Promise(resolve => {
+          entry.release = () => resolve(new Response(JSON.stringify(path.endsWith('/webui')
+            ? { links: [{ containerId: 'cache-redis', ports: [{ url: 'https://stale.example.invalid', port: 80 }] }] }
+            : { content: 'services:\n  stale-api:\n    depends_on: [stale-db]\n' }), { headers: { 'content-type': 'application/json' } }));
+        });
+      }
+      return original(input, init);
+    };
+  });
+  await page.goto('./#/services?focus=cache');
+  await expect(page.locator('#project-cache .project-detail')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.cardReads.length)).toBe(2);
+  await page.goto('./#/dashboard');
+  await expect(page.getByRole('heading', { name: '运维总览', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.cardReads.every(read => read.aborted))).toBe(true);
+  await page.goto('./#/services?focus=cache');
+  await expect(page.locator('#project-cache .project-detail')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.cardReads.length)).toBe(4);
+  await page.evaluate(() => { window.cardReads.slice(0, 2).forEach(read => read.release()); });
+  await expect(page.locator('#project-cache')).not.toContainText('stale-db');
+  await expect(page.locator('#project-cache a[href*="stale.example.invalid"]')).toHaveCount(0);
+});
+
 async function install(page) {
   await page.goto('./#/dashboard'); await expect(page.locator('.app-header')).toBeVisible();
   await page.evaluate(() => {

@@ -1,4 +1,6 @@
 {
+  "完整备份与自动保留": "Full backups and retention",
+  "查看存储空间": "View storage usage",
   "\n\n{0}\n\n<details><summary>查看源码</summary>\n\n```{1}\n{2}\n```\n\n</details>\n\n": "\n\n{0}\n\n<details><summary>View Source Code</summary>\n\n```{1}\n{2}\n```\n\n</details>\n\n",
   "\n\n发现 {0} 项严重、{1} 项需关注。": "\n\nFound {0} critical and {1} items requiring attention.",
   "\n\n失败摘要：": "\n\nFailure Summary:",

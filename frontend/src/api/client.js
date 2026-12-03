@@ -242,7 +242,7 @@ export const api = {
   closeSourceDeploymentReceipt: async (projectId, data) => normalizeBackgroundJob(await request(`/projects/${encodeURIComponent(projectId)}/source-deploy/receipt/close`, { method: 'POST', body: JSON.stringify(data) })),
   saveProjectPreference: (id, payload) => request(`/projects/${id}/preferences`, { method: 'PATCH', body: JSON.stringify(payload) }),
   reviewDeployment: (projectId) => request(`/projects/${projectId}/deployment-review`, { readOnly: true, method: 'POST' }),
-  getComposeFile: (projectId, fileIndex = 0, force = false) => request(`/projects/${projectId}/compose?fileIndex=${fileIndex}`, { force }),
+  getComposeFile: (projectId, fileIndex = 0, force = false, signal) => request(`/projects/${projectId}/compose?fileIndex=${fileIndex}`, { force, signal }),
   saveComposeFile: (projectId, fileIndex, content, expectedContent) =>
     request(`/projects/${projectId}/compose`, { method: 'PUT', body: JSON.stringify({ fileIndex, content, expectedContent }) }),
   getProjectEnv: (projectId, file = '', force = false) => request(`/projects/${projectId}/env?${new URLSearchParams({ ...(file ? { file } : {}), ...(force ? { force: '1' } : {}) })}`),
@@ -280,7 +280,7 @@ export const api = {
   getProjectUpdates: (projectId, force = false, options = {}) => request(`/projects/${projectId}/updates?force=${force ? '1' : '0'}`, { signal: options.signal }),
   getProjectWebUiSettings: (id) => request(`/projects/${id}/webui-settings`, { force: true }),
   saveProjectWebUiSettings: (id, data) => request(`/projects/${id}/webui-settings`, { method: 'PUT', body: JSON.stringify(data) }),
-  getProjectWebUi: (projectId) => request(`/projects/${projectId}/webui`),
+  getProjectWebUi: (projectId, signal) => request(`/projects/${projectId}/webui`, { signal }),
   listDbDumpTargets: (projectId, signal) => request(`/projects/${projectId}/db-dump`, { signal }),
   listCronJobs: (force = false) => request('/cron', { force, fresh: true }),
   previewCronSchedule: (cron) => request(`/cron/preview?${new URLSearchParams({ cron })}`),

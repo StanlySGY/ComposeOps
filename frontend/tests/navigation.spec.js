@@ -26,6 +26,7 @@ describe('工作台返回路径', () => {
   });
   it('日志直达遵守明确来源，拒绝任意 from 跳转', () => {
     expect(fallbackTarget(router, router.resolve('/services?from=cmdb')).fullPath).toBe('/cmdb?tab=graph');
+    expect(fallbackTarget(router, router.resolve('/resources?from=maintenance')).fullPath).toBe('/maintenance?tab=backups');
     expect(fallbackTarget(router, router.resolve('/logs?hostId=remote&projectId=p')).query).toEqual({ focus: 'p', hostId: 'remote' });
     expect(fallbackTarget(router, router.resolve('/logs?from=constructor')).name).toBe('services');
     expect(fallbackTarget(router, router.resolve('/logs?from=topology')).name).toBe('topology');

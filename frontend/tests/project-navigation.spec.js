@@ -33,4 +33,5 @@ it('explicit host switches remove stale native, Compose and storage targets', as
  const route={path:'/service-platform',query:{hostId:'old',service:'old-id',composeService:'api',projectId:'p',containerId:'c',returnTo:'/services?hostId=old',sort:'cpu'}};
  expect(hostSwitchLocation(route,'new')).toEqual({path:'/service-platform',query:{hostId:'new',sort:'cpu'}});
  expect(hostSwitchLocation({path:'/resources',query:{project:'old',tab:'images'}},'new').query).toEqual({hostId:'new',tab:'images'});
+ expect(hostSwitchLocation({path:'/maintenance',query:{hostId:'old',tab:'backups'}},'new')).toEqual({path:'/maintenance',query:{hostId:'new',tab:'backups'}});
 });

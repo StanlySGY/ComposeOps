@@ -6,7 +6,7 @@ export const RETURN_ROUTES = {
   dashboard: ['总览', '/dashboard'], services: ['服务列表', '/services'],
   topology: ['服务拓扑', '/topology'], events: ['事件中心', '/events'],
   inspection: ['巡检报告', '/inspection'], monitor: ['实时监控', '/monitor'],
-  resources: ['资源管理', '/resources'], settings: ['设置', '/settings'],
+  resources: ['资源管理', '/resources'], maintenance: ['完整备份', '/maintenance?tab=backups'], settings: ['设置', '/settings'],
   agent: ['AI 助手', '/agent'], gitops: ['GitOps', '/gitops'],
   marketplace: ['应用市场', '/marketplace'],
   cost: ['成本分析', '/cost'], 'maintenance-plan': ['运维计划', '/maintenance-plan'], 'node-groups': ['节点组', '/node-groups'],
@@ -40,7 +40,7 @@ export function eventContainerLink(event, path) {
 
 /** A user-selected node starts a fresh resource context; never carry an old native ID. */
 export function hostSwitchLocation(route, hostId) {
-  const scoped = ['/configuration','/service-platform','/dashboard','/logs','/services','/shell','/agent','/resources','/review','/compose','/monitor'];
+  const scoped = ['/configuration','/service-platform','/dashboard','/logs','/services','/shell','/agent','/resources','/maintenance','/review','/compose','/monitor'];
   if (!scoped.includes(route.path)) return null;
   const query = { ...route.query, hostId };
   for (const key of ['projectId','containerId','service','composeService','focus','project','returnTo','job']) delete query[key];

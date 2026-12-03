@@ -14,7 +14,7 @@ const { api, state } = vi.hoisted(() => ({
 }));
 vi.mock('../src/api/client.js', () => ({ api }));
 vi.mock('../src/stores/hosts.js', () => ({ useHostsStore: () => state.hosts }));
-vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }));
+vi.mock('vue-router', () => ({ useRoute: () => state.route, useRouter: () => state.router }));
 vi.mock('../src/composables/useAgentConsole.js', () => ({ useAgentConsole: () => ({ openAgent: vi.fn() }) }));
 import Panel from '../src/components/resources/StorageCenterPanel.vue';
 import { advanceAuthEpoch } from '../src/lib/auth-context.js';
@@ -41,6 +41,8 @@ const snapshot = (hostId) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   state.hosts = reactive({ activeHostId: 'local' });
+  state.route = reactive({ name: 'resources', query: {} });
+  state.router = { push: vi.fn() };
   api.getStorageOverview.mockImplementation(async (host) => snapshot(host));
   api.getStorageAnalysis.mockImplementation(async host=>({...snapshot(host),containers:[],usage:{status:'ready'}}));
   api.getStorageCleanupHistory.mockResolvedValue({ operations: [] });
@@ -61,6 +63,18 @@ const mountPanel = (props) =>
       },
     },
   });
+it('follows storage deep links on an existing page and saves the chosen view in navigation', async () => {
+  wrapper = mountPanel();
+  await flushPromises();
+  state.route.query = { hostId: 'local', view: 'directories' };
+  await flushPromises();
+  expect(wrapper.findAll('button').find(button => button.text() === '目录与大文件').classes()).toContain('active');
+  await wrapper.findAll('button').find(button => button.text() === '清理历史').trigger('click');
+  expect(state.router.push).toHaveBeenLastCalledWith({ query: { hostId: 'local', view: 'history' } });
+  state.route.query = { view: 'invalid' };
+  await flushPromises();
+  expect(wrapper.findAll('button').find(button => button.text() === '清理建议').classes()).toContain('active');
+});
 it('filesystem capacity bar uses the filesystem usage percentage and explains reserved blocks', async () => {
   const data = snapshot('local');
   data.native = { status: 'ready', disks: [{ mountpoint: '/', fsType: 'ext4', total: 467.3 * 1024 ** 3, used: 409.1 * 1024 ** 3, free: 34.5 * 1024 ** 3, percent: 93 }] };

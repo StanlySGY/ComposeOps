@@ -6,6 +6,7 @@
         <p class="page-subtitle">{{ tUi("镜像检查、应用完整备份、隔离恢复与异地同步") }}</p>
       </div>
       <div class="flex flex-wrap gap-2">
+        <router-link class="btn-secondary" :to="{ path: '/resources', query: { hostId: data.hostId || undefined, view: 'directories', from: 'maintenance' } }">{{ tUi("查看存储空间") }}</router-link>
         <button
           v-if="!plan && tab === 'containers'"
           class="btn-secondary"

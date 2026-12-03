@@ -248,7 +248,7 @@ const statsError = ref('');
 const updateInfo = ref(null);
 const webuiLinks = ref([]);
 const webuiOpen = ref(false), webuiService = ref('');
-let webuiEpoch = 0;
+let webuiController, dependencyController;
 const dependencyMap = ref(new Map());
 let statsAbort = null;
 let cardActive = true;
@@ -260,6 +260,7 @@ function mutationContext() {
 }
 function invalidateMutations() {
   mutationGeneration++;
+  cancelCardReads();
   pendingAction.value = ''; pendingServiceAction.value = null;
   serviceActionRunning.value = false; intentSaving.value = false; favoriteSaving.value = false; noteSaving.value = false;
   noteOpen.value = false; noteDraft.value = ''; noteError.value = '';
@@ -267,10 +268,12 @@ function invalidateMutations() {
 }
 const stopAuthListener = onAuthEpochChange(invalidateMutations);
 window.addEventListener('composeops:host-changed', invalidateMutations);
-watch([() => props.project.id, () => props.project.hostId], invalidateMutations, { flush: 'sync' });
+watch([() => props.project.id, () => props.project.hostId, () => props.project.managed, () => props.project.editable], () => {
+  invalidateMutations();
+  if (cardActive) { void loadWebUi(); void loadDependencies(); }
+}, { flush: 'sync' });
 
-watch(() => props.expanded, expanded => { if (expanded && cardActive) loadDependencies(); });
-watch(() => props.project.id, () => { loadWebUi(); if (props.expanded && cardActive) loadDependencies(); });
+watch(() => props.expanded, () => { void loadDependencies(); });
 watch([() => props.expanded, () => props.project.id, () => props.project.hostId, () => props.project.managed,
   () => props.project.containers.filter(c => c.state === 'running').map(c => c.id).sort().join('\0')], () => { void openStats(); });
 onMounted(() => { loadWebUi(); if (props.expanded) { loadDependencies(); openStats(); } });
@@ -278,35 +281,55 @@ let activatedBefore = false;
 onActivated(() => {
   cardActive = true;
   if (!activatedBefore) { activatedBefore = true; return; }
+  void loadWebUi();
+  void loadDependencies();
   if (props.expanded) openStats();
 });
 onDeactivated(() => { cardActive = false; invalidateMutations(); closeStats(); webuiOpen.value = false; });
 onBeforeUnmount(() => {
-  cardActive = false; invalidateMutations(); closeStats(); webuiEpoch++; stopAuthListener();
+  cardActive = false; invalidateMutations(); closeStats(); stopAuthListener();
   window.removeEventListener('composeops:host-changed', invalidateMutations);
 });
-
-
-
-async function loadWebUi() {
-  const epoch = ++webuiEpoch;
+function cancelCardReads() {
+  webuiController?.abort();
+  dependencyController?.abort();
+  webuiController = null;
+  dependencyController = null;
   webuiLinks.value = [];
-  if (!props.project.managed) return;
+  dependencyMap.value = new Map();
+}
+async function loadWebUi() {
+  webuiController?.abort();
+  webuiController = null;
+  webuiLinks.value = [];
+  if (!cardActive || !props.project.managed) return;
+  const controller = webuiController = new AbortController();
+  const context = mutationContext();
   try {
-    const data = await api.getProjectWebUi(props.project.id);
-    if (epoch !== webuiEpoch) return;
+    const data = await api.getProjectWebUi(context.projectId, controller.signal);
+    if (controller.signal.aborted || webuiController !== controller || !context.current()) return;
     webuiLinks.value = (data?.links || []).flatMap((entry) => entry.ports.map((port) => ({ ...port, containerId: entry.containerId, containerName: entry.containerName, serviceName: entry.serviceName, source: entry.source })));
   } catch {
-    if (epoch === webuiEpoch) webuiLinks.value = []; // 检测失败静默
+    if (webuiController === controller) webuiLinks.value = []; // 检测失败静默
+  } finally {
+    if (webuiController === controller) webuiController = null;
   }
 }
 
 async function loadDependencies() {
+  dependencyController?.abort();
+  dependencyController = null;
   dependencyMap.value = new Map();
-  if (!props.project.editable) return;
+  if (!cardActive || !props.expanded || !props.project.editable) return;
+  const controller = dependencyController = new AbortController();
+  const context = mutationContext();
+  const current = () => !controller.signal.aborted && dependencyController === controller && context.current();
   try {
-    const file = await api.getComposeFile(props.project.id, 0, true);
-    const doc = (await import('yaml')).parse(file.content || '');
+    const file = await api.getComposeFile(context.projectId, 0, true, controller.signal);
+    if (!current()) return;
+    const yaml = await import('yaml');
+    if (!current()) return;
+    const doc = yaml.parse(file.content || '');
     if (doc?.services && typeof doc.services === 'object') {
       const map = new Map();
       for (const [name, service] of Object.entries(doc.services)) {
@@ -318,7 +341,9 @@ async function loadDependencies() {
       dependencyMap.value = map;
     }
   } catch {
-    dependencyMap.value = new Map(); // 静默失败
+    if (current()) dependencyMap.value = new Map(); // 静默失败
+  } finally {
+    if (dependencyController === controller) dependencyController = null;
   }
 }
 
