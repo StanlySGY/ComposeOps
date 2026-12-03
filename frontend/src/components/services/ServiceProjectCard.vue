@@ -258,9 +258,9 @@ function mutationContext() {
   return { projectId, current: () => cardActive && generation === mutationGeneration && projectId === props.project.id
     && hostId === props.project.hostId && authEpoch === getAuthEpoch() };
 }
-function invalidateMutations() {
+function invalidateMutations(preserveReads = false) {
   mutationGeneration++;
-  cancelCardReads();
+  cancelCardReads(preserveReads !== true);
   pendingAction.value = ''; pendingServiceAction.value = null;
   serviceActionRunning.value = false; intentSaving.value = false; favoriteSaving.value = false; noteSaving.value = false;
   noteOpen.value = false; noteDraft.value = ''; noteError.value = '';
@@ -281,27 +281,30 @@ let activatedBefore = false;
 onActivated(() => {
   cardActive = true;
   if (!activatedBefore) { activatedBefore = true; return; }
-  void loadWebUi();
-  void loadDependencies();
+  void loadWebUi(true);
+  void loadDependencies(true);
   if (props.expanded) openStats();
 });
-onDeactivated(() => { cardActive = false; invalidateMutations(); closeStats(); webuiOpen.value = false; });
+// Preserve rendered height for scroll restoration while cancelling pending reads.
+onDeactivated(() => { cardActive = false; invalidateMutations(true); closeStats(); webuiOpen.value = false; });
 onBeforeUnmount(() => {
   cardActive = false; invalidateMutations(); closeStats(); stopAuthListener();
   window.removeEventListener('composeops:host-changed', invalidateMutations);
 });
-function cancelCardReads() {
+function cancelCardReads(clear = true) {
   webuiController?.abort();
   dependencyController?.abort();
   webuiController = null;
   dependencyController = null;
-  webuiLinks.value = [];
-  dependencyMap.value = new Map();
+  if (clear) {
+    webuiLinks.value = [];
+    dependencyMap.value = new Map();
+  }
 }
-async function loadWebUi() {
+async function loadWebUi(preserveResults = false) {
   webuiController?.abort();
   webuiController = null;
-  webuiLinks.value = [];
+  if (preserveResults !== true) webuiLinks.value = [];
   if (!cardActive || !props.project.managed) return;
   const controller = webuiController = new AbortController();
   const context = mutationContext();
@@ -316,10 +319,10 @@ async function loadWebUi() {
   }
 }
 
-async function loadDependencies() {
+async function loadDependencies(preserveResults = false) {
   dependencyController?.abort();
   dependencyController = null;
-  dependencyMap.value = new Map();
+  if (preserveResults !== true) dependencyMap.value = new Map();
   if (!cardActive || !props.expanded || !props.project.editable) return;
   const controller = dependencyController = new AbortController();
   const context = mutationContext();
