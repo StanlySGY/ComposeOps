@@ -6786,5 +6786,6 @@
   "确认开启": "Confirm and enable",
   "自动清理已开启，可在任务记录中查看执行结果。": "Automatic cleanup enabled. Results are available in task history.",
   "自动清理已暂停，已提交的任务会继续完成。": "Automatic cleanup paused. Submitted tasks will finish.",
-  "旧备份清理": "Old backup cleanup"
+  "旧备份清理": "Old backup cleanup",
+  "执行结果未确认，请核对实际状态，避免重复提交操作。": "The outcome is unconfirmed. Check the actual state and avoid submitting the operation again."
 }
