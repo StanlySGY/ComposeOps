@@ -113,6 +113,7 @@ ComposeOps 面向个人服务器上的 Compose 运维，重点是可审核的 AI
 - FAQ：`docs/public/FAQ.md`
 - ROADMAP：`docs/public/ROADMAP.md`
 - RELEASE_CHECKLIST：`docs/public/RELEASE_CHECKLIST.md`
+- [可复现质量验收](docs/public/QUALITY_WORKFLOW.md) · [运维、故障处置与交接](docs/public/OPERATIONS_HANDBOOK.md)
 - MCP Agent 安全接入：`docs/public/MCP_AGENT_SETUP.md`
 - DEMO_SCRIPT：`docs/public/DEMO_SCRIPT.md`
 - Redis 升级案例：`docs/public/USE_CASE_REDIS.md`
@@ -402,6 +403,7 @@ services:
 
 ```bash
 npm install            # 根目录 npm workspaces 一次安装前后端依赖
+npm run quality       # 版本检查、lint、全量单测、正式/预览构建，保存独立证据
 npm test              # 后端 + 前端全量测试
 npm run lint          # ESLint 代码检查
 npm run dev --workspace=backend   # 后端开发服务器（3001）
@@ -409,23 +411,22 @@ npm run dev --workspace=frontend  # 前端开发服务器（5173，自动代理 
 npm run build         # 构建前端生产版本
 ```
 
-### 独立子目录操作
+### 单独运行一个工作区
+
+依赖只在根目录安装；已有 lockfile 的复现环境使用 `npm ci`。以下命令均从根目录运行：
 
 ```bash
 # 后端
-cd backend
-npm install
-npm test
-npm run dev
+DB_PATH=/tmp/composeops-dev-test.db npm test --workspace=backend
+npm run dev --workspace=backend
 
 # 前端
-cd frontend
-npm install
-npm run dev          # 自动代理 /api 和 /ws 到 3001
-npm run build
+npm test --workspace=frontend -- --maxWorkers=2
+npm run dev --workspace=frontend   # 自动代理 /api 和 /ws 到 3001
+npm run build --workspace=frontend
 ```
 
-详见 [CONTRIBUTING.md](CONTRIBUTING.md)
+后端手工测试使用独立数据库路径，不与其他测试同时复用；`npm run quality` 会自动创建和清理独立数据库。候选提交的证据校验见 [质量验收流程](docs/public/QUALITY_WORKFLOW.md)，贡献规范见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ---
 

@@ -1,7 +1,7 @@
 # ComposeOps FAQ
 
 ## ComposeOps 适合谁？
-面向个人服务器、自托管用户、Homelab 用户以及希望通过 AI 辅助运维 Docker Compose 服务的人。
+面向个人服务器、自托管、Homelab，以及同一信任边界内希望通过 AI 辅助运维 Docker Compose 服务的小团队。
 
 ## 为什么不直接使用 Dockge？
 Dockge 专注于 Compose 管理。ComposeOps 在此基础上增加了 AI Agent、审批门、长期记忆、工作流、备份与运维自动化能力。
@@ -19,4 +19,4 @@ Portainer 更偏向通用容器管理平台。ComposeOps 更聚焦个人服务�
 基础运维功能可以。AI 能力取决于所配置的模型服务。
 
 ## 是否适合作为企业多租户平台？
-不适合。ComposeOps 当前定位为单用户运维工作台。
+不适合不可信租户共享宿主的场景。ComposeOps 支持 admin/operator/viewer 及节点、项目授权，但这属于应用层权限，不提供内核或 Docker 多租户隔离。具体见 [成员权限](TEAM_ACCESS.md) 和 [运维手册的支持范围](OPERATIONS_HANDBOOK.md#支持范围与上线条件)。

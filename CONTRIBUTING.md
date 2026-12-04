@@ -10,7 +10,7 @@ Thank you for your interest in contributing! This document provides guidelines a
 - 🧪 **Add tests** to increase coverage
 - 🎨 **Enhance UI/UX** (design improvements, accessibility)
 - 🔧 **Fix bugs** or implement features
-- 🌍 **Translate** the interface (currently Chinese only)
+- 🌍 **Improve translations** and check locale-key consistency
 
 ## 🚀 Getting Started
 
@@ -41,9 +41,9 @@ Thank you for your interest in contributing! This document provides guidelines a
    npm install
    ```
 
-5. **Run tests** to verify setup
+5. **Run quality checks** to verify setup
    ```bash
-   npm test
+   npm run quality
    ```
 
 6. **Start development servers**
@@ -83,14 +83,14 @@ Branch naming conventions:
 ### 3. Test Your Changes
 
 ```bash
-# Run all tests
-npm test
+# Version checks, lint, tests, production and preview builds, with saved evidence
+npm run quality
 
 # Backend tests only
-cd backend && npm test
+DB_PATH=/tmp/composeops-dev-test.db npm test --workspace=backend
 
 # Frontend tests only
-cd frontend && npm test
+npm test --workspace=frontend -- --maxWorkers=2
 
 # Build to verify production bundle
 npm run build
@@ -453,8 +453,11 @@ Releases are automated via GitHub Actions on version tags:
    git push origin v1.2.0
    ```
 2. The [`release.yml`](.github/workflows/release.yml) workflow then:
-   - Builds the frontend and creates a GitHub Release with notes extracted from `CHANGELOG.md` (requires a matching `## [x.y.z]` entry);
-   - Builds multi-arch Docker images (amd64 + arm64) and pushes them to Docker Hub as `stanly1997/opsdash` with `latest`, major, minor, and full-version tags.
+   - Validates version metadata, runs the shared quality workflow including browser and native amd64/ARM64 image checks, and exports the exact tested images;
+   - Verifies each exported image's ID, architecture and source revision before publishing to Docker Hub;
+   - Merges stable image tags only after both architectures publish successfully, then creates the GitHub Release and pinned installation attachment using the matching `CHANGELOG.md` entry.
+
+Local reproduction and evidence rules are documented in the [quality workflow](docs/public/QUALITY_WORKFLOW.md). The code job preserves `code-quality-<SHA>` artifacts, including failed runs when upload is possible. A passing code report does not replace browser, image, recovery or long-observation evidence. Install dependencies only at the root; use `npm ci` in a fixed checkout for candidate verification.
 
 **Required repository secrets** (Settings → Secrets and variables → Actions):
 
@@ -463,10 +466,10 @@ Releases are automated via GitHub Actions on version tags:
 | `DOCKER_USERNAME` | Docker Hub username for `stanly1997/opsdash` |
 | `DOCKER_PASSWORD` | Docker Hub access token (use a token, not the account password) |
 
-Without these secrets the GitHub Release still ships; only the Docker Hub push fails. To publish under your own namespace, also update the `tags:` block in `release.yml` and the image references in both READMEs / `docker-compose.yml`.
+Missing or invalid publishing secrets prevent image publication and the dependent GitHub Release. To publish under your own namespace, update the image publication configuration in `release.yml`, the installation manifest, and the image references in the READMEs and Compose files.
 
 **Version bump checklist** before tagging:
-- [ ] Root `package.json` version updated
+- [ ] Root, backend and frontend `package.json`, root lockfile and installation manifest versions agree
 - [ ] `CHANGELOG.md` has a `## [x.y.z] - YYYY-MM-DD` entry
 - [ ] `SECURITY.md` "Supported Versions" table covers the new minor
 

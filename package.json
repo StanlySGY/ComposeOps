@@ -23,6 +23,8 @@
     "start": "node backend/src/index.js",
     "test": "npm run test --workspace=backend && npm run test --workspace=frontend",
     "lint": "npm run lint --workspace=backend && npm run lint --workspace=frontend",
+    "quality": "node scripts/quality.mjs",
+    "quality:verify": "node scripts/quality.mjs --verify",
     "test:agent-soak": "node scripts/agent-soak.mjs",
     "recovery:drill": "node backend/scripts/encryption-recovery-drill.js",
     "test:service-platform": "node --test --test-concurrency=1 backend/test/service-platform-*.test.js",

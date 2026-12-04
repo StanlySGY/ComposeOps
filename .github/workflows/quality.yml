@@ -17,7 +17,7 @@ jobs:
   code:
     name: Tests, lint and builds
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
@@ -28,11 +28,18 @@ jobs:
       # npm workspaces:根 lockfile 描述全部 workspace,一次 ci 装齐
       # setup-node includes matching headers; node-gyp can compile without a second download.
       - run: npm_config_nodedir="$(dirname "$(dirname "$(command -v node)")")" npm ci --no-audit --no-fund
-      - run: node scripts/release-notes.mjs
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
-      - run: npm --prefix frontend run build:preview
+      - name: Version-bound code checks
+        run: npm run quality -- --output="${{ runner.temp }}/composeops-code-quality"
+      - name: Verify code evidence
+        run: npm run quality:verify -- --report="${{ runner.temp }}/composeops-code-quality/quality.json"
+      - name: Preserve code evidence including failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-quality-${{ github.sha }}
+          path: ${{ runner.temp }}/composeops-code-quality
+          if-no-files-found: warn
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: composeops-preview

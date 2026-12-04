@@ -22,8 +22,8 @@ Auto-discover Compose projects, manage services, edit configs, stream logs, diag
 <img src="docs/screenshots/agent.png" alt="AI Ops Agent — tool loop + confirmation gate" width="98.8%">
 </div>
 
-> **What it is**: a single-user ops dashboard for your own server. Docker socket access equals root; UI is currently Chinese-only (English UI is planned).
-> **What it is not**: no multi-tenant or team support (use Portainer for that); not a PaaS — it does not take over your build/release pipeline (see Coolify or Komodo).
+> **What it is**: an ops dashboard for self-hosted servers and trusted teams, with global administrators and node/project-scoped operators and viewers. Docker socket access grants host-level control.
+> **Trust boundary**: member permissions are application-level controls, not kernel or Docker isolation between untrusted tenants. See [team access](docs/public/TEAM_ACCESS.md) and the [operations handbook](docs/public/OPERATIONS_HANDBOOK.md).
 > **Where it stands**: among compose-panel tools, ComposeOps' differentiator is the **AI Ops Agent** — it doesn't just show state, it can investigate and act on your approval.
 
 ---
@@ -380,16 +380,17 @@ Service health is scored 0-100 based on:
 
 ```bash
 # Install dependencies
-npm run install:all
+npm install               # Root workspace install; use npm ci to reproduce the lockfile
 
 # Run tests
-npm test                  # All tests
-npm run test:backend      # Backend only
-npm run test:frontend     # Frontend only
+npm run quality           # Bounded tests, lint, builds and version-bound evidence
+npm test                  # Tests only
+DB_PATH=/tmp/composeops-dev-test.db npm test --workspace=backend
+npm test --workspace=frontend -- --maxWorkers=2
 
 # Development mode
-npm run dev:backend       # Backend on :3001
-npm run dev:frontend      # Frontend on :5173 (proxies API to :3001)
+npm run dev --workspace=backend    # Backend on :3001
+npm run dev --workspace=frontend   # Frontend on :5173 (proxies API to :3001)
 
 # Production build
 npm run build             # Outputs to frontend/dist
@@ -398,17 +399,13 @@ npm run build             # Outputs to frontend/dist
 ### Testing Commands
 
 ```bash
-# Backend tests (Node.js test runner)
-cd backend && npm test
-
-# Frontend tests (Vitest)
-cd frontend && npm test
-
-# Type checking & linting
-cd frontend && npm run build  # Vite build includes type checking
+# Run from the repository root
+npm run lint
+npm run build
+npm run quality:verify -- --report=/outside/run/quality.json
 ```
 
-**Note**: No dedicated lint script — linting runs automatically during the build process via ESLint 9.
+`quality` creates an isolated test database and limits frontend workers to two. Manual backend tests must use a separate database path for each run. Evidence verification requires a clean checkout matching the tested source and unchanged logs; see the [quality workflow](docs/public/QUALITY_WORKFLOW.md). Vite builds and ESLint checks are separate steps.
 
 ---
 

@@ -84,7 +84,7 @@ node scripts/agent-member-docker-eval.mjs --real-model --run-isolated-fixtures \
   --config-file=/outside/repo/model.json --report=/outside/member-eval.json
 ```
 
-持续观察可由独立用户服务运行，命令为 `node scripts/agent-long-observation.mjs --hours=24 --output=/outside/observation --health=http://127.0.0.1:28765/health`。合成任务在临时数据库执行，生产仅采样公开健康接口。报告只有完整跑满时长且所有检查合格才为 `passed`，中断及失败都会保留，不会自动续跑并冒充连续观察。大库恢复和压力测试建议分开调度，组合资源争用造成的延迟失败应原样保留。
+持续观察可由独立用户服务运行，命令为 `node scripts/agent-long-observation.mjs --hours=24 --output=/outside/observation --health=http://127.0.0.1:28765/health`。必须使用干净且固定的 checkout，输出父目录已存在、观察目录尚未创建；已有目录不会覆盖。合成任务在临时数据库执行，生产仅采样公开健康接口。报告只有源码/锁文件未变化、实际负载完整跑满时长且所有检查合格才为 `passed`，中断及失败都会保留，不会自动续跑并冒充连续观察。大库恢复和压力测试建议分开调度，组合资源争用造成的延迟失败应原样保留。版本绑定和交接要求见 [质量验收流程](QUALITY_WORKFLOW.md)。
 
 健康探测记录开始/结束时间、单调时钟耗时、调度延迟、HTTP 状态、失败阶段与固定错误分类；连接错误只保存允许的网络错误码，不保存地址凭据、响应正文或原始异常文本。响应体最多 64 KiB，连接和正文共用 10 秒期限，重定向不跟随。调度漏检会记录 `missedIntervals` 并阻止报告通过，不堆积补发请求。负载结束后先停止新探测，再等待已发出的最后请求，最终报告必须 `pending=0`、`checks=completed`；等待收尾的时间不计入负载满 24 小时的判断。
 

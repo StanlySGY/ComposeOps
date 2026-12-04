@@ -1,13 +1,13 @@
 # 发布验收与支持范围
 
-面向单用户、个人服务器与自托管部署。以下是每次稳定版必须执行的门禁；具体通过与否以该 tag 对应的 [Release 工作流](https://github.com/StanlySGY/ComposeOps/actions/workflows/release.yml) 为准，历史勾选不代表新版本已经验证。
+面向个人服务器、自托管及同一信任边界内的有限成员协作。以下是每次稳定版必须执行的门禁；具体通过与否以该 tag 对应的 [Release 工作流](https://github.com/StanlySGY/ComposeOps/actions/workflows/release.yml) 为准，历史勾选不代表新版本已经验证。日常复现见 [质量验收流程](QUALITY_WORKFLOW.md)，实例接手和故障处置见 [运维手册](OPERATIONS_HANDBOOK.md)。
 
 ## 自动发布门禁
 
 | 环节 | 必须满足的条件 |
 | --- | --- |
 | 版本一致 | Git tag、三个 package.json、根 lockfile、CHANGELOG、安装清单、中英文 README 的版本一致 |
-| 代码和浏览器 | 后端串行测试、前端单测、lint、正式/预览构建，以及桌面/手机 Chromium 和 WebKit 交互回归通过 |
+| 代码和浏览器 | `npm run quality` 与 `quality:verify` 通过，源版本和日志校验一致；桌面/手机 Chromium 和 WebKit 交互回归通过 |
 | amd64 | 镜像首次安装、鉴权、重启持久化；从 1.4.0 和 1.5.1 升级后可登录并读取原配置 |
 | 原生 ARM64 | ubuntu-24.04-arm runner 检查 aarch64，构建镜像、首次安装、从 1.5.1 升级和恢复；不再使用 QEMU 代替该验收 |
 | 备份与回退 | 两个架构均执行在线快照、新卷恢复及升级前快照恢复到 1.5.1；amd64 额外保留 1.4.0 回退 |
@@ -25,9 +25,11 @@ Agent deny-first、审批参数重评估、critical 强制确认、并发隔离�
 4. 发布后核对公开镜像 manifest 的两个架构、Release 的 tag/安装附件，以及 Pages 的实际访问和示例数据标识。
 5. 需要更新已有实例时，另外执行该实例的备份、健康与数据库检查。隔离候选环境写操作验收不能描述为生产写操作验收。
 
-## 已有产品基线
+## 历史产品基线
 
 2026-11-09 产品提交 `56faa91` 的 [CI 42548240256](https://github.com/StanlySGY/ComposeOps/actions/runs/42548240256) 与 [Pages 42552323267](https://github.com/StanlySGY/ComposeOps/actions/runs/42552323267) 成功。该次前端 888 项、后端 624 项、浏览器 933 项通过，另有明确条件跳过。视觉与操作证据见 [界面验收](../reviews/2026-11-09-image25-experience.md)。v1.6.0 在此基础上新增上表的 1.5.1 升级/回退与双架构加密镜像验收，必须看自身 tag 的工作流结果。
+
+2026-12-03 至 12-04 的本地多轮验证见 [整夜质量记录](../QUALITY-2026-12-03-OVERNIGHT.md)。其中不同轮次绑定不同提交，包含真实失败与未覆盖项；最终候选仍未完成同版本的 24 小时观察。这些记录不能自动算作后续版本通过。
 
 ## 持续验证边界
 
@@ -35,6 +37,6 @@ Agent deny-first、审批参数重评估、critical 强制确认、并发隔离�
 - 真实第三方通知送达与各模型渠道兼容性取决于外部账号和服务；本机 Webhook/受控模型测试不替代它们。
 - 已有隔离真实模型诊断/审批修复及长时压测记录；不据此承诺所有模型都可完成所有业务故障修复。
 - 异地密钥托管、另一主机恢复和灾难恢复耗时需由部署者定期演练。本机加密恢复不等于异地灾难恢复。
-- 产品定位为单用户管理员工具，不提供多租户隔离或企业 SLA。
+- 支持管理员与受限成员；成员账号按节点和项目授权，不提供不可信租户隔离或企业 SLA，见 [成员权限](TEAM_ACCESS.md)。
 
 早期 QEMU、依赖维护和待办状态保存在 [历史验收记录](audits/2026-11-09-release-checklist-history.md)，不再作为当前状态清单。
