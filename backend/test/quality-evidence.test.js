@@ -54,6 +54,18 @@ test('证据目录私有、不覆盖、不通过符号链接写回仓库', t => 
   assert.equal(fs.statSync(path.join(output, 'report.json')).mode & 0o777, 0o600);
 });
 
+test('同一 Git 提交在私有脚本与新 checkout 中具有相同源指纹', t => {
+  const f = fixture(t), script = path.join(f.repo, 'code.js');
+  fs.chmodSync(script, 0o700); f.commit();
+  const copied = path.join(f.root, 'checkout'); f.git('worktree', 'add', '--detach', copied, 'HEAD');
+  fs.chmodSync(path.join(copied, 'code.js'), 0o755);
+  const original = captureSource(f.repo), checkout = captureSource(copied);
+  assert.equal(original.dirty, false); assert.equal(checkout.dirty, false);
+  assert.ok(sameSource(original, checkout));
+  fs.chmodSync(path.join(copied, 'code.js'), 0o644);
+  assert.equal(sameSource(original, captureSource(copied)), false);
+});
+
 test('非零退出保留日志、失败结果与 pending 步骤，后续不执行', async t => {
   const f = fixture(t);
   const { report, file } = await runQuality({ ...f, checks: [command('failure', 'console.error("failure evidence"); process.exit(7)'), command('later', 'console.log("must not run")')] });

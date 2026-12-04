@@ -20,7 +20,9 @@ export function captureSource(repo) {
     if (!stat) { hash.update('missing\0'); continue; }
     if (!stat.isFile() && !stat.isSymbolicLink()) throw new Error('验收源文件不支持目录或特殊文件：' + name);
     const bytes = stat.isSymbolicLink() ? Buffer.from(fs.readlinkSync(file)) : fs.readFileSync(file);
-    hash.update(`${stat.isSymbolicLink() ? 'link' : 'file'}:${stat.mode & 0o111}:${bytes.length}\0`).update(bytes);
+    // Git records the owner's executable bit, not group/other permission bits.
+    // A private 0700 script and its fresh 0755 checkout are the same source.
+    hash.update(`${stat.isSymbolicLink() ? 'link' : 'file'}:${stat.mode & 0o100}:${bytes.length}\0`).update(bytes);
   }
   return {
     revision: git(['rev-parse', 'HEAD']).trim(),
