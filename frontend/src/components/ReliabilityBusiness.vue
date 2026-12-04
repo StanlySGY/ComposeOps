@@ -1,5 +1,6 @@
 <template>
   <div class="space-y-4 min-w-0">
+    <p v-if="loaded && operationId && ![...state.backups, ...state.runs, ...state.plans].some(row => row.id === operationId)" class="text-sm text-status-warn" role="status">{{ tUi("未在当前应用范围内读到该记录，请核对应用与记录标识。") }}</p>
     <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}<button class="text-link ml-2" @click="load">{{ tUi("重新读取") }}</button></p><p v-if="notice" class="text-sm text-status-ok" role="status">{{ tUi(notice) }}</p>
     <section class="section-panel p-4"><div class="flex flex-wrap justify-between gap-3"><h2 class="font-semibold">{{ tUi("业务数据库与应用恢复") }}</h2><button class="btn-primary" :disabled="busy || !targets.length" @click="edit()">{{ tUi("添加业务恢复计划") }}</button></div><p class="mt-3 text-sm leading-6 text-surface-400">{{ tUi("将 PostgreSQL、MySQL 或 MariaDB 备份还原到独立网络和新卷，再启动无状态应用，验证业务数据与连续三次 HTTP 请求。每次演练固定一个备份，不写入源数据库或原应用卷。") }}</p><p class="mt-2 text-xs leading-6 text-surface-400">{{ tUi("适用单副本数据库与无挂载的无状态应用。每份备份最多 2 GiB 原始内容，每个计划保留最近 10 份；进行中的演练引用会延长保留。RPO 从备份开始计算，RTO 从演练开始到业务验证完成计算。") }}</p></section>
     <p v-if="loaded" class="text-sm" :class="state.protection?.ready ? 'text-status-ok' : 'text-status-warn'" role="status">{{ state.protection?.ready ? tUi("新业务备份已启用 AES-256-GCM 加密 · 密钥版本 ") + state.protection.activeKeyId : tUi("新业务备份已暂停：请配置独立的外置备份密钥。历史备份仍可选择演练。") }}</p>
@@ -18,9 +19,10 @@ import { currentLocale as uiLocale } from '../i18n/index.js';
 import { msg as tUi } from '../i18n/index.js';
 
 import { ref, computed, toRaw, onMounted, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
+import { matchesApplication } from '../lib/application-scope.js';
 import { api } from '../api/client.js';
 import vFocusOperation from '../directives/focusOperation.js';
-defineProps({ operationId: { type: String, default: '' } });
+const props = defineProps({ scope: { type: Object, default: null }, operationId: { type: String, default: '' } });
 import BaseModal from './common/BaseModal.vue';
 import BusinessRecoveryFields from './BusinessRecoveryFields.vue';
 const state = ref({ plans: [], backups: [], runs: [] }), targets = ref([]), error = ref(''), notice = ref(''), formError = ref(''), busy = ref(false), loaded = ref(false);
@@ -37,7 +39,7 @@ const activeJob = id => [...state.value.backups, ...state.value.runs].some(row =
 const usableBackups = plan => state.value.backups.filter(row => row.planId === plan.id && row.version === plan.version && row.status === 'verified');
 async function load() {
   if (!active || loading || busy.value) return; const current = ++epoch; loading = true; controller = new AbortController();
-  try { const [data, projects] = await Promise.all([api.getSreResource('business-recovery', controller.signal), api.getSreTargets(controller.signal)]); if (active && current === epoch) { state.value = data; targets.value = projects.targets; loaded.value = true; error.value = ''; } }
+  try { const [data, projects] = await Promise.all([api.getSreResource('business-recovery', controller.signal), api.getSreTargets(controller.signal)]); if (active && current === epoch) { state.value = { ...data, plans: data.plans.filter(row => matchesApplication(row, props.scope)), backups: data.backups.filter(row => matchesApplication(row, props.scope)), runs: data.runs.filter(row => matchesApplication(row, props.scope)) }; targets.value = projects.targets.filter(row => matchesApplication(row, props.scope)); loaded.value = true; error.value = ''; } }
   catch (cause) { if (active && current === epoch) error.value = cause.message; }
   finally { if (current === epoch) loading = false; }
 }
@@ -51,7 +53,8 @@ async function choose() {
 function edit(plan) {
   formError.value = ''; scheduleApproved.value = false; targetKey.value = ''; candidates.value = null;
   draft.value = plan ? { ...structuredClone(toRaw(plan)), noConcurrentDdl: false } : { enabled: true, noConcurrentDdl: false, config: { engine: 'postgres', dbService: '', appService: '', database: '', user: 'postgres', credentialEnv: 'POSTGRES_PASSWORD', appEnvironment: { DATABASE_URL: '$DB_URL' }, assertions: [{ table: '', expectedRows: 1, column: '', equals: '' }], http: { port: 8080, path: '/health', expectedStatus: 200, bodyContains: '' }, rpoMinutes: 1440, rtoMinutes: 15, scheduleHours: 0 } };
-  if (plan) void choose();
+  if (!plan && props.scope && targets.value.length === 1) targetKey.value = targets.value[0].hostId + ':' + targets.value[0].projectId;
+  if (plan || targetKey.value) void choose();
 }
 async function act(work, complete) {
   if (!active || busy.value) return; controller?.abort(); epoch++; loading = false; const current = epoch; busy.value = true; error.value = ''; formError.value = '';

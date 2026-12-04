@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue';
-import { onAuthEpochChange } from '../lib/auth-context.js';
+import { getAuthEpoch, onAuthEpochChange } from '../lib/auth-context.js';
 
 const open = ref(false);
 const context = ref({});
@@ -8,6 +8,32 @@ const manualContext = ref({});
 const manualContextRoute = ref('');
 let observer;
 let syncTimer;
+const pageContexts = new Map();
+const explicitRoutes = new Set();
+const emptyTarget = { hostId: '', projectId: '', projectName: '', serviceId: '', serviceName: '', containerId: '', resource: '', runtime: '' };
+const routeKey = () => window.location.hash.replace(/^#/, '') || '/services';
+const targetKey = value => JSON.stringify(['hostId', 'projectId', 'serviceId', 'serviceName', 'containerId', 'resource', 'resourceId', 'resourceVersion'].map(key => value?.[key] || ''));
+function clearManualContext() { manualContext.value = {}; manualContextRoute.value = ''; }
+export function registerAgentPageContext(value, route = currentRoute()) {
+  const token = Symbol('page-context'), epoch = getAuthEpoch();
+  const entry = { route, epoch, value: { ...emptyTarget, ...value } };
+  pageContexts.set(token, entry);
+  explicitRoutes.add(route);
+  if (route === currentRoute()) { clearManualContext(); syncPageContext(); }
+  return {
+    update(next) {
+      if (!pageContexts.has(token) || epoch !== getAuthEpoch()) return;
+      const value = { ...emptyTarget, ...next };
+      if (route === currentRoute() && targetKey(entry.value) !== targetKey(value)) clearManualContext();
+      entry.value = value;
+      if (route === currentRoute()) syncPageContext();
+    },
+    dispose() {
+      if (!pageContexts.delete(token)) return;
+      if (route === currentRoute()) { clearManualContext(); autoContext.value = {}; context.value = {}; }
+    },
+  };
+}
 const SENSITIVE_FIELD_RE = /(SECRET|TOKEN|PASSWORD|PASSWD|\bPASS\b|(?:API|PRIVATE|ACCESS|SECRET|AUTH|SIGNING)[_-]?KEY)/i;
 // 字段名不带敏感关键词、但值本身长得像凭据的兜底过滤。
 const SENSITIVE_VALUE_RE = /(ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
@@ -31,6 +57,7 @@ const PAGE_LABELS = {
   '/cost': '成本分析',
   '/marketplace': '应用市场',
   '/settings': '设置',
+  '/oncall': 'AI 值守',
 };
 
 function currentRoute() {
@@ -78,7 +105,8 @@ function collectPageSnapshot() {
 function syncPageContext() {
   const route = currentRoute();
   if (route === '/agent') open.value = false;
-  const snapshot = collectPageSnapshot();
+  const explicit = [...pageContexts.values()].findLast(entry => entry.route === route && entry.epoch === getAuthEpoch());
+  const snapshot = explicit ? explicit.value : open.value && !explicitRoutes.has(route) ? collectPageSnapshot() : {};
   autoContext.value = {
     page: PAGE_LABELS[route] || route,
     route: window.location.hash.replace(/^#/, '') || route,
@@ -88,11 +116,9 @@ function syncPageContext() {
     serviceId: snapshot.serviceId || '', runtime: snapshot.runtime || '',
     projectId: snapshot.projectId || '', projectName: snapshot.projectName || '',
     hostId: snapshot.hostId || '', serviceName: snapshot.serviceName || '', containerId: snapshot.containerId || '',
+    ...(explicit ? explicit.value : {}),
   };
-  if (manualContextRoute.value && manualContextRoute.value !== route) {
-    manualContext.value = {};
-    manualContextRoute.value = '';
-  }
+  if (manualContextRoute.value && manualContextRoute.value !== routeKey()) clearManualContext();
   context.value = { ...autoContext.value, ...manualContext.value };
 }
 
@@ -118,14 +144,23 @@ onAuthEpochChange(() => {
   autoContext.value = {};
   manualContext.value = {};
   manualContextRoute.value = '';
+  pageContexts.clear();
+});
+
+window.addEventListener('composeops:host-changed', () => {
+  clearTimeout(syncTimer);
+  clearManualContext();
+  pageContexts.clear();
+  autoContext.value = {}; context.value = {};
 });
 
 export function useAgentConsole() {
   function openAgent(nextContext = {}) {
+    if (currentRoute() !== '/agent') open.value = true;
     startPageTracking();
     syncPageContext();
-    manualContextRoute.value = currentRoute();
-    manualContext.value = { ...manualContext.value, ...nextContext };
+    manualContextRoute.value = routeKey();
+    if (Object.keys(nextContext).length) manualContext.value = { ...emptyTarget, ...nextContext };
     context.value = { ...autoContext.value, ...manualContext.value };
     if (currentRoute() === '/agent') {
       open.value = false;
@@ -134,8 +169,8 @@ export function useAgentConsole() {
   }
 
   function updateAgentContext(nextContext = {}) {
-    manualContextRoute.value = currentRoute();
-    manualContext.value = { ...manualContext.value, ...nextContext };
+    manualContextRoute.value = routeKey();
+    manualContext.value = { ...emptyTarget, ...nextContext };
     context.value = { ...autoContext.value, ...manualContext.value };
   }
 

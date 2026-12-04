@@ -24,6 +24,7 @@
     <div v-if="expanded" :id="`project-detail-${project.id}`" class="project-detail">
       <div class="flex flex-wrap items-center gap-2 px-3 py-2 text-xs"><label :for="`intent-${project.id}`">{{ tUi("运行意图") }}</label><select :id="`intent-${project.id}`" class="input max-w-44" v-model="intentDraft" :disabled="intentSaving" @change="saveIntent($event.target.value)"><option v-for="(label, value) in operationalIntentLabels" :key="value" :value="value">{{ label }}</option></select><span class="text-muted">{{ tUi("仅标注预期，不启停容器；异常证据仍提示。") }}</span><span v-if="intentSaving" role="status">{{ tUi("保存中…") }}</span></div>
       <div v-if="attention" class="project-attention-summary"><AlertTriangle :size="16" /><span><strong>{{ tUi(attentionSummary.label) }}</strong> · {{ attentionSummary.detail }}</span><span class="hidden md:inline text-muted ml-auto">{{ tUi("先查看日志定位原因，再决定是否重启") }}</span></div>
+      <router-link v-if="project.managed" class="text-link text-xs px-3" :to="{ path: '/reliability', query: { tab: 'journey', hostId: project.hostId || 'local', projectId: project.id } }">{{ tUi('查看应用进度') }}</router-link>
       <div class="project-actions" role="group" :aria-label="tUi(&quot;{0} 项目操作&quot;, [project.projectName])">
         <CapabilityLink v-if="project.containers.length !== 1" class="btn-primary" :disabled="!project.managed" :reason='tUi("纳管项目后可查看日志")' :to="toolLocation('logs', attentionContainer?.id)"><ScrollText :size="16" />{{ attention ? tUi("查看异常日志") : tUi("项目日志") }}</CapabilityLink>
         <CapabilityLink class="btn-secondary" :disabled="!project.editable" :reason='tUi("需要可访问的 Compose 目录")' :to="toolLocation('compose')"><FileCode2 :size="16" />{{ tUi("配置") }}</CapabilityLink>
@@ -132,7 +133,7 @@ const props = defineProps({
   actionRunning: { type: String, default: '' },
   lastResults: { type: Array, default: () => [] },
 });
-const emit = defineEmits(['toggle-expand', 'toggle-select', 'action', 'activity', 'env', 'db-dump', 'upgrade', 'refresh', 'note-saved']);
+const emit = defineEmits(['toggle-expand', 'toggle-select', 'action', 'activity', 'env', 'db-dump', 'upgrade', 'refresh', 'note-saved', 'agent-scope']);
 const route = useRoute();
 const pendingAction = ref('');
 const pendingServiceAction = ref(null);
@@ -178,6 +179,11 @@ watch([() => props.focused, () => route.query.service, () => route.query.contain
   const next = new Set(collapsedServiceGroups.value); next.delete(service); collapsedServiceGroups.value = next;
 }, { immediate: true, flush: 'sync' });
 function isServiceCollapsed(name) { return collapsedServiceGroups.value.has(name); }
+watch(() => {
+  const groups = props.expanded ? serviceGroups.value.filter(group => !isServiceCollapsed(group.name)) : [];
+  const containers = groups.flatMap(group => group.containers);
+  return { hostId: props.project.hostId || '', projectId: props.project.id, serviceName: groups.length === 1 && groups[0].name !== '未标记服务' ? groups[0].name : '', containerId: containers.length === 1 ? containers[0].id : '' };
+}, value => emit('agent-scope', value), { immediate: true, flush: 'sync' });
 const allServicesCollapsed = computed(() => serviceGroups.value.length > 0 && serviceGroups.value.every(group => isServiceCollapsed(group.name)));
 function toggleAllServiceGroups() {
   collapsedServiceGroups.value = allServicesCollapsed.value

@@ -89,7 +89,7 @@
         v-for="project in group.projects" :key="project.id" :project="project"
         :expanded="expandedIds.has(project.id) || !!searchQuery" :selected="selectedIds.includes(project.id)" :focused="route.query.focus === project.id || kbFocusId === project.id"
         :busy="operationLocked" :last-results="updateSettings.lastResults" :action-running="project.id === runningAction.id ? runningAction.action : ''"
-        @toggle-expand="toggleExpanded(project.id)" @toggle-select="toggleSelection(project.id)" @refresh="refresh" @note-saved="project.note = $event" @activity="activityProject = project" @env="envProject = project" @upgrade="upgradeProject = project" @db-dump="dbDumpProject = project" @action="(action) => run(project, action)"
+        @agent-scope="serviceScopes[project.id] = $event" @toggle-expand="toggleExpanded(project.id)" @toggle-select="toggleSelection(project.id)" @refresh="refresh" @note-saved="project.note = $event" @activity="activityProject = project" @env="envProject = project" @upgrade="upgradeProject = project" @db-dump="dbDumpProject = project" @action="(action) => run(project, action)"
       />
         </div>
       </section>
@@ -107,6 +107,7 @@
 </template>
 
 <script setup>
+import { useAgentPageContext } from '../composables/useAgentPageContext.js';
 import { currentLocale as uiLocale } from '../i18n/index.js';
 
 import { msg as tUi } from '../i18n/index.js';
@@ -154,6 +155,7 @@ const hosts = useHostsStore();
 const route = useRoute();
 const router = useRouter();
 const { openAgent, updateAgentContext } = useAgentConsole();
+const serviceScopes = ref({});
 const autoRefresh = ref(true); const busy = ref(false); const expandedIds = ref(new Set());
 const createComposeOpen = ref(false), groupsOpen = ref(false);
 const projectGroups = useProjectGroupsStore();
@@ -291,6 +293,13 @@ const groupedProjects = computed(() => groupProjects(visibleProjects.value, proj
 function groupOpen(group) { return !!searchQuery.value || group.projects.some(p => p.id === route.query.focus || p.id === kbFocusId.value) || !collapsedGroups.value.has(group.id); }
 const visibleManagedProjects = computed(() => visibleProjects.value.filter((project) => project.managed));
 const selectedProjects = computed(() => store.projects.filter((project) => selectedIds.value.includes(project.id) && project.managed));
+useAgentPageContext(() => {
+  const expanded = visibleProjects.value.filter(project => expandedIds.value.has(project.id) || !!searchQuery.value);
+  const project = expanded.length === 1 ? expanded[0] : null;
+  const selection = project && serviceScopes.value[project.id];
+  const service = selection?.hostId === project?.hostId ? selection : {};
+  return { serviceName: service?.serviceName || '', containerId: service?.containerId || '', page: 'Compose 服务', hostId: hosts.activeHostId || '', projectId: project?.id || '', projectName: project?.projectName || '', summary: project?.projectName || 'Compose 服务', state: JSON.stringify({ expandedProjects: expanded.map(row => ({ projectId: row.id, projectName: row.projectName })), selectedProjects: selectedIds.value }) };
+});
 const allVisibleSelected = computed(() => visibleManagedProjects.value.length > 0 && visibleManagedProjects.value.every((project) => selectedIds.value.includes(project.id)));
 const someVisibleSelected = computed(() => visibleManagedProjects.value.some(project => selectedIds.value.includes(project.id)));
 const hiddenSelectedCount = computed(() => selectedProjects.value.filter(project => !visibleProjects.value.some(visible => visible.id === project.id)).length);

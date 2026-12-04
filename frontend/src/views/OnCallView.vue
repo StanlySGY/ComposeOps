@@ -82,6 +82,7 @@
 </template>
 
 <script setup>
+import { useAgentPageContext } from '../composables/useAgentPageContext.js';
 import { currentLocale as uiLocale } from '../i18n/index.js';
 
 import { msg as tUi } from '../i18n/index.js';
@@ -110,6 +111,10 @@ const canWrite = computed(() => active && !busy.value && detailReady.value && !w
 const loading = ref(false), detailLoading = ref(false), loaded = ref(false), busy = ref(false), approval = ref(null);
 const incident = computed(() => detail.value?.incident);
 const effect = computed(() => detail.value?.effects?.find(item => item.id === incident.value?.effectId));
+useAgentPageContext(() => {
+  const value = detailReady.value ? incident.value : null;
+  return { page: 'AI 值守', hostId: value?.hostId || '', projectId: value?.projectId || '', projectName: value?.projectName || '', serviceName: value?.serviceName || '', containerId: value?.resourceId?.startsWith('application:') ? '' : value?.resourceId || '', resource: 'incident', resourceId: value?.id || '', summary: value?.title || '', state: JSON.stringify({ incidentId: value?.id, status: value?.status, observedAt: value?.observedAt }) };
+});
 const observerHealthy = computed(() => observer.value.running && !observer.value.last?.error && !observer.value.last?.failures && observedNow.value - Date.parse(observer.value.last?.checkedAt) < 60000);
 const metrics = computed(() => [
   { label: '待处理故障', value: stats.value.open ?? incidents.value.filter(item => !item.resolvedAt && !item.closedAt).length, tone: 'text-surface-100' },

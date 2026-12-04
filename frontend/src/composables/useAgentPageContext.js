@@ -1,0 +1,18 @@
+import { onMounted, onActivated, onDeactivated, onBeforeUnmount, watch } from 'vue';
+import { registerAgentPageContext } from './useAgentConsole.js';
+import { onAuthEpochChange } from '../lib/auth-context.js';
+
+// The visible page owns explicit resource identity; DOM text remains a fallback
+// only for older pages. A cached, inactive page cannot keep publishing targets.
+export function useAgentPageContext(read) {
+  let registration, active = false;
+  function start() { if (!registration) registration = registerAgentPageContext(read()); }
+  function stop() { registration?.dispose(); registration = null; }
+  const stopAuth = onAuthEpochChange(stop);
+  window.addEventListener('composeops:host-changed', stop);
+  watch(read, value => { if (active) { if (registration) registration.update(value); else start(); } }, { deep: true, flush: 'sync' });
+  function activate() { active = true; start(); }
+  function deactivate() { active = false; stop(); }
+  onMounted(activate); onActivated(activate); onDeactivated(deactivate);
+  onBeforeUnmount(() => { deactivate(); stopAuth(); window.removeEventListener('composeops:host-changed', stop); });
+}

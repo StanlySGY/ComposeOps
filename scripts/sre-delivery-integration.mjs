@@ -48,6 +48,25 @@ try {
   const base = 'http://127.0.0.1:' + app.server.address().port;
   const login = tab => [ { action: 'open', url: base + '/#/reliability?tab=' + tab, wait_for: 'input[type=password]' }, { action: 'fill', selector: 'input[type=password]', value: password }, { action: 'click', selector: 'button:has-text("安全登录")' }, { action: 'wait', wait_for: '.page-title' }, { action: 'click', selector: 'button:has-text("开始使用")' }, { action: 'eval', js: "async () => { const end = Date.now() + 5000; while (document.querySelector('[role=dialog]') && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 50)); }" } ];
   runtime = createSreRuntime({ intervalMs: 1000, change: id => executeSreChange(id, { verificationAttempts: 3 }) }); runtime.start();
+  // Exercise the real authenticated handoff before mutating the isolated fixture.
+  await browser([...login('journey'),
+    { action: 'wait', wait_for: 'select:has(option[value=\'' + JSON.stringify(['local', project.id]) + '\'])' },
+    { action: 'eval', js: `() => { const el = document.querySelector('.reliability-view select'); el.value = ${JSON.stringify(JSON.stringify(['local', project.id]))}; el.dispatchEvent(new Event('change', { bubbles: true })); }` },
+    { action: 'wait', wait_for: 'section[aria-label="应用进度"] article[aria-label="健康目标"] a' },
+    { action: 'assert', text: projectName },
+    { action: 'click', selector: 'article[aria-label="健康目标"] a' },
+    { action: 'wait', wait_for: 'button:has-text("编辑目标")' },
+    { action: 'assert', js: `() => new URLSearchParams(location.hash.split('?')[1]).get('projectId') === ${JSON.stringify(project.id)}` },
+    { action: 'click', selector: 'a:has-text("查看应用进度") >> nth=0' },
+    { action: 'wait', wait_for: 'section[aria-label="应用进度"] a:has-text("前往通知设置")' },
+    { action: 'click', selector: 'section[aria-label="应用进度"] a:has-text("前往通知设置")' },
+    { action: 'wait', wait_for: 'nav[aria-label="页面导航"] button[aria-label="返回应用可靠性"]' },
+    { action: 'click', selector: 'nav[aria-label="页面导航"] button[aria-label="返回应用可靠性"]' },
+    { action: 'wait', wait_for: 'section[aria-label="应用进度"] article' },
+    { action: 'assert', js: `() => new URLSearchParams(location.hash.split('?')[1]).get('projectId') === ${JSON.stringify(project.id)}` },
+    { action: 'screenshot', out: path.join(evidence, 'application-journey.png'), full_page: true },
+  ], 'application-journey');
+
   await browser([...login('changes'), { action: 'click', selector: 'button:has-text("评审镜像变更")' }, { action: 'fill', selector: 'input[placeholder="registry/app:version 或完整镜像 ID"]', value: badTag }, { action: 'click', selector: 'button:has-text("生成变更评审")' }, { action: 'wait', wait_for: 'button:has-text("审阅并批准变更")' }, { action: 'click', selector: 'button:has-text("审阅并批准变更")' }, { action: 'assert', text: oldId }, { action: 'assert', text: badId }, { action: 'click', selector: '[role=dialog] input[type=checkbox]' }, { action: 'screenshot', out: path.join(evidence, 'change-approval.png'), full_page: true }, { action: 'click', selector: 'button:has-text("批准并执行")' } ], 'change-approval');
   const change = await until(() => { const row = listSreChanges()[0]; return row && !['reviewed','queued','checking','executing','verifying','rolling_back','verifying_rollback'].includes(row.status) && row; });
   writeFileSync(path.join(evidence, 'change-result.json'), JSON.stringify(change, null, 2));

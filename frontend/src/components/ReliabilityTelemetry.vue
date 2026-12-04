@@ -15,6 +15,8 @@
 import { msg as tUi } from '../i18n/index.js';
 
 import { ref, computed, nextTick, onMounted, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
+import { matchesApplication } from '../lib/application-scope.js';
+const props = defineProps({ scope: { type: Object, default: null } });
 import { api } from '../api/client.js';
 import BaseModal from './common/BaseModal.vue';
 import { onAuthEpochChange } from '../lib/auth-context.js';
@@ -29,7 +31,7 @@ async function load() {
     const [state, projects] = await Promise.all([api.getSreResource('telemetry/credentials', controller.signal), api.getSreTargets(controller.signal)]);
     if (active && current === epoch) {
       if (!Array.isArray(state?.credentials) || !Array.isArray(projects?.targets)) throw new Error('凭据或项目目录响应不完整，请重新读取');
-      credentials.value = state.credentials; targets.value = projects.targets; loaded.value = true; ready.value = true; error.value = '';
+      credentials.value = state.credentials.filter(row => matchesApplication(row, props.scope)); targets.value = projects.targets.filter(row => matchesApplication(row, props.scope)); loaded.value = true; ready.value = true; error.value = '';
     }
   }
   catch (cause) { if (active && current === epoch) error.value = cause.message; }

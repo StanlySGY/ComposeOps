@@ -51,6 +51,15 @@ export function fallbackTarget(router, route) {
   const source = route.query?.from;
   const target = returnTarget(source);
   if (source === 'dashboard') return router.resolve(cockpitReturn(route.query?.returnTo));
+  if (source === 'reliability') {
+    const value = route.query?.returnTo;
+    if (typeof value === 'string' && value.length <= 2048 && /^\/reliability(?:\?|$)/.test(value)) {
+      const params = new URLSearchParams(value.split('?')[1] || '');
+      const query = { tab: 'journey' };
+      if (params.get('hostId') && params.get('projectId')) { query.hostId = params.get('hostId'); query.projectId = params.get('projectId'); }
+      return router.resolve({ path: '/reliability', query });
+    }
+  }
   const name = target ? source : pageDetails(route).parent || 'dashboard';
   if (route.name === name) return null;
   const projectId = typeof route.query?.projectId === 'string' ? route.query.projectId : '';

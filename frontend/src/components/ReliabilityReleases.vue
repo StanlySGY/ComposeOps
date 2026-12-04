@@ -1,5 +1,6 @@
 <template>
-  <div class="space-y-4 min-w-0"><p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}<button class="text-link ml-2" @click="load">{{ tUi("重新读取") }}</button></p>
+  <div class="space-y-4 min-w-0">
+    <p v-if="loaded && operationId && !releases.some(row => row.id === operationId)" class="text-sm text-status-warn" role="status">{{ tUi("未在当前应用范围内读到该记录，请核对应用与记录标识。") }}</p><p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}<button class="text-link ml-2" @click="load">{{ tUi("重新读取") }}</button></p>
     <section class="section-panel p-4"><div class="flex flex-wrap justify-between gap-3"><h2 class="font-semibold">{{ tUi("多服务可靠发布") }}</h2><button class="btn-primary" :disabled="busy || !groups.length" @click="edit">{{ tUi("评审应用发布") }}</button></div><p class="mt-3 text-sm leading-6 text-surface-400">{{ tUi("固定完整 Compose 配置和全部运行镜像，依赖先行，每个更新服务均需通过容器状态和 HTTP 验收。中间失败会停止后续服务；只有预先授权才会按反向顺序回退已更新服务。") }}</p><p class="mt-2 text-xs leading-6 text-surface-400">{{ tUi("所有服务需运行且为单副本，待更新服务需已配置健康目标。不可逆或兼容性未知的数据迁移不能进入此流程。评审有效 15 分钟，目标镜像需事先准备在节点。配置快照包含展开的环境变量，以 0600 权限保存在项目目录。") }}</p></section>
     <p v-if="loaded && !releases.length" class="text-sm text-surface-400">{{ tUi("暂无多服务发布记录。") }}</p>
     <section v-for="release in releases" :key="release.id" v-focus-operation="operationId === release.id" :data-operation-id="release.id" class="section-panel p-4"><div class="flex flex-wrap justify-between gap-2"><h3 class="font-semibold">{{ release.review.projectName }} · {{ release.hostId }}</h3><strong class="text-sm" :class="release.status === 'succeeded' ? 'text-status-ok' : 'text-status-warn'">{{ status(release.status) }}</strong></div><p class="mt-3 text-sm break-words">{{ tUi("执行顺序：{0}", [release.review.order.join(' → ')]) }}</p><p class="mt-2 text-xs text-surface-400">{{ tUi("{0} · {1} · 回退{2}", [time(release.createdAt), release.approvedBy ? '批准人 ' + release.approvedBy : tUi("尚未批准"), release.result.allowRollback ? tUi("已预授权") : tUi("未授权")]) }}</p><p v-if="release.error" class="mt-2 text-xs text-status-warn">{{ tUi(release.error) }}</p>
@@ -19,13 +20,14 @@ import { currentLocale as uiLocale } from '../i18n/index.js';
 import { msg as tUi } from '../i18n/index.js';
 
 import { ref, computed, onMounted, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
+import { matchesApplication } from '../lib/application-scope.js';
 import { api } from '../api/client.js';
 import vFocusOperation from '../directives/focusOperation.js';
 import BaseModal from './common/BaseModal.vue';
-const props = defineProps({ operationId: { type: String, default: '' }, profiles: { type: Array, default: () => [] } });
+const props = defineProps({ scope: { type: Object, default: null }, operationId: { type: String, default: '' }, profiles: { type: Array, default: () => [] } });
 const releases = ref([]), error = ref(''), formError = ref(''), busy = ref(false), loaded = ref(false), draft = ref(null), approval = ref(null), acknowledgement = ref(null);
 const groups = computed(() => {
-  const values = new Map(); for (const profile of props.profiles.filter(row => row.enabled)) { const key = profile.hostId + ':' + profile.projectId; if (!values.has(key)) values.set(key, { key, name: profile.projectName + ' · ' + profile.hostId, profiles: [] }); values.get(key).profiles.push(profile); }
+  const values = new Map(); for (const profile of props.profiles.filter(row => row.enabled && matchesApplication(row, props.scope))) { const key = profile.hostId + ':' + profile.projectId; if (!values.has(key)) values.set(key, { key, name: profile.projectName + ' · ' + profile.hostId, profiles: [] }); values.get(key).profiles.push(profile); }
   return [...values.values()].filter(group => new Set(group.profiles.map(row => row.serviceName)).size >= 2);
 });
 const time = value => new Date(value).toLocaleString(uiLocale(), { hour12: false });
@@ -33,7 +35,7 @@ const status = value => ({ reviewed: '待批准', queued: '排队中', checking:
 let active = false, disposed = false, epoch = 0, loading = false, controller, timer;
 async function load() {
   if (!active || loading || busy.value) return; const current = ++epoch; loading = true; controller = new AbortController();
-  try { const data = await api.getSreResource('releases', controller.signal); if (active && current === epoch) { releases.value = data.releases; loaded.value = true; error.value = ''; } }
+  try { const data = await api.getSreResource('releases', controller.signal); if (active && current === epoch) { releases.value = data.releases.filter(row => matchesApplication(row, props.scope)); loaded.value = true; error.value = ''; } }
   catch (cause) { if (active && current === epoch) error.value = cause.message; }
   finally { if (current === epoch) loading = false; }
 }

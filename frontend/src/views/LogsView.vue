@@ -120,6 +120,7 @@
 </template>
 
 <script setup>
+import { useAgentPageContext } from '../composables/useAgentPageContext.js';
 import { msg as tUi } from '../i18n/index.js';
 
 import { returnTarget as resolveReturnTarget } from '../lib/deep-links.js';
@@ -224,6 +225,10 @@ const containers = computed(() => projects.value.find((p) => p.id === projectId.
 const visibleContainers = computed(() => filterContainers(containers.value, containerQuery.value));
 const activeContainerName = computed(() => containers.value.find((c) => c.id === containerId.value)?.name || '');
 const projectName = computed(() => projects.value.find((p) => p.id === projectId.value)?.projectName || '');
+useAgentPageContext(() => {
+  const project = selectedProject.value, container = project?.containers?.find(row => row.id === containerId.value);
+  return { page: '日志', hostId: project?.hostId || '', projectId: project?.id || '', projectName: project?.projectName || '', containerId: container?.id || '', serviceName: container?.service || '', summary: project?.projectName || '', state: JSON.stringify({ connected: connected.value, aggregate: aggregateMode.value, selectedContainers: selectedContainers.value }) };
+});
 const needsProjectManagement = computed(() => !projects.value.length && unmanagedCount.value > 0);
 const hasErrors = computed(() => errorLines.value > 0);
 const recentErrorLogs = computed(() => lines.value.filter((line) => line.level === 'error' || line.type === 'stderr').map((line) => line.data).join('\n').slice(-50000));

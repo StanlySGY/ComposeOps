@@ -26,3 +26,13 @@ it('缺少密钥时暂停新备份，历史明文备份仍能选择演练', asyn
   expect(wrapper.findAll('button').find(row => row.text() === '创建业务备份').attributes('disabled')).toBeDefined();
   expect(wrapper.findAll('button').find(row => row.text() === '选择备份并演练').attributes('disabled')).toBeUndefined();
 });
+
+it('应用范围同时过滤计划、备份与演练，其他节点的记录不能被定位', async () => {
+  const data = state(), other = { ...plan, id: 'other', hostId: 'remote', projectName: '其他节点应用' };
+  data.plans.push(other); data.backups.push({ ...data.backups[0], id: 'other-backup', snapshot: { plan: other } });
+  data.runs.push({ ...data.runs[0], id: 'other-run', snapshot: { plan: other } });
+  api.getSreResource.mockResolvedValue(data);
+  wrapper = mount(Business, { ...options, props: { scope: { hostId: 'local', projectId: 'app' }, operationId: 'other-run' } }); await flushPromises();
+  expect(wrapper.text()).not.toContain('其他节点应用'); expect(wrapper.text()).toContain('未在当前应用范围内读到该记录');
+  expect(wrapper.find('[data-operation-id="other-run"]').exists()).toBe(false);
+});

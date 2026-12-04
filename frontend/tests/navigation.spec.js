@@ -5,6 +5,11 @@ import { fallbackTarget, historyTarget, PAGE_DETAILS } from '../src/lib/navigati
 const router = createRouter({ history: createMemoryHistory(), routes: Object.keys(PAGE_DETAILS).map(name => ({ name, path: name === 'agent-history' ? '/agent/history' : '/' + name, component: {} })) });
 
 describe('工作台返回路径', () => {
+  it('通知设置刷新后返回原应用进度，拒绝外部或执行参数', () => {
+    const route = router.resolve({ path: '/settings', query: { from: 'reliability', returnTo: '/reliability?tab=business&hostId=a&projectId=p&operationId=write' } });
+    expect(fallbackTarget(router, route).query).toEqual({ tab: 'journey', hostId: 'a', projectId: 'p' });
+    expect(fallbackTarget(router, router.resolve({ path: '/settings', query: { from: 'reliability', returnTo: '//evil.example/reliability' } })).path).toBe('/reliability');
+  });
   it('保留真实历史的完整查询，不以列表首页覆盖原上下文', () => {
     const target = historyTarget(router, '/settings?tab=mounts&projectId=p', router.resolve('/compose?projectId=p'));
     expect(target.query).toEqual({ tab: 'mounts', projectId: 'p' });

@@ -33,7 +33,7 @@ import { computed, ref, onMounted, onActivated, onDeactivated, onBeforeUnmount }
 import { api } from '../api/client.js';
 import BaseModal from './common/BaseModal.vue';
 import ConfirmDialog from './common/ConfirmDialog.vue';
-const props = defineProps({ tab: { type: String, default: 'platform' }, profiles: { type: Array, default: () => [] } });
+const props = defineProps({ scope: { type: Object, default: null }, tab: { type: String, default: 'platform' }, profiles: { type: Array, default: () => [] } });
 const data = ref(null), error = ref(''), notice = ref(''), formError = ref(''), busy = ref(false), thresholdDraft = ref(null), maintenanceHours = ref(0);
 const ruleDraft = ref(null), ruleTarget = ref(null), ruleEvidence = ref(null), ruleLoading = ref(false), tokenConfirm = ref(false), monitorToken = ref('');
 let active = false, disposed = false, epoch = 0, ruleEpoch = 0, timer, controller, ruleController, loading = false;
@@ -53,8 +53,8 @@ const workerName = name => ({ 'sre-runtime': '可靠变更与恢复演练', 'inc
 const queueName = name => ({ effects: '受控操作', changes: '可靠变更', recovery: '恢复演练' })[name] || name;
 const burn = value => `${value.zeroBudget ? '零错误预算' : value.burnRate == null ? '暂无消耗率' : value.burnRate.toFixed(1) + ' 倍'}，覆盖 ${(value.coverage * 100).toFixed(1)}%`;
 const metrics = computed(() => { const s = data.value?.sample; return [{ title: '数据库', value: bytes(s?.databaseBytes) }, { title: 'WAL', value: bytes(s?.walBytes) }, { title: '增长 / 小时', value: bytes(s?.growthBytesPerHour) }, { title: '磁盘可用', value: s?.diskFreePercent == null ? '未知' : s.diskFreePercent.toFixed(1) + '%' }]; });
-const alerts = computed(() => (data.value?.alerts || []).filter(row => props.tab === 'platform' ? row.scope === 'platform' : row.scope.startsWith('profile:')));
-const deliveries = computed(() => (data.value?.deliveries || []).filter(row => props.tab === 'platform' ? row.alertKey.startsWith('platform:') : row.alertKey.startsWith('profile:')));
+const alerts = computed(() => (data.value?.alerts || []).filter(row => props.tab === 'platform' ? row.scope === 'platform' : row.scope.startsWith('profile:') && (!props.scope || props.profiles.some(profile => row.scope === 'profile:' + profile.id))));
+const deliveries = computed(() => (data.value?.deliveries || []).filter(row => props.tab === 'platform' ? row.alertKey.startsWith('platform:') : row.alertKey.startsWith('profile:') && (!props.scope || props.profiles.some(profile => row.alertKey.startsWith('profile:' + profile.id + ':')))));
 const externalLabel = computed(() => { const x = data.value?.sample?.external; return !x?.configured ? '尚未配置' : !x.at ? '等待首次回报' : x.location === 'separate-host' ? '异宿主检查器（部署方声明）' : '同宿主独立进程'; });
 const historyValues = computed(() => (data.value?.history || []).filter(s => s.databaseBytes != null && s.walBytes != null).map(s => s.databaseBytes + s.walBytes));
 const historyMin = computed(() => Math.min(...historyValues.value)), historyMax = computed(() => Math.max(...historyValues.value));

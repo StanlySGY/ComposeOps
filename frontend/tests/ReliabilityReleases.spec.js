@@ -21,3 +21,11 @@ it('失活取消轮询与迟到请求，不在后台派发', async () => {
   wrapper = mount(Host, { global: options.global }); await nextTick(); const signal = api.getSreResource.mock.calls[0][1]; visible.value = false; await nextTick(); expect(signal.aborted).toBe(true); resolve({ releases: [release()] }); await flushPromises(); await vi.advanceTimersByTimeAsync(20000);
   expect(api.getSreResource).toHaveBeenCalledTimes(1); expect(api.sreOperation).not.toHaveBeenCalled();
 });
+
+it('发布记录及可评审目标按节点和项目过滤', async () => {
+  const row = { ...release(), projectId: 'app' }, remote = { ...row, id: 'remote', hostId: 'remote', review: { ...row.review, projectName: '其他节点应用' } };
+  api.getSreResource.mockResolvedValue({ releases: [remote, row] });
+  wrapper = mount(Releases, { ...options, props: { ...options.props, scope: { hostId: 'local', projectId: 'app' }, operationId: 'remote' } }); await flushPromises();
+  expect(wrapper.text()).not.toContain('其他节点应用'); expect(wrapper.text()).toContain('未在当前应用范围内读到该记录');
+  expect(wrapper.findAll('[data-operation-id]')).toHaveLength(1);
+});

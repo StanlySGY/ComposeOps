@@ -1,28 +1,30 @@
 <template>
   <div class="page-shell reliability-view">
-    <div class="page-header"><div><div class="eyebrow">{{ tUi("目标 · 观测 · 授权 · 效果") }}</div><h1 class="page-title">{{ tUi("应用可靠性") }}</h1><p class="page-subtitle">{{ tUi("为应用定义可用性目标，用持续证据约束自动处置。") }}</p></div><div class="flex flex-wrap gap-2"><router-link to="/reliability?tab=onboarding" class="btn-primary">{{ tUi("应用接入向导") }}</router-link><router-link to="/oncall?from=reliability" class="btn-secondary">{{ tUi("故障工作台") }}</router-link><button class="btn-primary" :disabled="busy || !ready || writeBlocked" @click="edit()">{{ tUi("添加应用目标") }}</button></div></div>
+    <div class="page-header"><div><div class="eyebrow">{{ tUi("目标 · 观测 · 授权 · 效果") }}</div><h1 class="page-title">{{ tUi("应用可靠性") }}</h1><p class="page-subtitle">{{ tUi("为应用定义可用性目标，用持续证据约束自动处置。") }}</p></div><div class="flex flex-wrap gap-2"><router-link :to="applicationLocation('onboarding', scope)" class="btn-primary">{{ tUi("应用接入向导") }}</router-link><router-link to="/oncall?from=reliability" class="btn-secondary">{{ tUi("故障工作台") }}</router-link><button class="btn-primary" :disabled="busy || !ready || writeBlocked" @click="edit()">{{ tUi("添加应用目标") }}</button></div></div>
     <p v-if="error" class="alert-error" role="alert">{{ tUi(error) }}<button class="text-link ml-2" :disabled="busy || loading" @click="verify">{{ tUi("刷新数据") }}</button></p>
     <p v-if="loaded && !ready" class="text-sm text-status-warn" role="status">{{ tUi("当前为上次读取的目标；重新读取并核对后才能继续操作。") }}</p>
     <p v-if="notice" class="text-sm text-status-ok" role="status">{{ tUi(notice) }}</p>
-    <nav class="flex flex-wrap gap-2" :aria-label='tUi("可靠性功能")'><button v-for="item in tabs" :key="item.key" class="btn-secondary" :class="{ 'border-emerald-500 text-emerald-300': tab === item.key }" :aria-current="tab === item.key ? 'page' : undefined" @click="router.replace({ query: { ...route.query, tab: item.key } })">{{ tUi(item.label) }}</button></nav>
-    <ApplicationOnboarding :operation-id="operationId" v-if="tab === 'onboarding'" />
-    <ReliabilityReleases :operation-id="operationId" v-else-if="tab === 'releases'" :profiles="profiles" />
-    <ReliabilityBusiness :operation-id="operationId" v-else-if="tab === 'business'" />
-    <ReliabilityTelemetry v-else-if="tab === 'telemetry'" />
+    <nav class="flex flex-wrap gap-2" :aria-label='tUi("可靠性功能")'><button v-for="item in tabs" :key="item.key" class="btn-secondary" :class="{ 'border-emerald-500 text-emerald-300': tab === item.key }" :aria-current="tab === item.key ? 'page' : undefined" @click="router.replace(applicationLocation(item.key, scope))">{{ tUi(item.label) }}</button></nav>
+    <div v-if="scope" class="flex flex-wrap items-center gap-3 text-sm" role="status"><span>{{ tUi('当前应用范围') }}：{{ scope.projectId }} · {{ scope.hostId }}</span><router-link class="text-link" :to="applicationLocation('journey', scope)">{{ tUi('查看应用进度') }}</router-link><router-link class="text-link" :to="applicationLocation(tab)">{{ tUi('查看全部应用') }}</router-link><span v-if="['platform', 'evaluations', 'reports'].includes(tab)" class="text-surface-400">{{ tUi('此页展示平台全局信息') }}</span></div>
+    <ApplicationJourney v-if="tab === 'journey'" :scope="scope" />
+    <ApplicationOnboarding :key="panelKey" :scope="scope" :operation-id="operationId" v-else-if="tab === 'onboarding'" />
+    <ReliabilityReleases :key="panelKey" :scope="scope" :operation-id="operationId" v-else-if="tab === 'releases'" :profiles="visibleProfiles" />
+    <ReliabilityBusiness :key="panelKey" :scope="scope" :operation-id="operationId" v-else-if="tab === 'business'" />
+    <ReliabilityTelemetry :key="panelKey" :scope="scope" v-else-if="tab === 'telemetry'" />
     <ReliabilityEvaluations v-else-if="tab === 'evaluations'" />
-    <ReliabilityHealth v-else-if="['platform', 'alerts'].includes(tab)" :key="tab" :tab="tab" :profiles="profiles" />
-    <ReliabilityOperations :operation-id="operationId" v-else-if="tab !== 'targets'" :tab="tab" :profiles="profiles" />
+    <ReliabilityHealth v-else-if="['platform', 'alerts'].includes(tab)" :key="panelKey" :scope="scope" :tab="tab" :profiles="visibleProfiles" />
+    <ReliabilityOperations :key="panelKey" :scope="scope" :operation-id="operationId" v-else-if="tab !== 'targets'" :tab="tab" :profiles="visibleProfiles" />
     <template v-else>
-    <section class="section-panel p-4" :aria-label='tUi("最近 30 天处置效果")'>
+    <section v-if="!scope" class="section-panel p-4" :aria-label='tUi("最近 30 天处置效果")'>
       <h2 class="text-sm font-semibold">{{ tUi("最近 30 天处置效果") }}</h2>
       <div class="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-4"><div v-for="item in metrics" :key="item.label"><p class="text-xs text-surface-400">{{ tUi(item.label) }}</p><strong class="mt-1 block text-xl tabular-nums">{{ item.value }}</strong></div></div>
       <p class="mt-3 text-xs leading-5 text-surface-400">{{ tUi("{0} 个恢复样本 · 自动派发 {1} 次 · 人工派发 {2} 次 · 结果未知 {3} 次。恢复率包含当前未恢复事件；命令完成不等于恢复。", [insights.recoverySamples ?? 0, insights.automaticDispatches ?? 0, insights.manualDispatches ?? 0, insights.effectOutcomes?.outcome_unknown ?? 0]) }}</p>
     </section>
     <div v-if="loading && !loaded" class="p-6 text-surface-400">{{ tUi("正在读取可靠性目标…") }}</div>
-    <EmptyState v-else-if="ready && !profiles.length" icon="Activity" :title='tUi("添加第一个应用目标")' :description='tUi("选择已纳管的服务和健康检查地址，先观察，再决定是否授权自动修复。")' />
+    <EmptyState v-else-if="ready && !visibleProfiles.length" icon="Activity" :title='tUi("添加第一个应用目标")' :description='tUi("选择已纳管的服务和健康检查地址，先观察，再决定是否授权自动修复。")' />
     <div class="grid gap-4 xl:grid-cols-2">
-      <section v-for="profile in profiles" :key="profile.id" class="section-panel min-w-0 p-4 sm:p-5" :aria-label="profile.projectName + ' / ' + profile.serviceName">
-        <div class="flex flex-wrap items-start justify-between gap-2"><div class="min-w-0"><p class="text-xs text-surface-400">{{ tUi("{0} · 版本 {1}", [profile.hostId, profile.version]) }}</p><h2 class="mt-1 break-words text-lg font-semibold">{{ profile.projectName }} / {{ profile.serviceName }}</h2></div><span class="status-badge" :class="probeTone(profile)">{{ tUi(probeLabel(profile)) }}</span></div>
+      <section v-for="profile in visibleProfiles" :key="profile.id" class="section-panel min-w-0 p-4 sm:p-5" :aria-label="profile.projectName + ' / ' + profile.serviceName">
+        <div class="flex flex-wrap items-start justify-between gap-2"><div class="min-w-0"><p class="text-xs text-surface-400">{{ tUi("{0} · 版本 {1}", [profile.hostId, profile.version]) }}</p><h2 class="mt-1 break-words text-lg font-semibold">{{ profile.projectName }} / {{ profile.serviceName }}</h2><router-link class="text-link text-xs" :to="applicationLocation('journey', profile)">{{ tUi("查看应用进度") }}</router-link></div><span class="status-badge" :class="probeTone(profile)">{{ tUi(probeLabel(profile)) }}</span></div>
         <p class="mt-3 break-all font-mono text-xs text-surface-400">{{ profile.config.url }}</p>
         <p class="mt-2 text-xs text-surface-400">{{ tUi("目标 {0}% · {1} 天窗口 · HTTP {2} · {3} ms 内响应", [profile.config.targetPercent, profile.config.windowDays, profile.config.expectedStatus, profile.config.maxLatencyMs]) }}</p>
         <dl class="mt-4 grid grid-cols-2 gap-3 text-sm"><div><dt class="text-xs text-surface-400">{{ tUi("已观测可用率") }}</dt><dd class="mt-1">{{ percent(profile.statistics.observedAvailabilityPercent) }}</dd></div><div><dt class="text-xs text-surface-400">{{ tUi("观测覆盖率") }}</dt><dd class="mt-1">{{ percent(profile.statistics.coveragePercent) }}</dd></div><div><dt class="text-xs text-surface-400">{{ tUi("剩余错误预算（含缺测）") }}</dt><dd class="mt-1" :class="profile.statistics.budgetRemainingMs < 0 ? 'text-status-warn' : 'text-status-ok'">{{ duration(profile.statistics.budgetRemainingMs) }}</dd></div><div><dt class="text-xs text-surface-400">{{ tUi("最近观测") }}</dt><dd class="mt-1">{{ time(profile.latest?.at) }}</dd></div></dl>
@@ -70,6 +72,9 @@ import ReliabilityEvaluations from '../components/ReliabilityEvaluations.vue';
 import ReliabilityTelemetry from '../components/ReliabilityTelemetry.vue';
 import ReliabilityBusiness from '../components/ReliabilityBusiness.vue';
 import ReliabilityReleases from '../components/ReliabilityReleases.vue';
+import ApplicationJourney from '../components/ApplicationJourney.vue';
+import { applicationScope, applicationLocation, matchesApplication } from '../lib/application-scope.js';
+import { useAgentPageContext } from '../composables/useAgentPageContext.js';
 import ApplicationOnboarding from '../components/ApplicationOnboarding.vue';
 import { api } from '../api/client.js';
 import { onAuthEpochChange } from '../lib/auth-context.js';
@@ -78,9 +83,13 @@ import BaseModal from '../components/common/BaseModal.vue';
 import ConfirmDialog from '../components/common/ConfirmDialog.vue';
 import EmptyState from '../components/common/EmptyState.vue';
 const route = useRoute(), router = useRouter();
-const tabs = [{ key: 'onboarding', label: '接入向导' }, { key: 'targets', label: '应用目标' }, { key: 'releases', label: '应用发布' }, { key: 'changes', label: '单服务变更' }, { key: 'business', label: '业务恢复' }, { key: 'recovery', label: '恢复演练' }, { key: 'alerts', label: '可靠性告警' }, { key: 'platform', label: '平台健康' }, { key: 'telemetry', label: '遥测接入' }, { key: 'evaluations', label: '诊断评测' }, { key: 'reports', label: '效果复盘' }];
+const tabs = [{ key: 'journey', label: '应用进度' }, { key: 'onboarding', label: '接入向导' }, { key: 'targets', label: '应用目标' }, { key: 'releases', label: '应用发布' }, { key: 'changes', label: '单服务变更' }, { key: 'business', label: '业务恢复' }, { key: 'recovery', label: '恢复演练' }, { key: 'alerts', label: '可靠性告警' }, { key: 'platform', label: '平台健康' }, { key: 'telemetry', label: '遥测接入' }, { key: 'evaluations', label: '诊断评测' }, { key: 'reports', label: '效果复盘' }];
 const tab = computed(() => tabs.some(item => item.key === route.query.tab) ? route.query.tab : 'targets');
 const operationId = computed(() => typeof route.query.operationId === 'string' ? route.query.operationId : '');
+const scope = computed(() => applicationScope(route.query));
+const identity = ref(0);
+const panelKey = computed(() => JSON.stringify([identity.value, tab.value, scope.value]));
+const visibleProfiles = computed(() => profiles.value.filter(row => matchesApplication(row, scope.value)));
 const archiveTarget = ref(null);
 const profiles = ref([]), targets = ref([]), insights = ref({}), error = ref(''), notice = ref(''), formError = ref('');
 const ready = ref(false), targetsReady = ref(false), writeBlocked = ref(false);
@@ -139,7 +148,8 @@ async function edit(profile) {
       const result = await api.getSreTargets(targetsController.signal);
       if (!active || context !== contextVersion || draft.value !== current) return;
       if (!Array.isArray(result?.targets)) throw new Error('项目目录响应不完整');
-      targets.value = result.targets; targetsReady.value = true;
+      targets.value = result.targets.filter(row => matchesApplication(row, scope.value)); targetsReady.value = true;
+      if (scope.value && targets.value.length === 1) { targetKey.value = targets.value[0].hostId + ':' + targets.value[0].projectId; chooseProject(); }
     } catch (cause) { if (active && context === contextVersion && draft.value === current) formError.value = cause.message || '项目读取失败'; }
   }
 }
@@ -192,7 +202,8 @@ function clearContext() {
 }
 function start() { if (active || disposed) return; active = true; void load(); timer = setInterval(() => void load(), 15000); }
 function stop() { active = false; clearInterval(timer); clearContext(); }
-const stopAuth = onAuthEpochChange(() => { clearContext(); const context = contextVersion; void nextTick(() => { if (active && context === contextVersion) void load(); }); });
-watch(tab, () => { clearEditors(); if (busy.value) { contextVersion++; ready.value = false; } });
+const stopAuth = onAuthEpochChange(() => { identity.value++; clearContext(); const context = contextVersion; void nextTick(() => { if (active && context === contextVersion) void load(); }); });
+watch(() => JSON.stringify([tab.value, scope.value]), () => { clearEditors(); if (busy.value) { contextVersion++; ready.value = false; } });
+useAgentPageContext(() => ({ page: '应用可靠性', ...(scope.value || {}), summary: tabs.find(item => item.key === tab.value)?.label, state: JSON.stringify({ tab: tab.value, hostId: scope.value?.hostId, projectId: scope.value?.projectId }) }));
 onMounted(start); onActivated(start); onDeactivated(stop); onBeforeUnmount(() => { disposed = true; stop(); stopAuth(); });
 </script>
