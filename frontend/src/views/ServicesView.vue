@@ -294,7 +294,7 @@ function groupOpen(group) { return !!searchQuery.value || group.projects.some(p 
 const visibleManagedProjects = computed(() => visibleProjects.value.filter((project) => project.managed));
 const selectedProjects = computed(() => store.projects.filter((project) => selectedIds.value.includes(project.id) && project.managed));
 useAgentPageContext(() => {
-  const expanded = visibleProjects.value.filter(project => expandedIds.value.has(project.id) || !!searchQuery.value);
+  const expanded = groupedProjects.value.filter(groupOpen).flatMap(group => group.projects).filter(project => expandedIds.value.has(project.id) || !!searchQuery.value);
   const project = expanded.length === 1 ? expanded[0] : null;
   const selection = project && serviceScopes.value[project.id];
   const service = selection?.hostId === project?.hostId ? selection : {};

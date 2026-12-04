@@ -1,5 +1,5 @@
 /* eslint-disable vue/one-component-per-file -- Mount a cached page inside its lifecycle test host. */
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { defineComponent, ref, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import { useAgentPageContext } from '../src/composables/useAgentPageContext.js';
@@ -29,6 +29,22 @@ it('失活不再发布，重新激活只使用当前状态', async () => {
   expect(agent.context.value.projectId).not.toBe('hidden');
   agent.openAgent(); expect(agent.context.value.projectId).not.toBe('stale-dom');
   shown.value = true; await nextTick(); expect(agent.context.value.projectId).toBe('hidden');
+});
+it('挂载后才读取页面依赖，失活期间不读取，重新激活读取最新值', async () => {
+  window.location.hash = '#/services';
+  const shown = ref(true), target = ref('first'), read = vi.fn();
+  const Page = defineComponent({
+    setup() {
+      useAgentPageContext(() => { read(); return { projectId: initialized.value }; });
+      const initialized = target;
+      expect(read).not.toHaveBeenCalled();
+    }, template: '<div />',
+  });
+  wrapper = mount(defineComponent({ components: { Page }, setup: () => ({ shown }), template: '<KeepAlive><Page v-if="shown" /></KeepAlive>' }));
+  agent.openAgent(); expect(agent.context.value.projectId).toBe('first');
+  shown.value = false; await nextTick(); read.mockClear();
+  target.value = 'second'; await nextTick(); expect(read).not.toHaveBeenCalled();
+  shown.value = true; await nextTick(); expect(agent.context.value.projectId).toBe('second');
 });
 it('账号或节点变化立即清除旧上下文，新读取之后才恢复', async () => {
   const target = ref({ hostId: 'a', projectId: 'old' }); render(target);
