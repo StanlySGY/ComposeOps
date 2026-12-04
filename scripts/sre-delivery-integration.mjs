@@ -53,7 +53,7 @@ try {
     { action: 'wait', wait_for: 'select:has(option[value=\'' + JSON.stringify(['local', project.id]) + '\'])' },
     { action: 'eval', js: `() => { const el = document.querySelector('.reliability-view select'); el.value = ${JSON.stringify(JSON.stringify(['local', project.id]))}; el.dispatchEvent(new Event('change', { bubbles: true })); }` },
     { action: 'wait', wait_for: 'section[aria-label="应用进度"] article[aria-label="健康目标"] a' },
-    { action: 'assert', text: projectName },
+    { action: 'assert', text: name },
     { action: 'click', selector: 'article[aria-label="健康目标"] a' },
     { action: 'wait', wait_for: 'button:has-text("编辑目标")' },
     { action: 'assert', js: `() => new URLSearchParams(location.hash.split('?')[1]).get('projectId') === ${JSON.stringify(project.id)}` },
