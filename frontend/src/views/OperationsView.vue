@@ -25,7 +25,7 @@
       </div>
       <div class="toolbar-panel">
         <label class="search-field"><Search class="h-4 w-4" /><input v-model="query" :aria-label='tUi("搜索项目、操作或详情")' :placeholder='tUi("搜索项目、操作或详情")' /></label>
-        <select v-model="statusFilter" class="input sm:w-36" :aria-label='tUi("筛选操作记录结果")'><option value="all">{{ tUi("全部结果") }}</option><option value="success">{{ tUi("成功") }}</option><option value="failed">{{ tUi("失败") }}</option></select>
+        <select v-model="statusFilter" class="input sm:w-36" :aria-label='tUi("筛选操作记录结果")'><option value="all">{{ tUi("全部结果") }}</option><option value="success">{{ tUi("成功") }}</option><option value="failed">{{ tUi("失败") }}</option><option value="outcome_unknown">{{ tUi("结果待核对") }}</option></select>
         <span class="ml-auto whitespace-nowrap text-muted">{{ tUi("{0} 条记录", [filteredOperations.length]) }}</span>
       </div>
       <div v-if="error" class="alert-error mb-3 flex items-center justify-between gap-3" role="alert"><span>{{ tUi(error) }}</span><button class="btn-secondary btn-sm" @click="load">{{ tUi("重试") }}</button></div>
@@ -37,7 +37,7 @@
               <td class="whitespace-nowrap font-mono tabular-nums">{{ formatTime(item.createdAt) }}</td>
               <td><span class="ops-project">{{ item.projectName || tUi("系统") }}</span></td>
               <td><span class="ops-action">{{ tUi(actionLabel(item.action)) }}</span><span class="ml-2 hidden font-mono text-[10px] text-surface-400 xl:inline">{{ item.action }}</span></td>
-              <td><span class="ops-status" :class="item.status === 'success' ? 'ops-status-ok' : 'ops-status-fail'"><span class="h-1.5 w-1.5 rounded-full" :class="item.status === 'success' ? 'bg-status-ok' : 'bg-status-error'"></span>{{ item.status === 'success' ? tUi("成功") : tUi("失败") }}</span></td>
+              <td><span class="ops-status" :class="item.status === 'success' ? 'ops-status-ok' : item.status === 'outcome_unknown' ? 'text-status-warn' : 'ops-status-fail'"><span class="h-1.5 w-1.5 rounded-full" :class="item.status === 'success' ? 'bg-status-ok' : item.status === 'outcome_unknown' ? 'bg-status-warn' : 'bg-status-error'"></span>{{ item.status === 'success' ? tUi("成功") : item.status === 'outcome_unknown' ? tUi("结果待核对") : tUi("失败") }}</span></td>
               <td><button v-if="item.detail" class="icon-btn" :title='tUi("查看输出")' :aria-label='tUi("查看操作输出")' @click="selectedOperation = item"><Eye class="h-4 w-4" /></button></td>
             </tr>
             <tr v-if="!filteredOperations.length"><td colspan="5"><EmptyState compact :icon="operations.length ? 'Search' : 'History'" :title="operations.length ? tUi(&quot;没有匹配的操作记录&quot;) : tUi(&quot;暂无操作记录&quot;)" :description="operations.length ? tUi(&quot;调整筛选条件后重试&quot;) : tUi(&quot;执行 Compose 操作后会自动记录审计日志&quot;)" /></td></tr>
@@ -84,7 +84,7 @@
     </section>
 
     <BaseModal :show="!!selectedOperation" :title="tUi(selectedOperation ? actionLabel(selectedOperation.action) : '')" @close="selectedOperation = null">
-      <div v-if="selectedOperation" class="mb-4 flex flex-wrap items-center gap-2 text-xs text-surface-400"><span>{{ selectedOperation.projectName || tUi("全局操作") }}</span><span>·</span><time>{{ formatTime(selectedOperation.createdAt) }}</time><span class="ml-auto" :class="selectedOperation.status === 'success' ? 'text-status-ok' : 'text-status-error'">{{ selectedOperation.status === 'success' ? tUi("成功") : tUi("失败") }}</span></div>
+      <div v-if="selectedOperation" class="mb-4 flex flex-wrap items-center gap-2 text-xs text-surface-400"><span>{{ selectedOperation.projectName || tUi("全局操作") }}</span><span>·</span><time>{{ formatTime(selectedOperation.createdAt) }}</time><span class="ml-auto" :class="selectedOperation.status === 'success' ? 'text-status-ok' : selectedOperation.status === 'outcome_unknown' ? 'text-status-warn' : 'text-status-error'">{{ selectedOperation.status === 'success' ? tUi("成功") : selectedOperation.status === 'outcome_unknown' ? tUi("结果待核对") : tUi("失败") }}</span></div>
       <pre v-if="selectedOperation" class="terminal-output max-h-[70vh] min-h-48">{{ selectedOperation.detail }}</pre>
     </BaseModal>
 

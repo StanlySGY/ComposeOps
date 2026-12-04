@@ -7,15 +7,23 @@ import path from 'node:path';
 const root = await mkdtemp(path.join(os.tmpdir(), 'image-operation-'));
 process.env.DB_PATH = path.join(root, 'state.db');
 const cli = path.join(root, 'compose.mjs');
-await writeFile(cli, `import { appendFileSync, readFileSync } from 'node:fs';
+await writeFile(cli, `import { appendFileSync, readFileSync, existsSync } from 'node:fs';
 const args=process.argv.slice(2), file=args[args.indexOf('-f')+1];
 if(args.includes('config')) console.log(readFileSync(file,'utf8'));
-else { appendFileSync(file+'.calls',JSON.stringify(args)+'\\n'); console.log('compose command'); }
+else {
+ appendFileSync(file+'.calls',JSON.stringify(args)+'\\n');
+ const fault=existsSync(file+'.fault') ? JSON.parse(readFileSync(file+'.fault','utf8')) : null;
+ if(fault && args.includes(fault.stage)) {
+  if(fault.signal) process.kill(process.pid, fault.signal);
+  else process.exit(fault.code);
+ }
+ console.log('compose command');
+}
 `);
 process.env.COMPOSE_BIN = `${process.execPath} ${cli}`;
 const { getActivityDocker } = await import('../src/services/docker-hosts.js');
-const { setProjectPreference } = await import('../src/lib/db.js');
-const { upgradeProject, clearImageUpdateCache } = await import('../src/services/image-updater.js');
+const { setProjectPreference, addComposeBackupBatch } = await import('../src/lib/db.js');
+const { upgradeProject, rollbackProject, clearImageUpdateCache } = await import('../src/services/image-updater.js');
 const { withProjectOperationLock } = await import('../src/services/project-operation-lock.js');
 const imageId = 'sha256:' + 'a'.repeat(64), remoteId = 'sha256:' + 'b'.repeat(64);
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
@@ -89,4 +97,37 @@ test('成功升级只返回备份文件身份，配置内容不会混入终帧',
   assert.deepEqual(result.backups, [{ file: project.composeFiles[0] }]);
   assert.doesNotMatch(JSON.stringify(result), /registry\.example\.com|"content"/);
 });
+
+for (const stage of ['pull', 'up']) {
+  for (const code of [null, 124, 137, 143, 1]) {
+    test(`升级 ${stage} 退出 ${code} 保留未知状态且不继续后续命令`, async t => {
+      const { project, request, file } = await fixture(t);
+      request.mock.mockImplementation(async () => Response.json({ config: { digest: remoteId } }));
+      await writeFile(file + '.fault', JSON.stringify({ stage, ...(code === null ? { signal: 'SIGTERM' } : { code }) }));
+      const result = await upgradeProject(project, { services: ['app'] });
+      assert.equal(result.code, code);
+      assert.equal(result.ok, false);
+      assert.equal(result.outcomeUnknown, code !== 1);
+      assert.equal(result.phase, stage);
+      assert.equal(result.upgraded, false);
+      if (code !== 1) assert.match(result.message, /结果未确认/);
+      const calls = (await readFile(file + '.calls', 'utf8')).trim().split('\n').map(JSON.parse);
+      assert.equal(calls.length, stage === 'pull' ? 1 : 2);
+      assert.equal(calls.at(-1).includes(stage), true);
+    });
+  }
+}
+test('配置回滚命令被信号终止保留空退出码和未知重建结果', async t => {
+  const { project, file } = await fixture(t);
+  addComposeBackupBatch(project.id, [{ filePath: file, content: await readFile(file, 'utf8') }], 'upgrade:test');
+  await writeFile(file + '.fault', JSON.stringify({ stage: 'up', signal: 'SIGTERM' }));
+  const result = await rollbackProject(project);
+  assert.equal(result.code, null);
+  assert.equal(result.ok, false);
+  assert.equal(result.restored, 1);
+  assert.equal(result.outcomeUnknown, true);
+  assert.equal(result.phase, 'up');
+  assert.match(result.message, /结果未确认/);
+});
+
 test.after(async () => { (await import('../src/lib/db.js')).default.close(); await rm(root, { recursive: true, force: true }); });

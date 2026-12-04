@@ -212,3 +212,19 @@ describe('operation details and job subscription lifecycle', () => {
     expect(api.streamJobUpdates).not.toHaveBeenCalled();
   });
 });
+
+it('未知操作历史可筛选，列表和详情均保留待核对状态', async () => {
+  api.getOperations.mockResolvedValue({ operations: [
+    { id: 'unknown', projectName: 'app-unknown', action: 'images.rollback', status: 'outcome_unknown', detail: '配置已恢复，重建结果未确认' },
+    { id: 'failed', projectName: 'app-failed', action: 'images.rollback', status: 'failed' },
+  ] });
+  await mountView();
+  await wrapper.get('[aria-label="筛选操作记录结果"]').setValue('outcome_unknown');
+  const rows = wrapper.get('#operations-panel-records tbody');
+  expect(rows.text()).toContain('app-unknown');
+  expect(rows.text()).toContain('结果待核对');
+  expect(rows.text()).not.toContain('app-failed');
+  await rows.get('[aria-label="查看操作输出"]').trigger('click');
+  expect(wrapper.get('[role="dialog"]').text()).toContain('结果待核对');
+  expect(wrapper.get('[role="dialog"]').text()).not.toContain('失败');
+});

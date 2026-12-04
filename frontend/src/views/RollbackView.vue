@@ -438,19 +438,21 @@ async function doRollbackUpgrade(project) {
   const controller = rollbackController = new AbortController();
   try {
     let exitCode = null;
-    let streamReportedError = false, confirmed = false;
+    let streamReportedError = false, confirmed = false, outcomeUnknown = false;
     await api.streamRollback(project.id, (frame) => {
       if (!currentContext(context)) return;
       if (frame.type === 'stdout' || frame.type === 'stderr') output.value.text = appendOperationOutput(output.value.text, frame.data);
       else if (frame.type === 'error') { streamReportedError = true; output.value.text += `\n[错误] ${frame.data}`; }
       else if (frame.type === 'exit' && Number.isInteger(frame.data?.code)) { exitCode = frame.data.code; output.value.text += `\n[退出码 ${frame.data.code}]`; }
       else if (frame.type === 'result') {
-        confirmed = frame.data?.ok === true;
-        if (frame.data?.ok === false) { streamReportedError = true; output.value.text += `\n[失败] ${frame.data.message || '配置恢复未成功完成'}`; }
+        outcomeUnknown ||= frame.data?.outcomeUnknown === true;
+        confirmed = !outcomeUnknown && frame.data?.ok === true;
+        if (frame.data?.ok === false || outcomeUnknown) { streamReportedError = true; output.value.text += `\n[${outcomeUnknown ? '结果未确认' : '失败'}] ${frame.data.message || '配置恢复未成功完成'}`; }
       }
       output.value.text = boundOperationOutput(output.value.text);
     }, controller.signal);
     if (!currentContext(context)) return;
+    if (outcomeUnknown) { output.value.status = 'unknown'; return; }
     if (streamReportedError || exitCode !== 0 || !confirmed) {
       output.value.status = streamReportedError || (exitCode !== null && exitCode !== 0) ? 'failed' : 'unknown';
       if (output.value.status === 'unknown') output.value.text += exitCode === null

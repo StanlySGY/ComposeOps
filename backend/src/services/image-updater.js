@@ -7,6 +7,7 @@ import { getProjectDocker, assertProjectHostUnchanged } from './docker-hosts.js'
 import { withRunner, withReadOnlyRunner, readArchiveFile, replaceWorkspaceComposeFile, execInRunner } from './compose-workspace.js';
 import { withProjectOperationLock } from './project-operation-lock.js';
 import { verifyImageUpgradeHealth } from './image-upgrade-health.js';
+import { isUncertainDeploymentExit } from './deployment-outcomes.js';
 
 import { fetchRemoteDescription, imageCheckSettings, registryError } from './image-registry.js';
 export { fetchRemoteDigest } from './image-registry.js';
@@ -434,12 +435,24 @@ export async function upgradeProject(project, options = {}) {
 
 async function runImageComposeStep(project, args, { onOutput = () => {}, onChild = () => {}, signal } = {}) {
   assertImageOperationAllowed(project, signal);
-  if (project.mounted) return runStep(spawnComposeCommand(project, args), onOutput, onChild, signal);
-  const { runWorkspaceComposeArgs } = await import('./compose-workspace.js');
-  return runWorkspaceComposeArgs(project, args, onOutput, {
-    signal, onExec: onChild, timeoutMs: 15 * 60_000,
-    beforeExecute: () => assertImageOperationAllowed(project, signal),
-  });
+  let started = false;
+  const observeChild = child => {
+    started = project.mounted ? Number.isInteger(child.pid) : true;
+    onChild(child);
+  };
+  try {
+    if (project.mounted) return await runStep(spawnComposeCommand(project, args), onOutput, observeChild, signal);
+    const { runWorkspaceComposeArgs } = await import('./compose-workspace.js');
+    return await runWorkspaceComposeArgs(project, args, onOutput, {
+      signal, onExec: observeChild, timeoutMs: 15 * 60_000,
+      beforeExecute: () => { assertImageOperationAllowed(project, signal); started = true; },
+    });
+  } catch (error) {
+    throw Object.assign(new Error(error.message, { cause: error }), {
+      name: error.name, statusCode: error.statusCode, code: error.code,
+      outcomeUnknown: error.outcomeUnknown === true || (started && error.outcomeUnknown !== false), phase: args[0],
+    });
+  }
 }
 
 async function upgradeProjectLocked(project, options) {
@@ -461,10 +474,12 @@ async function upgradeProjectLocked(project, options) {
   try {
     let code = await runImageComposeStep(project, ['pull', ...selected], options);
     signal?.throwIfAborted();
-    if (code !== 0) return { ok: false, code, upgraded: false, degraded: true, rollbackAvailable: true, backups, message: '镜像拉取失败，未执行容器重建' };
+    if (code !== 0) return { ok: false, code, phase: 'pull', outcomeUnknown: isUncertainDeploymentExit(code), upgraded: false, degraded: true, rollbackAvailable: true, backups,
+      message: isUncertainDeploymentExit(code) ? '镜像拉取结果未确认，未继续容器重建；请核对实际状态，避免重复提交。' : '镜像拉取失败，未执行容器重建' };
     code = await runImageComposeStep(project, ['up', '-d', '--no-deps', ...selected], options);
     signal?.throwIfAborted();
-    if (code !== 0) return { ok: false, code, upgraded: false, degraded: true, rollbackAvailable: true, backups, message: '容器重建未成功完成，请核对实际运行状态' };
+    if (code !== 0) return { ok: false, code, phase: 'up', outcomeUnknown: isUncertainDeploymentExit(code), upgraded: false, degraded: true, rollbackAvailable: true, backups,
+      message: isUncertainDeploymentExit(code) ? '容器重建结果未确认，请核对实际运行状态，避免重复提交。' : '容器重建未成功完成，请核对实际运行状态' };
     const health = await verifyImageUpgradeHealth(project, selected, { signal, expectedCounts });
     addOperation({
       projectId: project.id, projectName: project.projectName, action: 'images.upgrade',
@@ -497,7 +512,7 @@ function runStep(child, onOutput, onChild, signal) {
     child.once('close', code => {
       clearTimeout(timeout); clearTimeout(killTimer); signal?.removeEventListener('abort', stop);
       const failure = signal?.aborted ? signal.reason : error;
-      failure ? reject(failure) : resolve(code ?? 1);
+      failure ? reject(failure) : resolve(code ?? null);
     });
     signal?.addEventListener('abort', stop, { once: true });
     try { onChild(child); } catch (failure) { error = failure; stop(); }
@@ -664,6 +679,8 @@ async function rollbackProjectLocked(project, options = {}) {
   const code = await runImageComposeStep(project, ['up', '-d', '--force-recreate'], options);
   signal?.throwIfAborted();
   cache.delete(project.id);
-  addOperation({ projectId: project.id, projectName: project.projectName, action: 'images.rollback', status: code === 0 ? 'success' : 'failed', detail: '已恢复 ' + restored + ' 个 Compose 配置文件；不保证回退浮动 tag 对应的镜像版本' });
-  return { ok: code === 0, code, restored };
+  const outcomeUnknown = isUncertainDeploymentExit(code);
+  const message = outcomeUnknown ? '配置文件已恢复，容器重建结果未确认；请核对实际运行状态，避免重复提交。' : '';
+  addOperation({ projectId: project.id, projectName: project.projectName, action: 'images.rollback', status: outcomeUnknown ? 'outcome_unknown' : code === 0 ? 'success' : 'failed', detail: '已恢复 ' + restored + ' 个 Compose 配置文件；不保证回退浮动 tag 对应的镜像版本' + (message ? '；' + message : '') });
+  return { ok: code === 0, code, restored, phase: 'up', outcomeUnknown, message };
 }

@@ -293,3 +293,17 @@ it('旧节点操作 finally 不得结束新节点正在执行的恢复', async (
   expect(wrapper.find('.page-shell').attributes('aria-busy')).toBe('false');
   expect(wrapper.get('[aria-label="回滚执行输出"]').text()).toContain('已恢复所选备份');
 });
+
+it.each([null, 0, 124, 137, 143])('配置已恢复但重建未知 %s 不显示回滚失败或完成', code => {
+  streamRollback.mockImplementationOnce(async (_id, onFrame) => {
+    onFrame({ type: 'exit', data: { code } });
+    onFrame({ type: 'result', data: { ok: false, outcomeUnknown: true, message: '配置已恢复，容器重建结果未确认，请勿重复提交' } });
+  });
+  return (async () => {
+    wrapper = mountView(); await flushPromises();
+    await wrapper.findAll('button').find(button => button.text().includes('恢复升级前配置')).trigger('click');
+    await wrapper.get('.confirm-stub button').trigger('click'); await flushPromises();
+    expect(wrapper.get('[role="status"][aria-live="polite"]').text()).toBe('回滚结果未确认');
+    expect(wrapper.get('[aria-label="回滚执行输出"]').text()).toContain('请勿重复提交');
+  })();
+});

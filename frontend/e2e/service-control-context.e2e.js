@@ -120,3 +120,27 @@ test('普通操作连接中断不虚构退出码', async ({ page }) => {
   await expect(drawer.getByLabel('命令退出状态')).toHaveCount(0);
   await expect(drawer).not.toContainText('[退出码 1]');
 });
+
+for (const code of [null, 143]) test(`镜像升级结果未知 ${code} 保留核对提示且后续操作状态独立`, async ({ page }) => {
+  await install(page); await startControl(page, 'upgrade');
+  await expect.poll(() => page.evaluate(() => window.controlContext.requests.length)).toBe(1);
+  await page.evaluate(code => {
+    const controller = window.controlContext.controllers[0];
+    for (const frame of [{ type: 'exit', data: { code } }, { type: 'result', data: { ok: false, outcomeUnknown: true, phase: 'up', message: '容器重建结果未确认，请勿重复提交' } }]) {
+      controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(frame)}\n\n`));
+    }
+    controller.close();
+  }, code);
+  const drawer = page.getByRole('dialog', { name: /操作输出/ });
+  await expect(drawer.locator('.operation-result')).toHaveAttribute('data-state', 'unknown');
+  await expect(drawer.locator('.operation-result')).toContainText('请勿重复提交');
+  if (code !== null) await expect(drawer.getByLabel('命令退出状态')).toContainText(String(code));
+  await drawer.getByRole('button', { name: '关闭输出面板' }).click();
+  await expect(page.locator('.operation-receipt')).toHaveAttribute('data-state', 'unknown');
+  expect(await page.evaluate(() => window.controlContext.requests.length)).toBe(1);
+  // A separately confirmed action gets a fresh result state; no automatic retry.
+  await startControl(page, 'restart');
+  await expect.poll(() => page.evaluate(() => window.controlContext.requests.length)).toBe(2);
+  await page.evaluate(() => window.sendControl(1, 'NEW_DONE\n', true));
+  await expect(drawer.locator('.operation-result')).toHaveAttribute('data-state', 'success');
+});

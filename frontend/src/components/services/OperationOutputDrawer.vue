@@ -20,14 +20,14 @@
     <div v-if="receiptMessage" class="operation-result" role="status" aria-live="polite" data-state="unknown">
       <CircleHelp class="h-5 w-5 shrink-0" /><div><strong>{{ tUi("任务接收与状态待核对") }}</strong><p>{{ tUi(receiptMessage) }}</p><div class="flex flex-wrap gap-2 mt-2"><button class="btn-secondary btn-sm" :disabled="querying" @click="$emit('query')">{{ querying ? tUi("查询中…") : tUi("重新查询任务") }}</button><button v-if="canCloseReceipt" class="btn-ghost btn-sm" :disabled="querying" @click="$emit('close-receipt')">{{ tUi("关闭未接收请求") }}</button></div></div>
     </div>
-    <div v-else-if="!batchTasks.length" class="operation-result" role="status" aria-live="polite" :data-state="running ? 'running' : failed ? 'failed' : exitCode === 0 ? 'success' : 'unknown'">
-      <LoaderCircle v-if="running" class="h-5 w-5 animate-spin" /><CircleX v-else-if="failed" class="h-5 w-5" /><CircleCheck v-else-if="exitCode === 0" class="h-5 w-5" /><CircleHelp v-else class="h-5 w-5" />
-      <div><strong>{{ running ? tUi("正在执行") : failed ? tUi("执行失败") : exitCode === 0 ? tUi("命令执行成功") : tUi("尚未确认执行结果") }}</strong><p>{{ running ? tUi("输出会实时更新，关闭面板不会发送停止命令。") : failed ? (failureReason || tUi("查看下方输出定位原因，也可以交给 AI 分析。")) : exitCode === 0 ? tUi("命令退出码为 0；请继续确认容器状态与业务是否正常。") : tUi("没有收到退出码。请检查项目状态，避免重复提交操作。") }}</p></div>
+    <div v-else-if="!batchTasks.length" class="operation-result" role="status" aria-live="polite" :data-state="running ? 'running' : failed ? 'failed' : !outcomeUnknown && exitCode === 0 ? 'success' : 'unknown'">
+      <LoaderCircle v-if="running" class="h-5 w-5 animate-spin" /><CircleX v-else-if="failed" class="h-5 w-5" /><CircleCheck v-else-if="!outcomeUnknown && exitCode === 0" class="h-5 w-5" /><CircleHelp v-else class="h-5 w-5" />
+      <div><strong>{{ running ? tUi("正在执行") : failed ? tUi("执行失败") : !outcomeUnknown && exitCode === 0 ? tUi("命令执行成功") : tUi("尚未确认执行结果") }}</strong><p>{{ running ? tUi("输出会实时更新，关闭面板不会发送停止命令。") : failed ? (failureReason || tUi("查看下方输出定位原因，也可以交给 AI 分析。")) : !outcomeUnknown && exitCode === 0 ? tUi("命令退出码为 0；请继续确认容器状态与业务是否正常。") : (outcomeUnknown ? (failureReason || tUi("执行结果未确认，请核对实际状态，避免重复提交操作。")) : tUi("没有收到退出码。请检查项目状态，避免重复提交操作。")) }}</p></div>
     </div>
     <section v-if="!running && projectId" class="operation-verification" :data-verification="contextValid ? verification?.state : 'unknown'" :aria-label='tUi("执行后状态核对")' aria-live="polite">
       <div class="verification-heading"><span><ScanLine :size="14" />{{ tUi("执行后状态") }}</span><button v-if="contextValid && action !== 'pull'" class="btn-ghost btn-sm" :disabled="checking" @click="verify"><RefreshCw :size="13" :class="{ 'animate-spin': checking }" />{{ checking ? tUi("核对中") : tUi("重新核对") }}</button></div>
       <template v-if="!contextValid"><strong>{{ tUi("当前节点已切换") }}</strong><p>{{ tUi("请切回操作所属节点后核对结果，避免将其他节点的状态当成本次结果。") }}</p></template>
-      <template v-else-if="action === 'pull'"><strong>{{ exitCode === 0 && !failed ? tUi("镜像已拉取，尚未应用到容器") : tUi("请先确认镜像拉取结果") }}</strong><p>{{ tUi("拉取只下载镜像。检查配置后，再通过项目操作应用配置。") }}</p><button v-if="exitCode === 0 && !failed" class="btn-secondary btn-sm mt-3" @click="$emit('review')"><FileCode2 :size="14" />{{ tUi("检查配置") }}</button></template>
+      <template v-else-if="action === 'pull'"><strong>{{ !outcomeUnknown && exitCode === 0 && !failed ? tUi("镜像已拉取，尚未应用到容器") : tUi("请先确认镜像拉取结果") }}</strong><p>{{ tUi("拉取只下载镜像。检查配置后，再通过项目操作应用配置。") }}</p><button v-if="!outcomeUnknown && exitCode === 0 && !failed" class="btn-secondary btn-sm mt-3" @click="$emit('review')"><FileCode2 :size="14" />{{ tUi("检查配置") }}</button></template>
       <p v-else-if="checking" class="verification-loading"><LoaderCircle :size="15" class="animate-spin" />{{ tUi("正在读取最新容器状态…") }}</p>
       <template v-else-if="verification"><strong>{{ tUi(verification.title) }}</strong><p>{{ verification.detail }}</p><ul v-if="verification.containers.length" class="verification-containers"><li v-for="container in verification.containers" :key="container.id"><span>{{ container.name || container.id.slice(0, 12) }}</span><StatusBadge :status="container.state" :health="container.health" /></li></ul><small v-if="verification.checkedAt">{{ tUi("核对于 {0} · 当前扫描结果", [verification.checkedAt]) }}</small></template>
     </section>
@@ -65,6 +65,7 @@ const props = defineProps({
   exitCode: { type: Number, default: null },
   running: { type: Boolean, default: false },
   failureReason: { type: String, default: '' },
+  outcomeUnknown: { type: Boolean, default: false },
   receiptMessage: { type: String, default: '' },
   querying: { type: Boolean, default: false },
   canCloseReceipt: { type: Boolean, default: false },
@@ -109,6 +110,7 @@ onBeforeUnmount(() => {
 });
 
 const failed = computed(() => {
+  if (props.outcomeUnknown) return false;
   if (props.failureReason) return true;
   if (props.exitCode != null) return props.exitCode !== 0;
   return false;

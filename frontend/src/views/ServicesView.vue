@@ -15,7 +15,7 @@
       <p>{{ tUi(batchReceiptMessage) }}</p><code>{{ pendingReceipt.id }}</code>
       <div class="flex flex-wrap gap-2 mt-2"><button class="btn-secondary btn-sm" :disabled="batchSubmitting || sourceSubmitting || jobQuerying || receiptClosing" @click="retryJobRead">{{ jobQuerying ? tUi("查询中…") : tUi("重新查询任务") }}</button><button v-if="canCloseReceipt" class="btn-ghost btn-sm" :disabled="batchSubmitting || sourceSubmitting || jobQuerying || receiptClosing" @click="closeReceiptConfirmation = true">{{ tUi("关闭未接收请求") }}</button><router-link class="btn-ghost btn-sm" :to="{ path: '/events', query: { tab: 'operations', job: pendingReceipt.id } }">{{ tUi("查看后台任务") }}</router-link></div>
     </section>
-    <button v-if="output.action && !output.open" class="operation-receipt" :data-state="output.running ? 'running' : output.failureReason || (output.exitCode != null && output.exitCode !== 0) ? 'failed' : 'done'" @click="output.open = true">
+    <button v-if="output.action && !output.open" class="operation-receipt" :data-state="output.running ? 'running' : output.outcomeUnknown ? 'unknown' : output.failureReason || (output.exitCode != null && output.exitCode !== 0) ? 'failed' : 'done'" @click="output.open = true">
       <RefreshCw v-if="output.running" class="h-4 w-4 animate-spin" /><History v-else class="h-4 w-4" />
       <span><strong>{{ tUi(actionLabel(output.action)) }} · {{ output.name }}</strong><small>{{ output.running ? tUi("操作进行中，可重新打开查看输出") : tUi("上次操作记录 · 查看结果与状态核对") }}</small></span><span class="receipt-open">{{ tUi("查看输出") }}<ChevronRight :size="14" /></span>
     </button>
@@ -96,7 +96,7 @@
     </div>
     <ProjectGroupsModal :show="groupsOpen" :projects="store.projects" :selected-ids="selectedIds" :host-id="hosts.activeHostId" @close="groupsOpen = false" @changed="refresh" />
     <StandaloneContainersPanel :host-id="hosts.activeHostId" @refresh="refresh(true)" />
-    <OperationOutputDrawer v-if="output.open" :label="tUi(actionLabel(output.action))" :action="output.action" :context-valid="output.hostId === hosts.activeHostId" :name="output.name" :text="output.text" :project-id="output.projectId" :exit-code="output.exitCode" :failure-reason="output.failureReason" :running="output.running" :batch-tasks="batchTasks" :batch-progress="batchProgress" :completed-count="completedBatchTasks" :receipt-message="batchReceiptMessage" :querying="jobQuerying || batchSubmitting || sourceSubmitting || receiptClosing" :can-close-receipt="canCloseReceipt" @close-receipt="closeReceiptConfirmation = true" @query="retryJobRead" @close="closeOutput" @diagnose="openDiagnosisForOutput" @inspect="inspectOutputProject" @logs="openOutputTool('logs')" @review="openOutputTool('compose')" />
+    <OperationOutputDrawer v-if="output.open" :label="tUi(actionLabel(output.action))" :action="output.action" :context-valid="output.hostId === hosts.activeHostId" :name="output.name" :text="output.text" :project-id="output.projectId" :exit-code="output.exitCode" :failure-reason="output.failureReason" :outcome-unknown="output.outcomeUnknown" :running="output.running" :batch-tasks="batchTasks" :batch-progress="batchProgress" :completed-count="completedBatchTasks" :receipt-message="batchReceiptMessage" :querying="jobQuerying || batchSubmitting || sourceSubmitting || receiptClosing" :can-close-receipt="canCloseReceipt" @close-receipt="closeReceiptConfirmation = true" @query="retryJobRead" @close="closeOutput" @diagnose="openDiagnosisForOutput" @inspect="inspectOutputProject" @logs="openOutputTool('logs')" @review="openOutputTool('compose')" />
     <ProjectEnvModal v-if="envProject" :project="envProject" @close="closeEnv" @refresh="refresh" @apply="handleEnvApply" />
     <AIDiagnosisModal v-if="diagnosis" :open="!!diagnosis" :project-id="diagnosis.projectId" :project-name="diagnosis.projectName" :container-id="diagnosis.containerId" :raw-logs="diagnosis.rawLogs" :env-keys="diagnosis.envKeys" :failed-command="diagnosis.failedCommand" :exit-code="diagnosis.exitCode" :env-editable="diagnosis.envEditable" @close="diagnosis = null" />
     <ProjectActivityDrawer v-if="activityProject" :project="activityProject" @close="activityProject = null" @restored="handleRestored" />
@@ -247,7 +247,7 @@ const batchReceiptMessage = computed(() => receiptClosing.value ? '正在核查�
   ? (batchSubmitting.value || sourceSubmitting.value ? '正在等待服务器回执，关闭面板不会撤销已提交的请求。' : '尚未确认服务器是否接收请求。请查询原任务并核对项目状态，暂勿重新提交请求。' + (receiptCloseError.value ? ` ${receiptCloseError.value}` : '') + (jobReadError.value ? ` ${jobReadError.value}` : ''))
   : jobReadError.value);
 let controlController = null;
-const output = reactive({ open: false, text: '', action: '', name: '', projectId: '', hostId: '', exitCode: null, failureReason: '', resultConfirmed: false, running: false });
+const output = reactive({ open: false, text: '', action: '', name: '', projectId: '', hostId: '', exitCode: null, failureReason: '', outcomeUnknown: false, resultConfirmed: false, running: false });
 watch(() => output.running, (running) => { if (running) output.hostId = hosts.activeHostId; }, { flush: 'sync' });
 const batchConfirmation = reactive({ show: false, action: '', projects: [], hostId: '' });
 const batchConfirmationMessage = computed(() => {
@@ -346,7 +346,7 @@ async function runObservedControl(project, action, execute, { successMessage, re
   runningAction.value = { id: project.id, action };
   busy.value = true; batchTasks.value = [];
   Object.assign(output, { open: true, text: '', action, name: project.projectName, projectId: project.id,
-    hostId, exitCode: null, failureReason: '', resultConfirmed: false, running: true });
+    hostId, exitCode: null, failureReason: '', outcomeUnknown: false, resultConfirmed: false, running: true });
   try {
     await execute(frame => { if (current()) applyOperationFrame(output, frame); }, controller.signal);
     if (!current()) return;
@@ -377,7 +377,7 @@ async function runSourceProject(project) {
   stopJobPolling(); jobReadError.value = ''; receiptCloseError.value = '';
   sourceSubmitting.value = true; busy.value = true; batchTasks.value = [];
   Object.assign(output, { open: true, text: '', action: 'source.deploy', name: project.projectName,
-    projectId: project.id, hostId, exitCode: null, failureReason: '', resultConfirmed: false, running: false });
+    projectId: project.id, hostId, exitCode: null, failureReason: '', outcomeUnknown: false, resultConfirmed: false, running: false });
   try { await router.replace({ query: { ...route.query, job: receipt.id } }); }
   catch {
     sourceReceipt.discardUnsent(receipt.id);
@@ -475,7 +475,7 @@ async function confirmBatch() {
   batchConfirmation.show = false;
   batchSubmitting.value = true;
   busy.value = true; output.open = true; output.text = ''; output.action = action; output.name = String(projects.length) + ' 个项目';
-  output.projectId = ''; output.hostId = hostId; output.exitCode = null; output.failureReason = ''; output.resultConfirmed = false; output.running = false; batchTasks.value = [];
+  output.projectId = ''; output.hostId = hostId; output.exitCode = null; output.failureReason = ''; output.outcomeUnknown = false; output.resultConfirmed = false; output.running = false; batchTasks.value = [];
   // Save the fixed task URL before POST. Reload and navigation can only query it.
   try { await router.replace({ query: { ...route.query, job: receipt.id } }); }
   catch (error) {
@@ -538,6 +538,7 @@ async function closeBatchReceipt() {
 function applyJob(job, open = true) {
   if (open) output.open = true; output.action = job.action; output.name = job.context?.projectName || `${job.total} 个项目`;
   output.projectId = job.type === 'project.deploy' ? job.context?.projectId || '' : '';
+  output.outcomeUnknown = job.result?.outcomeUnknown === true;
   output.failureReason = job.result?.ok === false ? job.result.message || job.persistenceWarning || '' : job.persistenceWarning || '';
   const commandExit = job.type === 'project.deploy' ? job.items[0]?.exitCode : undefined;
   output.exitCode = ['queued', 'running'].includes(job.status) || job.result?.outcomeUnknown || commandExit === null ? null

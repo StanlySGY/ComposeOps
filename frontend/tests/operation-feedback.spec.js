@@ -52,3 +52,15 @@ describe('操作结果反馈', () => {
     expect(operationSucceeded(normal)).toBe(true);
   });
 });
+
+it.each([null, 0, 124, 137, 143])('显式未知结果优先于退出码 %s 并保留核对原因', code => {
+  const output = fresh();
+  applyOperationFrame(output, { type: 'exit', data: { code } });
+  applyOperationFrame(output, { type: 'result', data: { ok: false, outcomeUnknown: true, message: '容器重建结果未确认，请勿重复提交' } });
+  expect(output.outcomeUnknown).toBe(true);
+  expect(operationSucceeded(output)).toBe(false);
+  expect(output.text).toContain('[结果未确认]');
+  expect(output.text).not.toContain('[验收未通过]');
+  applyOperationFrame(output, { type: 'result', data: { ok: true, upgraded: true } });
+  expect(operationSucceeded(output)).toBe(false);
+});

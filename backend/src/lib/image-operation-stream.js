@@ -35,11 +35,12 @@ export async function streamImageOperation(reply, run) {
     });
     if (!controller.signal.aborted) {
       send('exit', { code: result.code });
-      send('result', { ...result, ok: result.code === 0 && result.ok !== false && !result.degraded, output, outputTruncated });
+      send('result', { ...result, ok: result.code === 0 && result.ok !== false && !result.degraded && !result.outcomeUnknown, output, outputTruncated });
     }
   } catch (error) {
     onOutput('stderr', `${error.message}\n`);
-    if (!controller.signal.aborted) send('result', { ok: false, message: error.message, output, outputTruncated });
+    if (!controller.signal.aborted) send('result', { ok: false, code: Number.isInteger(error.code) ? error.code : null,
+      outcomeUnknown: error.outcomeUnknown === true, phase: error.phase, message: error.message, output, outputTruncated });
   } finally {
     finished = true;
     await writer.end();

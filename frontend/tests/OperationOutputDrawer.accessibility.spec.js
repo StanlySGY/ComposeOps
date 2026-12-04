@@ -84,3 +84,11 @@ describe('操作输出抽屉可访问性', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(opener));
   });
 });
+
+it.each([null, 0, 124, 137, 143])('未知结果 %s 显示核对提示并保留真实退出码', exitCode => {
+  wrapper = mount(OperationOutputDrawer, { props: { action: 'images.upgrade', exitCode, outcomeUnknown: true,
+    failureReason: '容器重建结果未确认，请勿重复提交' } });
+  expect(wrapper.get('[data-state="unknown"]').text()).toContain('请勿重复提交');
+  expect(wrapper.text()).not.toContain('命令执行成功');
+  expect(wrapper.text()).not.toContain('执行失败');
+});
