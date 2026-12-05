@@ -216,6 +216,7 @@
               {{ tUi('主机根盘可用空间变化 {0}', [spaceChange(run.observedFreedBytes)]) }}
             </p>
             <p v-if="run.measurementNote">{{ tUi(run.measurementNote) }}</p>
+            <p v-if="run.verificationNote">{{ tUi(run.verificationNote) }}</p>
             <p v-if="run.error">{{ tUi(run.error) }}</p>
             <button
               v-if="['outcome_unknown', 'unverified'].includes(run.status)"

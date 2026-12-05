@@ -21,7 +21,7 @@
 
 ## 两种独立结果
 
-1. **目标移除已验证**：重新检查资源清单，确认精确目标已消失。
+1. **目标移除已验证**：重新检查完整的 Docker 资源清单，确认精确目标已消失。清单有警告、标为部分结果或缺失目标类型时保留待核对；原回执不重放删除。
 2. **宿主可用空间净变化**：同一根文件系统的前后采样之差，可以增加、无变化或减少。
 
 空间差值只接受具有相同挂载 ID、设备、来源、文件系统类型和挂载根的两次完整样本。第二次采样时间必须更新。信息缺失、权限不足、文件系统更换或缓存样本不能生成释放量。
@@ -45,8 +45,11 @@ node --test --test-concurrency=1 backend/test/host-housekeeping.test.js backend/
 npm test --workspace frontend -- tests/HostHousekeepingPanel.spec.js tests/StorageCenterPanel.spec.js
 node scripts/host-housekeeping-acceptance.mjs --output=/outside/new-housekeeping-evidence
 node scripts/host-connector-package-acceptance.mjs --output=/outside/new-connector-evidence
+node scripts/storage-receipt-acceptance.mjs --output=/outside/new-storage-receipt-evidence
 ```
 
 测试用临时目录和替身命令验证中英文识别、精确修订范围、活动修订跳过、Shell 注入拒绝、权限与截断、硬链接去重、删除文件引用及有符号空间差值。它们不会清理真实宿主缓存或停止生产服务。
 
 连接器打包验收把安装目录隔离到临时路径，以替身拦截全部 systemctl 调用，启动独立 Unix socket 验证只读接口。它会读取真实宿主元数据，不会安装或重启真实连接器；验收后删除临时实例。
+
+清理回执验收仅创建并移除一个唯一标记的临时 Docker 网络，使用独立数据库，注入不完整的后置清单验证防重放与人工核对语义；不使用全局 prune，不操作业务容器或数据卷。

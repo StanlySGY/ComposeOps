@@ -26,7 +26,7 @@ function fixture() {
       row.identity = resourceIdentity(kind, row);
       row.risk = storageRisk(kind, row);
     }
-  let engineId = "engine-one", scannedAt;
+  let engineId = "engine-one", scannedAt, postInventory;
   let writes = 0,
     fail = false;
   const snapshot = () =>
@@ -38,6 +38,7 @@ function fixture() {
       volumes,
       networks,
       disks: { status: "unavailable" },
+      ...(writes > 0 ? postInventory : {}),
     });
   const manager = createStorageManager({
     overview: async () => snapshot(),
@@ -60,6 +61,7 @@ function fixture() {
     images,
     volumes,
     snapshot,
+    afterScan: (value) => { postInventory = value; },
     writes: () => writes,
     switchEngine: () => { engineId = "engine-two"; },
     timestamp: () => { scannedAt = Date.now(); },
@@ -109,6 +111,32 @@ test("volumes are always high risk and protected application/database volumes ne
     assert.equal(storageRisk("volume", { name }).protected, true);
   assert.equal(storageRisk("volume", { name: "unused" }).level, "high");
   assert.equal(storageRisk("volume", { name: "unused" }).automatic, false);
+});
+
+test('partial post-cleanup inventory never proves absence or permits automatic replay', async () => {
+  for (const partial of [
+    { warnings: ['private-volume-plugin-detail'] },
+    { sources: [{ kind: 'docker', status: 'partial', complete: false }] },
+    { images: undefined },
+  ]) {
+    const f = fixture(); f.afterScan(partial);
+    const plan = await preview(f), request = input(plan);
+    const result = await f.manager.execute(request);
+    assert.equal(result.status, 'unverified'); assert.equal(result.verified, false);
+    assert.equal(result.observedInventoryComplete, false); assert.match(result.verificationNote, /清单不完整/);
+    assert(!JSON.stringify(result).includes('private-volume-plugin-detail'));
+    assert.equal(f.saved.get('uncertain.fixture'), request.requestId);
+    assert.equal((await f.manager.execute(request)).requestId, request.requestId);
+    assert.equal((await f.manager.execute({ ...request, requestId: randomUUID() })).requestId, request.requestId);
+    assert.equal(f.writes(), 1);
+  }
+});
+
+test('host filesystem permission gaps do not invalidate complete Docker removal evidence', async () => {
+  const f = fixture(); f.afterScan({ sources: [{ kind: 'host', status: 'partial', complete: false }, { kind: 'docker', status: 'ready', complete: true }] });
+  const result = await f.manager.execute(input(await preview(f)));
+  assert.equal(result.status, 'succeeded'); assert.equal(result.verified, true);
+  assert.equal(result.observedInventoryComplete, true); assert.equal(result.observedFreedBytes, null);
 });
 test("requires strong per-volume confirmation; stopped container references block deletion", async () => {
   const f = fixture(),

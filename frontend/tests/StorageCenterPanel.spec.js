@@ -95,6 +95,18 @@ it('follows storage deep links on an existing page and saves the chosen view in 
   await flushPromises();
   expect(wrapper.findAll('button').find(button => button.text() === '清理建议').classes()).toContain('active');
 });
+
+it('partial verification remains pending in history with an explicit no-replay explanation', async () => {
+  state.route.query = { view: 'history' };
+  api.getStorageCleanupHistory.mockResolvedValue({ operations: [{
+    hostId: 'local', requestId: 'partial', status: 'unverified', results: [{ removed: true }], targets: [{}], startedAt: Date.now(),
+    verificationNote: '清理后的 Docker 资源清单不完整，尚不能验证目标移除；请核对原记录，不会自动重放删除。',
+  }] });
+  wrapper = mountPanel(); await flushPromises();
+  expect(wrapper.text()).toContain('待验证'); expect(wrapper.text()).toContain('清单不完整');
+  expect(wrapper.text()).toContain('不会自动重放删除'); expect(wrapper.text()).not.toContain('目标移除已验证');
+  expect(api.executeStorageCleanup).not.toHaveBeenCalled();
+});
 it('filesystem capacity bar uses the filesystem usage percentage and explains reserved blocks', async () => {
   const data = snapshot('local');
   data.native = { status: 'ready', disks: [{ mountpoint: '/', fsType: 'ext4', total: 467.3 * 1024 ** 3, used: 409.1 * 1024 ** 3, free: 34.5 * 1024 ** 3, percent: 93 }] };

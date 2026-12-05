@@ -29,6 +29,12 @@ const hash = (value) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const prefix = "storage-center.";
 const locks = new Set();
+// An omitted resource is evidence of absence only when the Docker inventory is
+// complete. Host filesystem/permission failures do not affect this inventory.
+function completeCleanupInventory(snapshot) {
+  return ['images', 'volumes', 'networks'].every(key => Array.isArray(snapshot[key])) && !snapshot.warnings?.length &&
+    (snapshot.sources || []).filter(source => source.kind === 'docker').every(source => source.complete === true);
+}
 export function resourceIdentity(kind, resource) {
   return hash({
     kind,
@@ -389,6 +395,7 @@ export function createStorageManager(overrides = {}) {
         reconciledBy: actor,
         reconciledAt: Date.now(),
         reconciliation: input.reason.trim(),
+        observedInventoryComplete: completeCleanupInventory(snapshot),
         observedRemaining: record.targets
           .filter((t) =>
             (
@@ -570,18 +577,14 @@ export function createStorageManager(overrides = {}) {
         const after = await deps.overview(plan.hostId);
         if (!plan.engineId || after.engineId !== plan.engineId || after.revision !== plan.revision)
           throw fail("验证时节点连接已变化", 409);
-        const absent = plan.targets.every(
-          (t) =>
-            !(
-              after[
-                { image: "images", volume: "volumes", network: "networks" }[
-                  t.kind
-                ]
-              ] || []
-            ).some((r) => (r.id || r.name) === t.id),
-        );
+        const inventoryComplete = completeCleanupInventory(after);
+        const absent = inventoryComplete && plan.targets.every(target => {
+          const rows = after[{ image: 'images', volume: 'volumes', network: 'networks' }[target.kind]];
+          return Array.isArray(rows) && !rows.some(row => (row.id || row.name) === target.id);
+        });
         const observedFreedBytes = observedRootSpaceChange(before.native, after.native);
-        record = { ...record, status: absent ? "succeeded" : "unverified", verified: absent, observedFreedBytes };
+        record = { ...record, status: absent ? "succeeded" : "unverified", verified: absent, observedFreedBytes, observedInventoryComplete: inventoryComplete };
+        if (!inventoryComplete) record.verificationNote = '清理后的 Docker 资源清单不完整，尚不能验证目标移除；请核对原记录，不会自动重放删除。';
         record.measurementScope =
           observedFreedBytes === null ? null : "host-root-filesystem";
         record.measurementNote =

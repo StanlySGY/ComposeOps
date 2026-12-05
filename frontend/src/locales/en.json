@@ -6886,5 +6886,6 @@
   "文件块占用不是可释放承诺；硬链接、共享缓存、打开文件或 loop 引用会延迟回收。清理后应同时复核目标是否消失与宿主可用空间变化，期间写入也会影响净变化。": "Allocated file blocks are not a promise of reclaimable space. Hard links, shared caches, open files, or loop references can delay reclamation. After cleanup, check both target removal and available host space; concurrent writes also affect the net change.",
   "数据库、WAL、业务卷、停止应用、回滚镜像和正在使用的缓存不在此清理范围内。无需为释放空间强制卸载设备或终止应用。": "Databases, WAL files, application volumes, stopped applications, rollback images, and caches in use are outside this cleanup scope. Do not forcibly detach devices or terminate applications to free space.",
   "权限不足": "Permission denied",
-  "暂不可用": "Temporarily unavailable"
+  "暂不可用": "Temporarily unavailable",
+  "清理后的 Docker 资源清单不完整，尚不能验证目标移除；请核对原记录，不会自动重放删除。": "The Docker resource inventory after cleanup is incomplete, so target removal cannot yet be verified. Review the original record; deletion will not be replayed automatically."
 }
