@@ -85,6 +85,7 @@ test('Snap command refreshes inventory before each removal and stops when inspec
 
 test('partially measured journal usage remains explicitly incomplete', async () => {
   const report = await collectHousekeeping({
+    snapCache: async () => ({ status: 'permission_denied', bytes: null, count: null, complete: false }),
     scanDirectory: async () => ({ complete: false, bytes: 8192, truncated: true }),
     snap: async () => ({ inventoryComplete: false, rows: [] }),
     apt: async () => ({ status: 'unsupported' }), loops: async () => ({ complete: true, rows: [] }),
@@ -119,13 +120,34 @@ test('deleted loop evidence is bounded and never treats virtual size as reclaime
   const oversized = await collectDeletedLoops({ root }); assert.equal(oversized.complete, false); assert.equal(oversized.rows.length, 0);
 });
 
+test('Snap shared cache is measured independently and never becomes a deletion candidate', async t => {
+  const root = await fixture(t), cache = path.join(root, 'cache'); await mkdir(cache);
+  const file = path.join(cache, 'opaque-digest'); await writeFile(file, 'shared cache fixture');
+  await link(file, path.join(cache, 'second-name')); await link(file, path.join(root, 'active.snap'));
+  await symlink(path.join(root, 'active.snap'), path.join(cache, 'linked'));
+  const report = await collectHousekeeping({
+    scanDirectory: async () => ({ complete: true, bytes: 0 }),
+    snap: async () => ({ inventoryComplete: true, rows: [], count: 0, bytes: 0, complete: true }),
+    apt: async () => ({ status: 'unsupported' }), loops: async () => ({ complete: true, rows: [] }),
+    snapCache: () => measureArchives(cache, { accept: () => true, scope: 'snap-shared-cache-top-level' }),
+  });
+  assert.equal(report.snap.count, 0); assert.equal(report.snapCache.count, 2);
+  assert.equal(report.snapCache.bytes, (await stat(file)).blocks * 512);
+  assert.equal(report.snapCache.hardlinkedBytes, report.snapCache.bytes);
+  assert.equal(report.snapCache.scope, 'snap-shared-cache-top-level'); assert.equal(report.snapCache.readOnly, true);
+  assert(!report.commands.some(entry => entry.script.includes(cache) || entry.script.includes('/var/lib/snapd/cache')));
+  assert.equal(await readFile(path.join(root, 'active.snap'), 'utf8'), 'shared cache fixture');
+});
+
 test('manual plans preserve unsupported states and use only fixed, non-executing command templates', async () => {
   const report = await collectHousekeeping({
+    snapCache: async () => ({ status: 'permission_denied', bytes: null, count: null, complete: false }),
     scanDirectory: async root => { assert.equal(root, '/var/log/journal'); throw Object.assign(Error('private'), { code: 'EACCES' }); },
     snap: async () => ({ status: 'unsupported', count: null, bytes: null, rows: [], inventoryComplete: false }),
     apt: async () => ({ status: 'ready', count: 2, bytes: 4096, complete: true }),
     loops: async () => ({ status: 'ready', rows: [], complete: true }),
   });
+  assert.equal(report.snapCache.status, 'permission_denied'); assert.equal(report.snapCache.bytes, null); assert(!report.commands.some(c => c.id === 'snap-cache'));
   assert.equal(report.readOnly, true); assert.equal(report.journal.status, 'permission_denied'); assert(!JSON.stringify(report).includes('private'));
   assert.equal(report.commands.find(c => c.id === 'snap-disabled'), undefined);
   assert.equal(report.commands.find(c => c.id === 'apt-cache').script, 'sudo apt-get clean');
@@ -146,6 +168,7 @@ test('generated log cleanup really removes only expired top-level compressed sys
   await writeFile(path.join(bin, 'sudo'), '#!/bin/sh\n[ "$1" = find ] || exit 99\nexec "$@"\n', { mode: 0o700 });
   await writeFile(path.join(bin, 'find'), '#!/bin/sh\n[ "$1" = /var/log ] || exit 98\nshift\nexec /usr/bin/find "$FIXTURE_LOG_ROOT" "$@"\n', { mode: 0o700 });
   const report = await collectHousekeeping({
+    snapCache: async () => ({ status: 'permission_denied', bytes: null, count: null, complete: false }),
     scanDirectory: async () => ({ complete: true, bytes: 0 }),
     snap: async () => ({ inventoryComplete: false, rows: [] }),
     apt: async () => ({ status: 'unsupported' }), loops: async () => ({ complete: true, rows: [] }),

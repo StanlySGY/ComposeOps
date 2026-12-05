@@ -111,7 +111,7 @@
         <p v-if="(data.recommendations || []).length > 200" class="notice">
           {{ tUi('显示前 200 项；请分批审阅，每次最多选择 100 项。') }}
         </p>
-        <p v-if="!recommendations.length" class="empty-state">{{ tUi('没有符合当前筛选的清理建议。') }}</p>
+        <p v-if="!recommendations.length" class="notice">{{ tUi('没有符合当前筛选的 Docker 资源清理建议。') }}</p>
         <HostHousekeepingPanel v-if="data.hostId === 'local'" :report="data.native?.housekeeping" :loading="analyzing" />
       </div>
       <div v-else-if="scoped || view === 'associations'" class="storage-list">

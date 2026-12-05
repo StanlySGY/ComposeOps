@@ -90,7 +90,7 @@ export async function collectSnapRevisions({ run = execute, root = '/var/lib/sna
   } catch (error) { return { ...failure(error), rows: [], inventoryComplete: false }; }
 }
 
-export async function measureArchives(root, { accept = name => name.endsWith('.deb'), maxEntries = 2048, maxMs = 500 } = {}) {
+export async function measureArchives(root, { accept = name => name.endsWith('.deb'), maxEntries = 2048, maxMs = 500, scope = 'top-level-package-archives' } = {}) {
   let directory;
   try {
     directory = await open(root, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
@@ -111,8 +111,8 @@ export async function measureArchives(root, { accept = name => name.endsWith('.d
         if (info.nlink > 1) hardlinkedBytes += info.blocks * 512;
       } catch { complete = false; }
     }
-    return { status: complete ? 'ready' : 'partial', complete, count, bytes: complete ? bytes : null, knownBytes: bytes, hardlinkedBytes, scope: 'top-level-package-archives', readOnly: true };
-  } catch (error) { return failure(error); }
+    return { status: complete ? 'ready' : 'partial', complete, count, bytes: complete ? bytes : null, knownBytes: bytes, hardlinkedBytes, scope, readOnly: true };
+  } catch (error) { return { ...failure(error), scope, readOnly: true }; }
   finally { if (directory) await directory.close(); }
 }
 
@@ -136,9 +136,9 @@ export async function collectDeletedLoops({ root = '/sys/block', maxEntries = 25
   } catch (error) { return { ...failure(error), rows, scope: 'loop-backing-files-only', readOnly: true }; }
 }
 
-export async function collectHousekeeping({ scanDirectory, snap = collectSnapRevisions, apt = () => measureArchives('/var/cache/apt/archives'), loops = collectDeletedLoops } = {}) {
-  const [snapshots, packages, deletedLoops, journal] = await Promise.all([
-    snap(), apt(), loops(),
+export async function collectHousekeeping({ scanDirectory, snap = collectSnapRevisions, apt = () => measureArchives('/var/cache/apt/archives'), snapCache = () => measureArchives('/var/lib/snapd/cache', { accept: () => true, scope: 'snap-shared-cache-top-level' }), loops = collectDeletedLoops } = {}) {
+  const [snapshots, packages, sharedCache, deletedLoops, journal] = await Promise.all([
+    snap(), apt(), snapCache(), loops(),
     scanDirectory('/var/log/journal', { maxEntries: 1000, maxMs: 750, maxDepth: 2 }).then(result => ({ ...result, status: result.complete ? 'ready' : 'partial', knownBytes: result.bytes, bytes: result.complete ? result.bytes : null })).catch(failure),
   ]);
   const commands = [];
@@ -147,7 +147,7 @@ export async function collectHousekeeping({ scanDirectory, snap = collectSnapRev
   if (packages.status !== 'unsupported' && (packages.count > 0 || packages.complete !== true)) commands.push(command('apt-cache', '清理 APT 安装包缓存', 'sudo apt-get clean', '删除已下载的安装包缓存，已安装软件保留；下次安装可能需要重新下载。'));
   commands.push(command('journal-14-days', '清理 14 天前的 journal 归档', 'sudo journalctl --vacuum-time=14d\nsudo journalctl --disk-usage', '仅清理符合期限的归档文件，近期与活动日志保留；没有到期归档时可能释放 0 字节。'));
   commands.push(command('rotated-logs-14-days', '清理 14 天前的压缩系统日志', "sudo find /var/log -maxdepth 1 -type f \\\n  \\( -name 'syslog.[0-9]*.gz' -o -name 'kern.log.[0-9]*.gz' \\) \\\n  -mmin +20160 -print -delete", '删除超过 14 天的压缩 syslog/kern.log 归档；活动日志和未压缩的最近轮转文件保留。'));
-  return { version: 1, collectedAt: Date.now(), readOnly: true, scope: 'snap-apt-journal-loop', snap: snapshots, apt: packages, journal, deletedLoops, commands,
+  return { version: 1, collectedAt: Date.now(), readOnly: true, scope: 'snap-apt-journal-loop', snap: snapshots, snapCache: sharedCache, apt: packages, journal, deletedLoops, commands,
     measurementNote: '文件块占用不是可释放承诺；硬链接、共享缓存、打开文件或 loop 引用会延迟回收。清理后应同时复核目标是否消失与宿主可用空间变化，期间写入也会影响净变化。',
     protectedNote: '数据库、WAL、业务卷、停止应用、回滚镜像和正在使用的缓存不在此清理范围内。无需为释放空间强制卸载设备或终止应用。' };
 }

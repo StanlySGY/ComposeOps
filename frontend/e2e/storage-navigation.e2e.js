@@ -16,6 +16,7 @@ test('宿主清理展示权限和删除引用证据，复制命令不会派发�
       body.native.housekeeping = {
         collectedAt: Date.now(),
         snap: { status: 'ready', count: 1, bytes: 1048576, rows: [{ name: 'code', revision: '281', allocatedBytes: 1048576 }] },
+        snapCache: { status: 'ready', count: 2, bytes: 8192, hardlinkedBytes: 4096 },
         apt: { status: 'permission_denied', count: null, bytes: null },
         journal: { status: 'partial', bytes: null, knownBytes: 2097152 },
         deletedLoops: { complete: true, rows: [{ device: '/dev/loop9', backingFile: '/var/lib/snapd/snaps/core26_750.snap' }] },

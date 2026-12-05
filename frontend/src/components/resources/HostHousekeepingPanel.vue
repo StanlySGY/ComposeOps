@@ -16,6 +16,7 @@
           <span>{{ metric.data?.status === 'ready' && Number.isFinite(metric.data.bytes) ? bytes(metric.data.bytes) : tUi(stateLabel(metric.data?.status)) }}</span>
           <small v-if="Number.isInteger(metric.data?.count)">{{ tUi('{0} 项', [metric.data.count]) }}</small>
           <small v-if="metric.data?.status === 'partial' && Number.isFinite(metric.data.knownBytes)">{{ tUi('已统计 {0}，其余容量未知', [bytes(metric.data.knownBytes)]) }}</small>
+          <small v-if="metric.data?.hardlinkedBytes > 0">{{ tUi('其中 {0} 存在硬链接，不能直接计作可释放量', [bytes(metric.data.hardlinkedBytes)]) }}</small>
           <p>{{ tUi(metric.note) }}</p>
         </article>
       </div>
@@ -36,7 +37,7 @@
         <p>{{ tUi(command.consequence) }}</p>
         <p class="text-xs text-muted">{{ tUi('在当前节点的 Bash 终端执行，密码只在终端输入。复制命令不会执行清理。') }}</p>
         <pre tabindex="0" :aria-label="tUi('{0}命令', [tUi(command.title)])"><code>{{ command.script }}</code></pre>
-        <button class="btn-secondary" :disabled="copying === command.id" @click="copy(command)">{{ tUi(copied === command.id ? '已复制' : '复制命令') }}</button>
+        <button class="btn-secondary" :disabled="!!copying" @click="copy(command)">{{ tUi(copied === command.id ? '已复制' : '复制命令') }}</button>
       </details>
       <p v-if="copyError" class="alert-error" role="alert">{{ tUi(copyError) }}</p>
       <p class="text-xs text-muted">{{ tUi(report.protectedNote) }}</p>
@@ -53,7 +54,8 @@ const copied = ref(''), copying = ref(''), copyError = ref('');
 let generation = 0;
 const metrics = computed(() => [
   { id: 'snap', label: '旧 Snap 修订', data: props.report?.snap, note: '仅统计已禁用修订，当前版本保留。' },
-  { id: 'apt', label: 'APT 安装包缓存', data: props.report?.apt, note: '安装包可重新下载，统计不包含已安装的软件。' },
+  { id: 'snap-cache', label: 'Snap 共享缓存', data: props.report?.snapCache, note: '可能与在用修订共享文件块；只读盘点，不提供删除命令。' },
+  { id: 'apt', label: 'APT 安装包缓存', data: props.report?.apt, note: '仅统计顶层 .deb 下载包，不包含 partial 下载目录或已安装软件。' },
   { id: 'journal', label: 'journal 日志', data: props.report?.journal, note: '包含近期与活动日志，不能将全部占用当作可清理量。' },
 ]);
 function stateLabel(state) { return ({ partial: '部分统计', unsupported: '未安装或未接入', permission_denied: '权限不足', timeout: '采集超时', unavailable: '暂不可用' })[state] || '未知'; }
@@ -77,7 +79,7 @@ async function copy(command) {
 .housekeeping-heading { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 10px; }
 h3 { font-size: 14px; font-weight: 600; }
 p, small { color: var(--text-muted); font-size: 12px; line-height: 1.7; }
-.housekeeping-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.housekeeping-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .housekeeping-metrics article { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--line-subtle); border-radius: 8px; }
 .housekeeping-metrics strong { font-size: 12px; }
 .housekeeping-metrics span { font-size: 18px; }
@@ -86,5 +88,6 @@ summary small { margin-inline-start: 8px; }
 .housekeeping-command, .housekeeping-details, .housekeeping-retained { border: 1px solid var(--line-subtle); border-radius: 8px; padding: 10px 12px; min-width: 0; }
 .housekeeping-retained strong { color: var(--accent); font-size: 13px; }
 pre { max-height: 280px; overflow: auto; white-space: pre; background: var(--bg-base); padding: 12px; margin-block: 10px; font-size: 12px; border-radius: 6px; }
+@media (max-width: 1100px) { .housekeeping-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .housekeeping-metrics { grid-template-columns: minmax(0, 1fr); } }
 </style>
