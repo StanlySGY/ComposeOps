@@ -40,3 +40,49 @@ test('未知应用不退回其他应用，切换功能不带走旧记录定位',
   await page.getByRole('button', { name: '应用发布', exact: true }).click();
   await expect(page).toHaveURL(/tab=releases&hostId=local&projectId=knowledge-base$/);
 });
+
+test('多个计划分别核对，过期备份和旧版本未知任务保留并能打开原记录', async ({ page }) => {
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  await page.goto('./#/dashboard');
+  await expect(page.getByRole('heading', { name: '运维总览', exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    const original = window.fetch, now = Date.now();
+    const scope = { hostId: 'local', projectId: 'journey-fixture', projectName: '订单与账户' };
+    const plans = ['accounts', 'orders'].map((dbService, i) => ({ ...scope, id: 'plan-' + i, version: 2, enabled: true,
+      config: { dbService, appService: 'web', database: dbService, engine: 'postgres', assertions: [], rpoMinutes: 1, rtoMinutes: 10 } }));
+    const job = (plan, id, status, at, result) => ({ id, planId: plan.id, version: plan.version, status, createdAt: at, snapshot: { plan }, result });
+    const backups = plans.map((plan, i) => job(plan, 'backup-' + i, 'verified', now, { snapshotAt: now - (i ? 120000 : 1000) }));
+    const runs = plans.map((plan, i) => job(plan, 'run-' + i, i ? 'failed' : 'passed', now, { businessRecoveryVerified: !i, cleanupComplete: true }));
+    runs.push(job({ ...plans[1], version: 1 }, 'old-unknown', 'outcome_unknown', now - 50000, {}));
+    const profile = { ...scope, id: 'health', version: 1, enabled: true, serviceName: 'web', config: {}, latest: { outcome: 'good', at: now }, statistics: {} };
+    const fixture = window.journeyFixture = { writes: [], plans, backups, runs };
+    window.fetch = async (input, init = {}) => {
+      const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname, method = init.method || 'GET';
+      const json = value => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
+      if (method !== 'GET' && path.startsWith('/api/v1/sre/')) fixture.writes.push(path);
+      if (path === '/api/v1/sre/targets') return json({ targets: [{ ...scope, services: ['web', 'accounts', 'orders'] }] });
+      if (path === '/api/v1/sre/profiles') return json({ profiles: [profile], insights: {} });
+      if (path === '/api/v1/sre/onboarding/context') return json({ ...scope, profiles: [profile], recoveryPlans: plans, notifications: { ready: false } });
+      if (path === '/api/v1/sre/business-recovery') return json({ protection: { ready: true, activeKeyId: 'fixture' }, plans, backups, runs });
+      if (path === '/api/v1/sre/releases') return json({ releases: [] });
+      return original(input, init);
+    };
+  });
+  await page.goto('./#/reliability?tab=journey&hostId=local&projectId=journey-fixture');
+  const progress = page.getByRole('region', { name: '应用进度', exact: true });
+  const backup = progress.getByRole('article', { name: '业务备份', exact: true });
+  await expect(backup.getByText('1 / 2 个启用计划证据达标', { exact: true })).toBeVisible();
+  await expect(backup.getByText('备份已超过恢复点目标', { exact: true }).first()).toBeVisible();
+  const recovery = progress.getByRole('article', { name: '业务恢复', exact: true });
+  await recovery.locator('summary').click();
+  await expect(recovery.getByText('未完成记录来自版本 1', { exact: true })).toBeVisible();
+  const next = progress.getByRole('complementary', { name: '建议先处理', exact: true });
+  await expect(next).toContainText('结果未知，需人工核对');
+  await page.screenshot({ path: test.info().outputPath('journey-plan-evidence.png'), fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await next.getByRole('link', { name: '核对原记录', exact: true }).click();
+  await expect(page).toHaveURL(/tab=business&hostId=local&projectId=journey-fixture&operationId=old-unknown$/);
+  await expect(page.locator('[data-operation-id="old-unknown"]')).toBeVisible();
+  expect(await page.evaluate(() => window.journeyFixture.writes)).toEqual([]);
+  expect(errors).toEqual([]);
+});

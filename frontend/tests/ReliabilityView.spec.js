@@ -29,6 +29,12 @@ it('覆盖不足单独展示，暂停或过期探针不能标记达标', async (
   await vi.advanceTimersByTimeAsync(15000); await flushPromises();
   expect(wrapper.text()).toContain('观测不足'); expect(wrapper.text()).not.toContain('探针达标');
 });
+it('范围标题使用当前节点的应用名称，其他节点不能借用同项目标识的名称', async () => {
+  await router.push('/reliability?tab=targets&hostId=node-a&projectId=app-1');
+  await render(); expect(wrapper.text()).toContain('当前应用范围：wiki · node-a');
+  await router.push('/reliability?tab=targets&hostId=node-b&projectId=app-1'); await flushPromises();
+  expect(wrapper.text()).toContain('当前应用范围：app-1 · node-b'); expect(wrapper.text()).not.toContain('当前应用范围：wiki · node-b');
+});
 it('自动授权必须二次确认，确认固定应用和预算，等待期间防重复', async () => {
   await render(); button('审阅自动授权').click(); await flushPromises();
   document.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await flushPromises();

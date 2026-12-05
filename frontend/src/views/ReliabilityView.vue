@@ -5,7 +5,7 @@
     <p v-if="loaded && !ready" class="text-sm text-status-warn" role="status">{{ tUi("当前为上次读取的目标；重新读取并核对后才能继续操作。") }}</p>
     <p v-if="notice" class="text-sm text-status-ok" role="status">{{ tUi(notice) }}</p>
     <nav class="flex flex-wrap gap-2" :aria-label='tUi("可靠性功能")'><button v-for="item in tabs" :key="item.key" class="btn-secondary" :class="{ 'border-emerald-500 text-emerald-300': tab === item.key }" :aria-current="tab === item.key ? 'page' : undefined" @click="router.replace(applicationLocation(item.key, scope))">{{ tUi(item.label) }}</button></nav>
-    <div v-if="scope" class="flex flex-wrap items-center gap-3 text-sm" role="status"><span>{{ tUi('当前应用范围') }}：{{ scope.projectId }} · {{ scope.hostId }}</span><router-link class="text-link" :to="applicationLocation('journey', scope)">{{ tUi('查看应用进度') }}</router-link><router-link class="text-link" :to="applicationLocation(tab)">{{ tUi('查看全部应用') }}</router-link><span v-if="['platform', 'evaluations', 'reports'].includes(tab)" class="text-surface-400">{{ tUi('此页展示平台全局信息') }}</span></div>
+    <div v-if="scope" class="flex flex-wrap items-center gap-3 text-sm" role="status"><span class="min-w-0 break-all" :title="scope.projectId">{{ tUi('当前应用范围') }}：{{ scopeName }} · {{ scope.hostId }}</span><router-link class="text-link" :to="applicationLocation('journey', scope)">{{ tUi('查看应用进度') }}</router-link><router-link class="text-link" :to="applicationLocation(tab)">{{ tUi('查看全部应用') }}</router-link><span v-if="['platform', 'evaluations', 'reports'].includes(tab)" class="text-surface-400">{{ tUi('此页展示平台全局信息') }}</span></div>
     <ApplicationJourney v-if="tab === 'journey'" :scope="scope" />
     <ApplicationOnboarding :key="panelKey" :scope="scope" :operation-id="operationId" v-else-if="tab === 'onboarding'" />
     <ReliabilityReleases :key="panelKey" :scope="scope" :operation-id="operationId" v-else-if="tab === 'releases'" :profiles="visibleProfiles" />
@@ -90,6 +90,7 @@ const scope = computed(() => applicationScope(route.query));
 const identity = ref(0);
 const panelKey = computed(() => JSON.stringify([identity.value, tab.value, scope.value]));
 const visibleProfiles = computed(() => profiles.value.filter(row => matchesApplication(row, scope.value)));
+const scopeName = computed(() => visibleProfiles.value[0]?.projectName || scope.value?.projectId || '');
 const archiveTarget = ref(null);
 const profiles = ref([]), targets = ref([]), insights = ref({}), error = ref(''), notice = ref(''), formError = ref('');
 const ready = ref(false), targetsReady = ref(false), writeBlocked = ref(false);
