@@ -16,6 +16,7 @@ const files = [
   'openvpn3.mjs',
   'health.mjs',
   'storage.mjs',
+  'housekeeping.mjs',
   'docker-storage.mjs',
   'pm2-rpc.cjs',
 ];

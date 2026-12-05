@@ -26,7 +26,7 @@ export default defineConfig({
       },
     },
   ],
-  test: { environment: 'jsdom', globals: true },
+  test: { environment: 'jsdom', globals: true, maxWorkers: 2 },
   server: {
     port: 5173,
     host: '0.0.0.0',

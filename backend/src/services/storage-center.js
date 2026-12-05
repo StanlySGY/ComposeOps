@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { observedRootSpaceChange } from '../lib/storage-space-measurement.js';
 import db, {
   getSetting,
   setSetting,
@@ -579,16 +580,7 @@ export function createStorageManager(overrides = {}) {
               ] || []
             ).some((r) => (r.id || r.name) === t.id),
         );
-        const beforeDisk = before.native?.rootDisk,
-          afterDisk = after.native?.rootDisk;
-        const observedFreedBytes =
-          beforeDisk &&
-          afterDisk &&
-          after.native.scannedAt > before.native.scannedAt &&
-          Number.isFinite(beforeDisk.free) &&
-          Number.isFinite(afterDisk.free)
-            ? afterDisk.free - beforeDisk.free
-            : null;
+        const observedFreedBytes = observedRootSpaceChange(before.native, after.native);
         record = { ...record, status: absent ? "succeeded" : "unverified", verified: absent, observedFreedBytes };
         record.measurementScope =
           observedFreedBytes === null ? null : "host-root-filesystem";

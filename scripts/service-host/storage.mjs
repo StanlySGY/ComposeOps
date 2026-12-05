@@ -1,4 +1,5 @@
 import { collectDockerStoragePaths } from './docker-storage.mjs';
+import { collectHousekeeping } from './housekeeping.mjs';
 import { opendir, lstat, open, readFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
@@ -14,7 +15,7 @@ export async function scanDirectory(root, { maxEntries = 5000, maxMs = 1500, max
   // so rename/symlink substitution cannot redirect traversal outside the root.
   const flags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
   const rootHandle = await open(root, flags);
-  let entries = 0, bytes = 0, inaccessible = 0, truncated = false;
+  let entries = 0, bytes = 0, hardlinkedBytes = 0, inaccessible = 0, truncated = false;
   const largest = [], seen = new Set(), topDirectories = new Map();
   const first = await rootHandle.stat();
   const bucketFor = (name) => {
@@ -45,10 +46,11 @@ export async function scanDirectory(root, { maxEntries = 5000, maxMs = 1500, max
           seen.add(identity);
           const allocated = Number(info.blocks) * 512;
           bytes += allocated;
+          if (info.nlink > 1) hardlinkedBytes += allocated;
           const bucket = bucketFor(topLevel || '.');
           bucket.bytes += allocated;
           bucket.files++;
-          largest.push({ path: shown, bytes: allocated, modifiedAt: info.mtimeMs, protected: true });
+          largest.push({ path: shown, bytes: allocated, links: info.nlink, modifiedAt: info.mtimeMs, protected: true });
           largest.sort((a, b) => b.bytes - a.bytes);
           if (largest.length > 20) largest.pop();
         }
@@ -60,7 +62,7 @@ export async function scanDirectory(root, { maxEntries = 5000, maxMs = 1500, max
   const sortedDirectories = [...topDirectories.values()].sort((a, b) => b.bytes - a.bytes);
   const topDirectoryRows = sortedDirectories.slice(0, 20);
   const shownDirectoryBytes = topDirectoryRows.reduce((sum, row) => sum + row.bytes, 0);
-  return { path: root, bytes, entries, inaccessible, truncated: truncated || inaccessible > 0, largest, topDirectories: topDirectoryRows, topDirectoriesOmittedBytes: Math.max(0, bytes - shownDirectoryBytes), durationMs: Date.now() - started, limits: { maxEntries, maxMs, maxDepth }, complete: !truncated && inaccessible === 0, readOnly: true };
+  return { path: root, bytes, hardlinkedBytes, entries, inaccessible, truncated: truncated || inaccessible > 0, largest, topDirectories: topDirectoryRows, topDirectoriesOmittedBytes: Math.max(0, bytes - shownDirectoryBytes), durationMs: Date.now() - started, limits: { maxEntries, maxMs, maxDepth }, complete: !truncated && inaccessible === 0, readOnly: true };
 }
 const decodeMount = value => value.replace(/\\([0-7]{3})/g, (_, octal) => String.fromCharCode(parseInt(octal, 8)));
 export function parseStorageMounts(text) {
@@ -171,11 +173,12 @@ export function hostStorage() {
     }
     // These independent inventories must not serialize their scan deadlines.
     // Keep directory traversal concurrency bounded while capacity remains usable.
-    const [, docker, capacity, releaseBackups] = await Promise.all([
+    const [, docker, capacity, releaseBackups, housekeeping] = await Promise.all([
       Promise.all(Array.from({ length: 2 }, scanRoots)),
       readFile('/proc/self/mountinfo', 'utf8').then(text => collectDockerStoragePaths({ scanDirectory, mounts: parseStorageMounts(text) })),
       hostStorageCapacity().catch(() => ({ rootDisk: null, disks: [], complete: false })),
       releaseBackupUsage(path.join(os.homedir(), ".local/state/composeops")).catch(() => null),
+      collectHousekeeping({ scanDirectory }).catch(() => ({ status: 'unavailable', complete: false, readOnly: true })),
     ]);
     return {
       ...capacity,
@@ -183,6 +186,7 @@ export function hostStorage() {
       scannedAt: Date.now(),
       directories,
       releaseBackups,
+      housekeeping,
       docker,
       readOnly: true,
     };

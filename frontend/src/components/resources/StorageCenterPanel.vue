@@ -112,6 +112,7 @@
           {{ tUi('显示前 200 项；请分批审阅，每次最多选择 100 项。') }}
         </p>
         <p v-if="!recommendations.length" class="empty-state">{{ tUi('没有符合当前筛选的清理建议。') }}</p>
+        <HostHousekeepingPanel v-if="data.hostId === 'local'" :report="data.native?.housekeeping" :loading="analyzing" />
       </div>
       <div v-else-if="scoped || view === 'associations'" class="storage-list">
         <article v-for="row in paths" :key="row.type + row.path" class="storage-item">
@@ -170,6 +171,7 @@
               }}
             </p>
             <p v-if="directory.limits" class="text-xs text-muted">{{ tUi('已扫描 {0} 项 · {1} ms · 最深 {2} 层 · 上限 {3} 项 / {4} ms', [directory.entries, directory.durationMs, directory.limits.maxDepth, directory.limits.maxEntries, directory.limits.maxMs]) }}</p>
+            <p v-if="directory.hardlinkedBytes > 0" class="text-xs text-muted">{{ tUi('其中 {0} 文件块存在硬链接；删除单一路径不一定释放对应空间。', [bytes(directory.hardlinkedBytes)]) }}</p>
             <details v-if="directory.topDirectories?.length">
               <summary class="text-link">{{ tUi('一级目录占用') }}</summary>
               <p v-if="directory.truncated" class="text-xs text-muted">{{ tUi('目录统计为部分结果，可能低于实际占用；不会自动清理。') }}</p>
@@ -195,7 +197,7 @@
             <strong>{{
               tUi(
                 {
-                  succeeded: '清理已验证',
+                  succeeded: '目标移除已验证',
                   failed: '清理未完成',
                   unverified: '待验证',
                   outcome_unknown: '结果待核对',
@@ -211,7 +213,7 @@
             <p>{{ formatDate(run.startedAt, { dateStyle: 'short', timeStyle: 'medium' }) }} · {{ run.requestId }}</p>
             <p>
               {{ tUi('已移除 {0} / {1} 项', [run.results.length, run.targets.length]) }} ·
-              {{ tUi('主机根盘可用空间变化 {0}', [bytes(run.observedFreedBytes)]) }}
+              {{ tUi('主机根盘可用空间变化 {0}', [spaceChange(run.observedFreedBytes)]) }}
             </p>
             <p v-if="run.measurementNote">{{ tUi(run.measurementNote) }}</p>
             <p v-if="run.error">{{ tUi(run.error) }}</p>
@@ -284,6 +286,7 @@ import { onAuthEpochChange } from '../../lib/auth-context.js';
 import { useAgentConsole } from '../../composables/useAgentConsole.js';
 import { msg as tUi, formatDate, formatBytes as bytes } from '../../i18n/index.js';
 import ConfirmDialog from '../common/ConfirmDialog.vue';
+import HostHousekeepingPanel from './HostHousekeepingPanel.vue';
 const props = defineProps({ serviceId: String, projectName: String, containerIds: { type: Array, default: () => [] } });
 const scoped = computed(() => !!(props.serviceId || props.projectName));
 const hosts = useHostsStore(),
@@ -340,6 +343,10 @@ const disks = computed(() => {
     .sort((a, b) => Number(b.mountpoint === '/') - Number(a.mountpoint === '/'));
 });
 function storageStateLabel(state) { return ({ pending: '分析中', failed: '采集失败', unsupported: '不支持', partial: '部分统计', unknown: '未知' })[state] || '未知'; }
+function spaceChange(value) {
+  if (!Number.isFinite(value)) return tUi('未测量');
+  return value === 0 ? tUi('无变化') : tUi(value > 0 ? '增加 {0}' : '减少 {0}', [bytes(Math.abs(value))]);
+}
 const storageMetrics = computed(() => [
   {key:'volumes',label:'Docker 数据卷',note:'持久数据，禁止自动清理'},
   {key:'buildCache',label:'构建缓存',note:'Engine 范围统计，清理前须审阅'},

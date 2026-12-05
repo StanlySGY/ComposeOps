@@ -122,6 +122,7 @@ Use CodeGraph to understand or locate code BEFORE grep/find or reading files, wh
 **Other useful commands:** `codegraph query` (symbol search), `codegraph node` (one symbol's source + caller/callee trail), `codegraph callers` / `codegraph callees` / `codegraph impact` (dependency analysis), `codegraph files` (project structure).
 
 ## Agent 预算与长期维护（v37）
+- 宿主清理盘点 `scripts/service-host/housekeeping.mjs` 只读，复制管理员命令不自动执行；Snap 同时兼容 `disabled`/`已禁用`，只生成本次精确修订的脚本并执行前复核。目录硬链接占用、删除文件的 loop 引用与实际空间净变化分开，权限/截断不归零。根盘差值必须同挂载 ID、设备、来源、文件系统与挂载根，且第二次完整采样更新；未知或负差值不能伪造释放成功。新连接器模块须加入 install.mjs 打包清单。详见 `docs/public/HOST_CLEANUP.md`。
 - 技能激活按名字定向读取，不能通过 readAllSkills 预读全部正文。技能文件 96 KiB、YAML 头 8 KiB、正文 20000 字符；使用受限读取器与 Linux 目录句柄固定路径，不跟随符号链接或硬链接。目录发现最多枚举每根 2048 项、尝试 256 份文件，保留内置目录预算；部分结果必须返回 partial，不得据此断言技能不存在。详见 `docs/public/AGENT_SKILLS.md`。
 - 发版备份保留使用宿主脚本 `scripts/release-retention.mjs`，先生成一小时有效的精确清单再 apply；默认保留最近两份和七天内备份，`.retain` 固定保留。只处理带匹配成功凭据的 `deploy-*/database-before.tar`，删除前核验保留副本 SHA-256；不清理业务卷、回滚镜像或完整卷归档。详见 `docs/public/RELEASE_RETENTION.md`。发版成功后应执行预览并处理容量，不再无限累积完整数据库快照。
 - Agent 可通过运行内 `tool.search` 按需加载已有工具，目录先按角色与联网开关过滤；成员执行器不开放全局搜索。发现状态为单次执行局部闭包，不注册到全局/MCP，不绕过策略、审批或项目权限。每次最多 5 项，每轮任务最多追加 12 项 / 24000 UTF-8 字节定义。

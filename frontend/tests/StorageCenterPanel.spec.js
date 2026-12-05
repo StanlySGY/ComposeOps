@@ -63,6 +63,26 @@ const mountPanel = (props) =>
       },
     },
   });
+it('manual host cleanup guidance is attached only to unscoped local storage', async () => {
+  wrapper = mountPanel(); await flushPromises();
+  expect(wrapper.text()).toContain('宿主缓存与系统清理');
+  await wrapper.setProps({ projectName: 'private-project' }); await flushPromises();
+  expect(wrapper.text()).not.toContain('宿主缓存与系统清理');
+  await wrapper.setProps({ projectName: undefined });
+  state.hosts.activeHostId = 'remote'; await flushPromises();
+  expect(wrapper.text()).not.toContain('宿主缓存与系统清理');
+});
+it('verified removal preserves negative or missing filesystem observations in history', async () => {
+  state.route.query = { view: 'history' };
+  api.getStorageCleanupHistory.mockResolvedValue({ operations: [
+    { hostId: 'local', requestId: 'negative', status: 'succeeded', results: [], targets: [], startedAt: Date.now(), observedFreedBytes: -4096 },
+    { hostId: 'local', requestId: 'missing', status: 'succeeded', results: [], targets: [], startedAt: Date.now(), observedFreedBytes: null },
+  ] });
+  wrapper = mountPanel(); await flushPromises();
+  expect(wrapper.text()).toContain('目标移除已验证');
+  expect(wrapper.text()).toContain('减少 4 KiB');
+  expect(wrapper.text()).toContain('未测量');
+});
 it('follows storage deep links on an existing page and saves the chosen view in navigation', async () => {
   wrapper = mountPanel();
   await flushPromises();
