@@ -8,6 +8,16 @@ const successful = row => ['verified', 'passed', 'succeeded'].includes(row.statu
 // Equal timestamps must not let a successful record hide a failure.
 const newest = rows => [...rows].sort((a, b) => stamp(b.createdAt) - stamp(a.createdAt) || Number(successful(a)) - Number(successful(b)))[0];
 const unresolved = row => ['queued', 'running', 'outcome_unknown', 'interrupted'].includes(row.status);
+const releaseProgress = {
+  queued: '发布排队中，查看原记录', running: '发布进行中，查看原记录', checking: '发布检查中，查看原记录',
+  executing: '发布执行中，查看原记录', verifying: '发布验收中，查看原记录',
+  rolling_back: '发布回退中，查看原记录', verifying_rollback: '回退验收中，查看原记录',
+};
+const releaseTerminal = {
+  rolled_back: '最近发布已回退', closed: '已核对关闭，未验证成功',
+  rollback_failed: '发布回退未通过', blocked: '发布执行前已阻止', cancelled: '最近发布已取消',
+};
+const releaseUnresolved = row => unresolved(row) || Object.hasOwn(releaseProgress, row.status);
 const priority = { unknown: 0, warning: 1, running: 2, pending: 3, ok: 4 };
 const attention = rows => [...rows].sort((a, b) => priority[a.tone] - priority[b.tone])[0];
 
@@ -56,14 +66,34 @@ function recoveryStep(kind, context, business, now) {
     evidence, coverage: { passed, total: plans.length }, evidenceAt: next?.evidenceAt || 0 };
 }
 
+function releaseEvidence(row, now) {
+  let state;
+  if (['outcome_unknown', 'interrupted'].includes(row.status)) state = { tone: 'unknown', status: '结果未知，需人工核对' };
+  else if (Object.hasOwn(releaseProgress, row.status)) state = { tone: 'running', status: releaseProgress[row.status] };
+  else if (row.status === 'succeeded') state = { tone: 'ok', status: '最近发布验收通过' };
+  else if (row.status === 'reviewed') state = stamp(row.expiresAt) > now
+    ? { tone: 'pending', status: '发布待批准，查看原评审' } : { tone: 'warning', status: '发布评审已过期或期限未知' };
+  else state = { tone: 'warning', status: Object.hasOwn(releaseTerminal, row.status) ? releaseTerminal[row.status] : '最近发布需核对' };
+  return { operationId: row.id, label: row.id, evidenceAt: stamp(row.finishedAt || row.updatedAt || row.createdAt), ...state };
+}
+
+function releaseStep(context, releases, now) {
+  const base = { key: 'release', title: '应用发布', tab: 'releases',
+    detail: '优先核对已读到的未知与进行中发布；新成功不覆盖未核对操作。打开原记录不会重新派发。' };
+  if (!releases) return { ...base, tone: 'unknown', status: '记录读取失败', evidence: [] };
+  const rows = releases.filter(row => matchesApplication(row, context));
+  const outstanding = rows.filter(releaseUnresolved);
+  const latest = newest(rows);
+  const evidence = (outstanding.length ? outstanding : latest ? [latest] : []).map(row => releaseEvidence(row, now));
+  const next = attention(evidence);
+  return { ...base, tone: next?.tone || 'pending', status: next?.status || '未读到发布记录',
+    operationId: next?.operationId, evidenceAt: next?.evidenceAt || 0, evidence };
+}
+
 export function applicationJourney(context, business, releases, now = Date.now()) {
   if (!context) return [];
   const profiles = context.profiles.filter(row => row.enabled && !row.archivedAt);
   const healthy = profiles.filter(row => row.latest?.outcome === 'good' && stamp(row.latest.at) > 0 && now - stamp(row.latest.at) >= 0 && now - stamp(row.latest.at) <= 60000).length;
-  const release = releases && newest(releases.filter(row => matchesApplication(row, context)));
-  const releaseState = !releases ? { tone: 'unknown', status: '记录读取失败' } : !release ? { tone: 'pending', status: '未读到发布记录' }
-    : unresolved(release) ? executionState(release) : release.status === 'succeeded' ? { tone: 'ok', status: '最近发布验收通过' }
-      : { tone: 'warning', status: release.status === 'rolled_back' ? '最近发布已回退' : '最近发布需核对' };
   return [
     { key: 'health', title: '健康目标', tab: 'targets', status: !profiles.length ? '待配置' : healthy === profiles.length ? '当前探针达标' : '需要核对观测',
       tone: !profiles.length ? 'pending' : healthy === profiles.length ? 'ok' : 'warning', coverage: { passed: healthy, total: profiles.length },
@@ -71,8 +101,7 @@ export function applicationJourney(context, business, releases, now = Date.now()
     { key: 'notifications', title: '告警与通知', tab: 'alerts', tone: 'pending', status: context.notifications.ready ? '通知渠道已配置，送达待验收' : '外部通知待配置', detail: '告警规则和实际送达需分别核对；渠道启用不代表通知已送达。' },
     recoveryStep('backup', context, business, now),
     recoveryStep('recovery', context, business, now),
-    { key: 'release', title: '应用发布', tab: 'releases', ...releaseState, operationId: release?.id, evidenceAt: stamp(release?.finishedAt || release?.createdAt),
-      detail: '打开原记录核对依赖顺序、审批和验收；不会重新派发。' },
+    releaseStep(context, releases, now),
   ];
 }
 

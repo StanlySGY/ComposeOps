@@ -13,7 +13,7 @@ import { getAiConfig } from '../services/ai.js';
 import { listTelemetryCredentials, createTelemetryCredential, revokeTelemetryCredential } from '../services/sre-telemetry.js';
 import businessRecoveryRoutes from './business-recovery.js';
 import onboardingRoutes from './onboarding.js';
-import { listSreReleases, reviewSreRelease, approveSreRelease } from '../services/sre-releases.js';
+import { listSreReleasePage, reviewSreRelease, approveSreRelease } from '../services/sre-releases.js';
 
 const actor = request => request.user?.username || request.user?.id || 'admin';
 const params = { type: 'object', required: ['id'], properties: { id: { type: 'string', minLength: 1, maxLength: 160 } } };
@@ -21,7 +21,12 @@ const profileView = profile => ({ ...profile, latest: latestProbe(profile), stat
 export default async function sreRoutes(fastify) {
   await fastify.register(businessRecoveryRoutes, { prefix: '/business-recovery' });
   await fastify.register(onboardingRoutes, { prefix: '/onboarding' });
-  fastify.get('/releases', async () => ({ releases: listSreReleases().map(change => ({ ...change, fingerprint: sreChangeFingerprint(change) })) }));
+  fastify.get('/releases', { schema: { querystring: { type: 'object', additionalProperties: false, properties: {
+    hostId: { type: 'string', minLength: 1, maxLength: 160 }, projectId: { type: 'string', minLength: 1, maxLength: 160 },
+  } } } }, async request => {
+    const page = listSreReleasePage(request.query);
+    return { ...page, releases: page.releases.map(change => ({ ...change, fingerprint: sreChangeFingerprint(change) })) };
+  });
   fastify.post('/releases/review', { schema: { body: { type: 'object', additionalProperties: false, required: ['services'], properties: { services: { type: 'array', minItems: 2, maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['profileId', 'image', 'migration', 'compatibilityNote'], properties: { profileId: { type: 'string', maxLength: 160 }, image: { type: 'string', maxLength: 300 }, migration: { enum: ['none', 'backward_compatible'] }, compatibilityNote: { type: 'string', minLength: 8, maxLength: 1000 } } } } } } } }, async (request, reply) => {
     const change = await reviewSreRelease(request.body, actor(request)); return reply.code(201).send({ change: { ...change, fingerprint: sreChangeFingerprint(change) } });
   });

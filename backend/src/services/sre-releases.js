@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto';
 import db, { getProjectPreference } from '../lib/db.js';
-import { getSreChange, listSreChanges, sreChangeFingerprint, sreDeploymentIO } from './sre-changes.js';
+import { getSreChange, mapSreChange, sreChangeFingerprint, sreDeploymentIO } from './sre-changes.js';
 import { getSreProfile } from './sre-profiles.js';
 import { scanProjects } from './scanner.js';
 import { getHost, getDockerForHost } from './docker-hosts.js';
@@ -19,7 +19,23 @@ const digest = value => createHash('sha256').update(JSON.stringify(value)).diges
 const activeStates = ['queued', 'checking', 'executing', 'verifying', 'rolling_back', 'verifying_rollback', 'outcome_unknown'];
 const defaults = { scan: scanProjects, hostForId: getHost, dockerForHost: getDockerForHost, capture: captureDeploymentInputs, probe: runHttpProbe, ...sreDeploymentIO,
   sleep: ms => new Promise(resolve => setTimeout(resolve, ms)), verificationAttempts: 9, verificationWindowMs: 30000 };
-export const listSreReleases = () => listSreChanges().filter(row => row.review.recipe === 'application-release-v1');
+export function listSreReleasePage(scope = {}) {
+  const scoped = scope.hostId !== undefined || scope.projectId !== undefined;
+  if (scoped && !['hostId', 'projectId'].every(key => typeof scope[key] === 'string' && scope[key].length > 0 && scope[key].length <= 160)) {
+    throw incidentError('发布查询必须同时提供有效的节点和项目标识', 400);
+  }
+  // Apply scope and recipe before the limit. Other projects and single-service
+  // history must never push an outstanding application release off this page.
+  const rows = db.prepare(`SELECT * FROM sre_changes
+    WHERE json_extract(review_json, '$.recipe') = 'application-release-v1'
+    ${scoped ? 'AND host_id = ? AND project_id = ?' : ''}
+    ORDER BY CASE WHEN status IN ('outcome_unknown', 'interrupted') THEN 0
+      WHEN status IN ('queued', 'running', 'checking', 'executing', 'verifying', 'rolling_back', 'verifying_rollback') THEN 1
+      ELSE 2 END, created_at DESC, id DESC LIMIT 101`).all(...(scoped ? [scope.hostId, scope.projectId] : []));
+  return { releases: rows.slice(0, 100).map(mapSreChange),
+    listing: { limit: 100, truncated: rows.length > 100, order: 'unresolved-first', scope: scoped ? { hostId: scope.hostId, projectId: scope.projectId } : null } };
+}
+export const listSreReleases = scope => listSreReleasePage(scope).releases;
 export function releaseOrder(services) {
   const names = Object.keys(services).sort(); if (!names.length || names.length > 30) throw incidentError('应用服务数量应为 1 至 30', 400);
   const edges = [], order = [], visiting = new Set(), visited = new Set();

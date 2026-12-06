@@ -79,3 +79,35 @@ it('缺少独立验收或清理证据不显示恢复通过，过期探针不能�
   expect(steps.find(row => row.key === 'recovery').status).toBe('最近恢复需核对');
   expect(steps.find(row => row.key === 'release').status).toBe('记录读取失败');
 });
+
+const releaseStep = releases => applicationJourney(context(), { backups: [], runs: [] }, releases, 110000).find(row => row.key === 'release');
+it.each(['unrecognized', 'toString', '__proto__'])('未识别的发布状态 %s 保留待核对提示', status => {
+  expect(releaseStep([{ ...scope, id: 'unexpected', status }])).toMatchObject({ tone: 'warning', status: '最近发布需核对' });
+});
+it.each(['queued', 'running', 'checking', 'executing', 'verifying', 'rolling_back', 'verifying_rollback'])('发布阶段 %s 保留进行中语义并定位原任务', status => {
+  const step = releaseStep([{ ...scope, id: 'active', status, createdAt: 100000, updatedAt: 105000 }]);
+  expect(step).toMatchObject({ tone: 'running', operationId: 'active', evidenceAt: 105000 });
+  expect(step.evidence).toHaveLength(1);
+  expect(step.status).toContain('查看原记录');
+});
+it('新成功和新评审不能隐藏旧未知或正在回退的发布，其他节点不混入', () => {
+  const releases = [
+    { ...scope, id: 'new-pass', status: 'succeeded', createdAt: 109000 },
+    { ...scope, id: 'new-review', status: 'reviewed', createdAt: 109500, expiresAt: 120000 },
+    { ...scope, id: 'rolling', status: 'rolling_back', createdAt: 105000 },
+    { ...scope, id: 'old-unknown', status: 'outcome_unknown', createdAt: 90000 },
+    { ...scope, hostId: 'other', id: 'foreign', status: 'outcome_unknown', createdAt: 110000 },
+  ];
+  for (const rows of [releases, [...releases].reverse()]) {
+    const value = releaseStep(rows);
+    expect(value).toMatchObject({ tone: 'unknown', operationId: 'old-unknown' });
+    expect(value.evidence.map(row => row.operationId).sort()).toEqual(['old-unknown', 'rolling']);
+  }
+});
+it('人工核对关闭不等于成功；已过期评审不能显示为仍可批准', () => {
+  expect(releaseStep([{ ...scope, id: 'closed', status: 'closed', createdAt: 100000 }])).toMatchObject({ tone: 'warning', status: '已核对关闭，未验证成功' });
+  for (const expiresAt of [null, undefined, 0, 109999, 110000]) {
+    expect(releaseStep([{ ...scope, id: 'review', status: 'reviewed', expiresAt }])).toMatchObject({ tone: 'warning', status: '发布评审已过期或期限未知' });
+  }
+  expect(releaseStep([{ ...scope, id: 'review', status: 'reviewed', expiresAt: 110001 }])).toMatchObject({ tone: 'pending', status: '发布待批准，查看原评审' });
+});

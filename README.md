@@ -23,8 +23,8 @@
 <img src="docs/screenshots/agent.png" alt="AI 运维 Agent：Tool Loop + 确认门" width="98.8%">
 </div>
 
-> **这是什么**：面向自有服务器与小团队的运维面板，支持独立成员账号和项目授权。管理员持有的 Docker Socket 等价 root，界面为中文（英文界面在规划中）。
-> **这不是什么**：不支持多租户与团队协作（多人请用 Portainer）；不是 CI/CD 平台，不提供流水线和无人值守发布。纳管项目可手动拉取源码并在目标节点执行 Compose 构建，详见 [GitOps 与源码部署说明](docs/public/USE_CASE_GITOPS.md)。
+> **适用范围**：面向自有服务器与同一信任边界内的小团队，支持管理员及按节点、项目授权的 operator/viewer，提供中文和英文界面。管理员持有的 Docker Socket 等价宿主 root。
+> **信任边界**：成员权限是应用层访问控制，不提供不可信租户之间的内核、Docker 或网络隔离。安装、升级、备份及实际支持范围见 [运维与交接手册](docs/public/OPERATIONS_HANDBOOK.md)。源码部署范围见 [GitOps 说明](docs/public/USE_CASE_GITOPS.md)。
 > **定位**：在这类工具里，ComposeOps 的差异点是 **AI 运维 Agent**——不止能看，还能在你确认后替你动手排障。
 
 [在线交互预览](https://stanlysgy.github.io/ComposeOps/) · [升级与回退](docs/public/UPGRADE.md) · [备份与恢复](docs/public/BACKUP_RESTORE.md) · [SQLite 静态加密与密钥轮换](docs/public/DATABASE_ENCRYPTION.md)
@@ -69,7 +69,7 @@ ComposeOps 解决的是：
 
 ### 适合什么场景
 
-ComposeOps 面向个人服务器上的 Compose 运维，重点是可审核的 AI 工具执行、日志与配置联动。需要团队权限、多租户或应用构建平台时，请分别评估 [Portainer](https://www.portainer.io/)、[Dockge](https://github.com/louislam/dockge)、[Komodo](https://komo.do/) 和 [Coolify](https://coolify.io/) 的当前版本。本文不对其他产品的能力缺失作保证。
+ComposeOps 面向自有服务器上的 Compose 运维和受限成员协作，重点是可审核的工具执行、日志与配置联动，以及按应用持续核对健康、发布和恢复证据。能力与验收缺口见 [产品路线与成熟度边界](docs/public/ROADMAP.md)。
 
 ### 🔌 MCP 通用接入:任何 Agent 都能调用面板工具
 
@@ -107,6 +107,7 @@ ComposeOps 面向个人服务器上的 Compose 运维，重点是可审核的 AI
 - [AI SRE 平台：应用目标、有界自治、可靠发布、业务恢复与证据复盘](docs/public/AI_SRE.md)
 - [服务器驾驶舱：宿主采集、资源趋势、服务定位与存储关联](docs/public/SERVER_MONITORING.md)
 - [宿主清理：缓存盘点、管理员命令与实际空间核验](docs/public/HOST_CLEANUP.md)
+- [应用进度与运维交接摘要](docs/public/APPLICATION_JOURNEY.md)
 - [应用接入向导](docs/public/APPLICATION_ONBOARDING.md) · [多服务发布](docs/public/APPLICATION_RELEASES.md) · [数据库与业务恢复](docs/public/BUSINESS_RECOVERY.md)
 - [从零创建自定义 Compose 项目](docs/public/CUSTOM_COMPOSE_PROJECTS.md)
 - [平台健康与多窗口告警](docs/public/PLATFORM_MONITORING.md) · [故障关联与遥测接入](docs/public/INCIDENT_CORRELATION.md) · [AI 诊断评测](docs/public/DIAGNOSIS_EVALUATION.md)

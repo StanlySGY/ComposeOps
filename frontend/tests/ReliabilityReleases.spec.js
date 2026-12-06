@@ -28,4 +28,11 @@ it('发布记录及可评审目标按节点和项目过滤', async () => {
   wrapper = mount(Releases, { ...options, props: { ...options.props, scope: { hostId: 'local', projectId: 'app' }, operationId: 'remote' } }); await flushPromises();
   expect(wrapper.text()).not.toContain('其他节点应用'); expect(wrapper.text()).toContain('未在当前应用范围内读到该记录');
   expect(wrapper.findAll('[data-operation-id]')).toHaveLength(1);
+  expect(api.getSreResource.mock.calls[0][0]).toBe('releases?hostId=local&projectId=app');
+});
+
+it('列表截断时保留提示，不能把未显示的历史当成不存在', async () => {
+  api.getSreResource.mockResolvedValue({ releases: [release()], listing: { limit: 100, truncated: true } });
+  wrapper = mount(Releases, options); await flushPromises();
+  expect(wrapper.text()).toContain('发布记录列表已截断');
 });

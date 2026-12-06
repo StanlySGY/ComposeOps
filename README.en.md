@@ -22,7 +22,7 @@ Auto-discover Compose projects, manage services, edit configs, stream logs, diag
 <img src="docs/screenshots/agent.png" alt="AI Ops Agent — tool loop + confirmation gate" width="98.8%">
 </div>
 
-> **What it is**: an ops dashboard for self-hosted servers and trusted teams, with global administrators and node/project-scoped operators and viewers. Docker socket access grants host-level control.
+> **What it is**: an ops dashboard for self-hosted servers and trusted teams, with global administrators and node/project-scoped operators and viewers. Chinese and English interfaces are available. Docker socket access grants host-level control.
 > **Trust boundary**: member permissions are application-level controls, not kernel or Docker isolation between untrusted tenants. See [team access](docs/public/TEAM_ACCESS.md) and the [operations handbook](docs/public/OPERATIONS_HANDBOOK.md).
 > **Where it stands**: among compose-panel tools, ComposeOps' differentiator is the **AI Ops Agent** — it doesn't just show state, it can investigate and act on your approval.
 
@@ -31,6 +31,8 @@ Auto-discover Compose projects, manage services, edit configs, stream logs, diag
 [Interactive preview](https://stanlysgy.github.io/ComposeOps/) · [Backup and restore](docs/public/BACKUP_RESTORE.md)
 
 The offline preview runs the actual application UI with fictional data and never connects to Docker or AI. See [preview scope](docs/public/PREVIEW.md). The installation manifest pins version 1.6.1; AI is optional.
+
+[Application progress and operations handoff](docs/public/APPLICATION_JOURNEY.md) · [Product roadmap and evidence boundaries](docs/public/ROADMAP.md)
 
 ## 🚀 Why ComposeOps
 

@@ -19,11 +19,11 @@ const hash = value => createHash('sha256').update(JSON.stringify(value)).digest(
 const safeJson = value => JSON.stringify(safeIncidentData(value));
 const imageId = value => /^sha256:[a-f0-9]{64}$/.test(value || '');
 const activeStates = ['queued', 'checking', 'executing', 'verifying', 'rolling_back', 'verifying_rollback', 'outcome_unknown'];
-function map(row) { return row && { id: row.id, status: row.status, hostId: row.host_id, projectId: row.project_id, profileId: row.profile_id,
+export function mapSreChange(row) { return row && { id: row.id, status: row.status, hostId: row.host_id, projectId: row.project_id, profileId: row.profile_id,
   review: JSON.parse(row.review_json), result: JSON.parse(row.result_json), createdAt: row.created_at, updatedAt: row.updated_at,
   expiresAt: row.expires_at, reviewedBy: row.reviewed_by, approvedBy: row.approved_by, approvedAt: row.approved_at, error: row.error }; }
-export function getSreChange(id) { const result = map(db.prepare('SELECT * FROM sre_changes WHERE id=?').get(id)); if (!result) throw incidentError('变更记录不存在', 404); return result; }
-export function listSreChanges() { return db.prepare('SELECT * FROM sre_changes ORDER BY created_at DESC LIMIT 100').all().map(map); }
+export function getSreChange(id) { const result = mapSreChange(db.prepare('SELECT * FROM sre_changes WHERE id=?').get(id)); if (!result) throw incidentError('变更记录不存在', 404); return result; }
+export function listSreChanges() { return db.prepare('SELECT * FROM sre_changes ORDER BY created_at DESC LIMIT 100').all().map(mapSreChange); }
 function update(id, status, result = {}, error = '') {
   db.prepare('UPDATE sre_changes SET status=?,result_json=?,error=?,updated_at=? WHERE id=?').run(status, safeJson(result), String(safeIncidentData(error)).slice(0, 2000), Date.now(), id);
   recordAgentAuditEvent({ executionId: id, eventType: 'sre_change_' + status, toolName: 'sre.change', actor: 'sre-worker', decision: status, details: result });

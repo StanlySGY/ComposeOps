@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 test('从接入到应用进度、健康、发布与通知设置始终保持原应用', async ({ page }) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message));
@@ -56,6 +57,12 @@ test('多个计划分别核对，过期备份和旧版本未知任务保留并�
     runs.push(job({ ...plans[1], version: 1 }, 'old-unknown', 'outcome_unknown', now - 50000, {}));
     const profile = { ...scope, id: 'health', version: 1, enabled: true, serviceName: 'web', config: {}, latest: { outcome: 'good', at: now }, statistics: {} };
     const fixture = window.journeyFixture = { writes: [], plans, backups, runs };
+    fixture.releases = [
+      { ...scope, id: 'new-success', status: 'succeeded', createdAt: now },
+      { ...scope, id: 'old-release-unknown', status: 'outcome_unknown', createdAt: now - 10000, result: { secret: 'never-export-release-result' } },
+      { ...scope, id: 'active-rollback', status: 'rolling_back', createdAt: now - 5000 },
+      { ...scope, hostId: 'other', id: 'foreign-release', status: 'outcome_unknown', createdAt: now },
+    ];
     window.fetch = async (input, init = {}) => {
       const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname, method = init.method || 'GET';
       const json = value => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
@@ -64,7 +71,7 @@ test('多个计划分别核对，过期备份和旧版本未知任务保留并�
       if (path === '/api/v1/sre/profiles') return json({ profiles: [profile], insights: {} });
       if (path === '/api/v1/sre/onboarding/context') return json({ ...scope, profiles: [profile], recoveryPlans: plans, notifications: { ready: false } });
       if (path === '/api/v1/sre/business-recovery') return json({ protection: { ready: true, activeKeyId: 'fixture' }, plans, backups, runs });
-      if (path === '/api/v1/sre/releases') return json({ releases: [] });
+      if (path === '/api/v1/sre/releases') return json({ releases: fixture.releases, listing: { limit: 100, truncated: true, scope } });
       return original(input, init);
     };
   });
@@ -78,6 +85,23 @@ test('多个计划分别核对，过期备份和旧版本未知任务保留并�
   await expect(recovery.getByText('未完成记录来自版本 1', { exact: true })).toBeVisible();
   const next = progress.getByRole('complementary', { name: '建议先处理', exact: true });
   await expect(next).toContainText('结果未知，需人工核对');
+  const release = progress.getByRole('article', { name: '应用发布', exact: true });
+  await release.locator('summary').click();
+  await expect(release.getByText('发布回退中，查看原记录', { exact: true })).toBeVisible();
+  await expect(release.getByText('最近发布验收通过', { exact: true })).toHaveCount(0);
+  const downloadPromise = page.waitForEvent('download');
+  await progress.getByRole('button', { name: '下载运维交接摘要', exact: true }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('composeops-application-handoff.json');
+  const body = await readFile(await download.path(), 'utf8'), report = JSON.parse(body);
+  expect(report.scope).toEqual({ hostId: 'local', projectId: 'journey-fixture' });
+  expect(report.steps.find(row => row.key === 'release')).toMatchObject({ tone: 'unknown', operationId: 'old-release-unknown' });
+  expect(report.steps.find(row => row.key === 'backup')).toMatchObject({ tone: 'warning', status: '备份已超过恢复点目标' });
+  expect(body).not.toContain('never-export-release-result'); expect(body).not.toContain('foreign-release');
+  expect(report.freshness.status).toBe('recent');
+  expect(report.releaseListing.truncated).toBe(true);
+  await expect(progress.getByText('发布记录列表已截断，未显示的历史仍需另行核对。', { exact: true })).toBeVisible();
+  await download.saveAs(test.info().outputPath('application-handoff.json'));
   await page.screenshot({ path: test.info().outputPath('journey-plan-evidence.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await next.getByRole('link', { name: '核对原记录', exact: true }).click();
