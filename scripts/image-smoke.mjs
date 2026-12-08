@@ -5,11 +5,15 @@ import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, chmodSync, writeFileSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import { readSmokeResponse, waitForImageHealth } from './lib/image-smoke-http.mjs';
 
 const candidate = process.argv[2];
 const baseline = process.argv[3];
 if (!candidate) throw new Error('Usage: node scripts/image-smoke.mjs <candidate-image> [upgrade-from-image]');
+const healthTimeoutMs = Number(process.env.COMPOSEOPS_SMOKE_HEALTH_TIMEOUT_MS || 360000);
+if (!Number.isSafeInteger(healthTimeoutMs) || healthTimeoutMs < 1 || healthTimeoutMs > 360000) {
+  throw new Error('COMPOSEOPS_SMOKE_HEALTH_TIMEOUT_MS must be an integer from 1 to 360000');
+}
 // Run external-service recovery integrations once in the fresh-install CI leg.
 // The upgrade leg passes a baseline image and skips these duplicate integration runs.
 if (!baseline) {
@@ -30,8 +34,8 @@ const volumes = [prefix + '-data', prefix + '-restored', prefix + '-recovery'];
 const containers = [];
 const password = 'smoke-' + randomBytes(16).toString('hex');
 const marker = 'persisted-' + suffix;
-function docker(args, required = true) {
-  const result = spawnSync('docker', args, { encoding: 'utf8', timeout: 180000 });
+function docker(args, required = true, timeout = 180000) {
+  const result = spawnSync('docker', args, { encoding: 'utf8', timeout });
   if (required && (result.status !== 0 || result.error)) throw new Error('Docker command failed: ' + args[0] + '\n' + (result.stderr || result.error?.message));
   return (result.stdout || '').trim();
 }
@@ -43,11 +47,7 @@ function cleanup() {
 }
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { cleanup(); process.exit(1); });
 async function ready(base) {
-  for (let i = 0; i < 120; i++) {
-    try { const res = await fetch(base + '/health', { signal: AbortSignal.timeout(2500) }); if (res.ok) return; } catch { /* starting */ }
-    await delay(500);
-  }
-  throw new Error('Container did not become healthy');
+  return waitForImageHealth(base, { timeoutMs: healthTimeoutMs });
 }
 function keyArgs(encrypted) {
   return encrypted ? ['-e', 'DB_ENCRYPTION_KEY_FILE=/run/secrets/database-key',
@@ -64,11 +64,11 @@ async function start(name, image, volume, encrypted = false) {
   return base;
 }
 async function request(base, route, { method = 'GET', body, cookie } = {}) {
-  const res = await fetch(base + '/api/v1' + route, { method, signal: AbortSignal.timeout(10000),
+  const res = await readSmokeResponse(base + '/api/v1' + route, { method,
     headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}) });
   assert.equal(res.status, 200, route + ' must succeed');
-  return { data: await res.json(), cookie: res.headers.get('set-cookie')?.split(';')[0] };
+  return { data: JSON.parse(res.text), cookie: res.cookie };
 }
 function snapshot(name, volume, file, encrypted = false) {
   // Use the candidate's standalone backup CLI: older baselines may not ship it.
@@ -90,7 +90,7 @@ function restoreSnapshot(file, volume) {
 }
 async function verifyPersistedState(base) {
   assert.equal((await request(base, '/auth/status')).data.setupRequired, false);
-  assert.equal((await fetch(base + '/api/v1/ai/config')).status, 401);
+  assert.equal((await readSmokeResponse(base + '/api/v1/ai/config', { statusOnly: true })).status, 401);
   const login = await request(base, '/auth/login', { method: 'POST', body: { password } });
   assert.equal((await request(base, '/ai/config', { cookie: login.cookie })).data.systemPrompt, marker);
 }
@@ -99,7 +99,7 @@ try {
   const initialName = prefix + '-initial';
   let base = await start(initialName, baseline || candidate, volumes[0]);
   assert.equal((await request(base, '/auth/status')).data.setupRequired, true);
-  assert.equal((await fetch(base + '/api/v1/ai/config')).status, 401);
+  assert.equal((await readSmokeResponse(base + '/api/v1/ai/config', { statusOnly: true })).status, 401);
   const auth = await request(base, '/auth/setup', { method: 'POST', body: { password } });
   await request(base, '/ai/config', { method: 'POST', cookie: auth.cookie, body: { systemPrompt: marker } });
   docker(['restart', initialName]);
@@ -117,10 +117,12 @@ try {
     await verifyPersistedState(base);
     console.log('PASS upgrade from ' + baseline + ' with existing data');
   }
-  const html = await (await fetch(base + '/')).text();
+  const page = await readSmokeResponse(base + '/');
+  assert.equal(page.status, 200, 'frontend page must succeed');
+  const html = page.text;
   const script = html.match(/src="([^"]+\.js)"/)?.[1];
   assert.ok(script, 'built frontend entry must exist');
-  assert.equal((await fetch(new URL(script, base))).status, 200);
+  assert.equal((await readSmokeResponse(new URL(script, base), { statusOnly: true })).status, 200);
   snapshot(currentName, volumes[0], 'snapshot');
   restoreSnapshot('snapshot', volumes[1]);
   const restoreName = prefix + '-restore';
@@ -149,4 +151,13 @@ try {
     await verifyPersistedState(encryptedRestoreBase);
     console.log('PASS plaintext-to-encrypted migration, encrypted backup and fresh-volume restore with external key');
   }
+} catch (error) {
+  // Preserve useful state before cleanup; exclude environment, logs and State.Error.
+  console.error('Image smoke failure:', error.code || error.name, JSON.stringify(error.diagnostics || {}));
+  for (const name of containers) {
+    const state = docker(['inspect', '--format',
+      '{"status":{{json .State.Status}},"running":{{.State.Running}},"exitCode":{{.State.ExitCode}},"oomKilled":{{.State.OOMKilled}},"restarts":{{.RestartCount}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}}}', name], false, 5000);
+    if (state) console.error('Container state:', name, state);
+  }
+  throw error;
 } finally { cleanup(); }
