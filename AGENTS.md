@@ -132,3 +132,9 @@ Use CodeGraph to understand or locate code BEFORE grep/find or reading files, wh
 - 归档启用前校验外置密钥、仓库/数据库外目录及 0700 权限；批次最多 100 条、约 8 MiB，单条超过 4 MiB 留源并提示离线处理。目录容量异步采样、30 秒缓存、最多检查 1000 项，部分扫描必须明示；共享采样失败不得导致并发 GET 变成 500。
 - `scripts/agent-long-observation.mjs --hours=24 --output=/outside/path --health=http://127.0.0.1:28765/health`：合成模型隔离负载与线上只读存活观察。未跑满实际时间不得记录 passed。
 - AgentRunsPanel、MemberAgentPanel、AgentOperationsPanel 共用 `useAgentTaskPanel` 管理读取与操作归属。轮询代次与操作代次必须分离；会话/成员项目范围变化和 KeepAlive 失活均丢弃迟到结果，详情关闭后不得再打开或读取其他任务。信号只取消读取，不取消/重放已提交写操作；操作错误不得被轮询成功抹掉。隐藏标签页暂停列表请求，返回立即刷新，进行中/等待后台结果 3 秒、静止任务 30 秒刷新。
+
+## 磁盘容量预留（v40）
+
+- `storage-budget.js` 持久账本按目标宿主 machine-id、fsid、类型合并同盘需求；事务先取写锁再核算，采样期间账本变化必须重新采样。不能按路径/节点别名拆分共享余量，也不能用面板根盘代替远端空间。
+- 指定卷/完整/业务备份恢复及源码部署已接入；这是准入估计，不是文件系统硬配额。源目录和归档采样不完整、文件系统不支持、数字非法或身份变化均阻止新写入。详见 `docs/public/STORAGE_CAPACITY_BUDGET.md` 的覆盖边界。
+- 已开始的失败、重启及未知结果保留预留；不能按 TTL、任务列表缺失或请求结束自动归还。管理员核对仅走 `/ops/storage/reservations/reconcile`，原 Engine + 固定确认串 + 说明，运行中任务不能解除，不给 Agent 自动核对能力。解除额度不等于真实空间释放，`measuredReleasedBytes` 保持 null。

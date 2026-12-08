@@ -68,6 +68,6 @@ export async function createSourceDeploymentJob(projectId, input, dependencies =
   const project = { ...found, host };
   return createDeploymentJob({ id: request.id, action: 'source.deploy', project, hostId, hostName: host.name,
     context: { ...request.context, hostRevision },
-    execute: options => { assertCurrent(); return deploy(project, { ...options, beforeCommand: assertCurrent }); },
+    execute: options => { assertCurrent(); return deploy(project, { ...options, taskId: request.id, beforeCommand: assertCurrent }); },
   });
 }

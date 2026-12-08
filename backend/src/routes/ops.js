@@ -1,5 +1,7 @@
 import { getActiveHostId } from '../services/docker-hosts.js';
 import { storageOverview, storageAnalysis, storageManager, storageHistory } from '../services/storage-center.js';
+import { storageBudget } from '../services/storage-budget.js';
+import { reconcileStorageReservation } from '../services/storage-budget-review.js';
 import { getSystemStorageDf, pruneStorage } from '../services/docker-storage.js';
 import { listDockerResources, removeDockerResource } from '../services/docker-resources.js';
 import { listBlueprints, deployBlueprint } from '../services/app-blueprints.js';
@@ -53,6 +55,16 @@ export default async function opsRoutes(fastify, { blueprintDeployer = deployBlu
   });
 
   const storageHost = { type: 'string', minLength: 1, maxLength: 128 };
+  fastify.get('/storage/reservations', { schema: { querystring: { type: 'object', required: ['hostId'], properties: { hostId: storageHost } } } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return storageBudget.list(request.query.hostId);
+  });
+  fastify.post('/storage/reservations/reconcile', { schema: { body: { type: 'object', additionalProperties: false,
+    required: ['id', 'hostId', 'confirmation', 'reason'], properties: { id: { type: 'string', minLength: 1, maxLength: 256 }, hostId: storageHost,
+      confirmation: { const: 'WRITERS_STOPPED_NO_REPLAY' }, reason: { type: 'string', minLength: 8, maxLength: 500 } } } } }, async request => {
+    if (request.principal?.role !== 'admin') throw Object.assign(new Error('仅管理员可核对容量预留'), { statusCode: 403 });
+    return reconcileStorageReservation(request.body, request.principal.id);
+  });
   const target = { type: 'object', additionalProperties: false, required: ['kind', 'id', 'identity'], properties: { kind: { enum: ['image', 'volume', 'network'] }, id: { type: 'string', minLength: 1, maxLength: 256 }, identity: { type: 'string', pattern: '^[a-f0-9]{64}$' } } };
   fastify.get('/storage/overview', { schema: { querystring: { type: 'object', required: ['hostId'], properties: { hostId: storageHost } } } }, async request => storageOverview(request.query.hostId));
   fastify.get('/storage/analysis', { schema: { querystring: { type: 'object', required: ['hostId'], properties: { hostId: storageHost } } } }, async request => storageAnalysis(request.query.hostId));

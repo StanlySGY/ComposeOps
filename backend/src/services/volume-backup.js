@@ -1,5 +1,7 @@
 import { checkArchiveMounts, limitArchiveSize, checkArchiveExit } from './volume-archive-guard.js';
 import { addVolumeWarning, recordVolumeOutcome, volumeOutcomeWarnings, volumeOutcomeFailure } from './volume-backup-outcomes.js';
+import { dockerCapacity, estimateStorageBytes, targetFromBackupBind } from './docker-capacity.js';
+import { withStorageReservation } from './storage-budget.js';
 /**
  * 数据卷备份:用一次性 helper 容器(busybox)把项目的命名卷打包为 tar.gz。
  *
@@ -196,8 +198,29 @@ async function ensureHelperImage(docker) {
 }
 
 /** 跑一次性 helper 容器执行命令,返回 { exitCode, output }。 */
-async function runHelper(docker, cmd, binds, { onResource = () => {}, timeoutMs = 0, beforeEffect = async () => {} } = {}) {
+async function runHelper(docker, cmd, binds, { onResource = () => {}, timeoutMs = 0, beforeEffect = async () => {}, budget = null, reservationId = '' } = {}) {
   await ensureHelperImage(docker);
+  await beforeEffect();
+  if (budget) {
+    const probe = await dockerCapacity.prepare(budget.hostId, budget.targets, { beforeEffect });
+    return withStorageReservation({ hostId: budget.hostId, engineId: probe.engineId, operation: budget.operation,
+      taskId: budget.taskId || randomBytes(16).toString('hex'), projectId: budget.projectId }, async () => budget.entries(await probe.collect()),
+    async (reservation, markStarted) => {
+      await probe.assertCurrent();
+      const checks = reservation.entries.map(entry => {
+        const target = budget.targets.find(t => t.purpose === entry.purpose);
+        const bind = binds.find(b => b.split(':')[0] === target?.source);
+        const mount = bind?.split(':')[1];
+        if (!mount || !/^\/[a-z]+$/.test(mount)) throw new Error('预留目标与执行挂载不匹配');
+        const expected = `${entry.sample.fsid} ${entry.sample.fsType} ${entry.sample.device} ${entry.sample.inode}`;
+        return `[ "$(stat -f -c '%i %t' ${mount}) $(stat -c '%d %i' ${mount})" = "${expected}" ] || exit 81`;
+      }).join('\n');
+      return runHelper(docker, checks + '\n' + cmd, binds, { onResource, timeoutMs, reservationId: reservation.id, beforeEffect: async () => {
+        await beforeEffect();
+        markStarted();
+      } });
+    });
+  }
   const resourceName = 'composeops-backup-' + randomBytes(12).toString('hex');
   await onResource({ kind: 'container', id: resourceName, state: 'reserved' });
   await beforeEffect();
@@ -206,7 +229,7 @@ async function runHelper(docker, cmd, binds, { onResource = () => {}, timeoutMs 
     Cmd: ['sh', '-c', cmd],
     // The helper only needs its bind mounts; a transient network endpoint is unnecessary.
     HostConfig: { Binds: binds, NetworkMode: 'none' },
-    Labels: { 'composeops.role': 'volume-backup' },
+    Labels: { 'composeops.role': 'volume-backup', ...(reservationId ? { 'composeops.storage-reservation': reservationId } : {}) },
   });
   try {
     await onResource({ kind: 'container', id: resourceName, state: 'created' });
@@ -328,6 +351,13 @@ export async function createVolumeBackup(project, volumeName, { beforeEffect = a
     const file = safeFileName(project.projectName, volumeName);
     const temporaryFile = `.composeops-volume-${randomBytes(12).toString('hex')}.partial`;
     const started = Date.now();
+    const binds = await volumeBinds(volumeName, 'ro', host, docker, dir);
+    // The configured archive volume is the only missing volume we may create.
+    // The application source has already been verified above.
+    if (dir.startsWith('volume:')) {
+      await beforeEffect();
+      await docker.createVolume({ Name: dir.slice(7) });
+    }
     const command = [
       'set -eu',
       checkArchiveMounts,
@@ -344,10 +374,14 @@ export async function createVolumeBackup(project, volumeName, { beforeEffect = a
     const { exitCode, output } = await runHelper(
       docker,
       command,
-      await volumeBinds(volumeName, 'ro', host, docker, dir),
-      { beforeEffect },
+      binds,
+      { beforeEffect, budget: { hostId, projectId: project.id, operation: 'volume.backup',
+        targets: [targetFromBackupBind(binds[1], '归档目录', { bytes: 1 }),
+          { type: 'volume', source: volumeName, purpose: '源卷大小', measure: 'directory' }],
+        entries: rows => [{ ...rows[0], bytes: estimateStorageBytes(rows[1].measuredBytes) }],
+      } },
     ).catch((error) => {
-      throw Object.assign(new Error(`helper 容器执行失败:${error.message}`), { statusCode: 502 });
+      throw Object.assign(error, { message: `helper 容器执行失败:${error.message}`, statusCode: error.statusCode || 502 });
     });
     checkArchiveExit(exitCode);
     if (exitCode !== 0) {
@@ -460,7 +494,14 @@ export async function restoreVolumeBackup(id) {
 
     let result;
     try {
-      result = await runHelper(docker, command, await volumeBinds(volume, 'rw', host, docker, dir));
+      const binds = await volumeBinds(volume, 'rw', host, docker, dir);
+      result = await runHelper(docker, command, binds, { budget: { hostId: host.id, projectId: record.projectId,
+        taskId: 'restore-' + record.id + '-' + randomBytes(8).toString('hex'), operation: 'volume.restore',
+        targets: [targetFromBackupBind(binds[1], '原卷安全归档', { measure: 'archive', file }),
+          { type: 'volume', source: volume, purpose: '恢复目标卷', measure: 'directory' }],
+        entries: rows => [{ ...rows[0], bytes: estimateStorageBytes(rows[1].measuredBytes) },
+          { ...rows[1], bytes: estimateStorageBytes(rows[0].measuredBytes) }],
+      } });
     } catch (error) {
       const message = `helper 容器执行失败:${error.message}`;
       recordVolumeOutcome(warnings, { operation: { action: 'volume.restore', status: 'failed', detail: `${record.projectName}/${record.volume} ← ${record.file}: ${message}` } });
@@ -547,7 +588,12 @@ export async function verifyVolumeBackup(id, { onResource = () => {} } = {}) {
       const restore = await runHelper(
         docker,
         `tar xzf "/backup/${file}" -C /src && find /src -type f | wc -l && du -sh /src | cut -f1`,
-        [`${tmpVolume}:/src:rw`, await resolveBackupBind(host, docker, 'ro', recordDir(record, host))], { onResource, timeoutMs: 300000 },
+        [`${tmpVolume}:/src:rw`, await resolveBackupBind(host, docker, 'ro', recordDir(record, host))],
+        { onResource, timeoutMs: 300000, budget: { hostId: host.id, projectId: record.projectId, operation: 'volume.verify',
+          targets: [targetFromBackupBind(await resolveBackupBind(host, docker, 'ro', recordDir(record, host)), '归档解压需求', { measure: 'archive', file }),
+            { type: 'volume', source: tmpVolume, purpose: '隔离恢复卷', bytes: 1 }],
+          entries: rows => [{ ...rows[1], bytes: estimateStorageBytes(rows[0].measuredBytes) }],
+        } },
       ).catch((error) => { throw fail(`helper 容器执行失败:${error.message}`); });
       if (restore.exitCode !== 0) {
         throw fail(`还原演练失败(exit ${restore.exitCode}):${restore.output.slice(0, 200)}`);

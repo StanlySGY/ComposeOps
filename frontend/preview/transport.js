@@ -232,6 +232,12 @@ export async function previewFetch(input, options = {}) {
       })));
       return {
         hostId: 'local', hostName: '本机 · 示例', engineId: 'preview-engine', revision: 'preview-local',
+        capacityBudget: { partial: false, reservations: ['held','unknown','released','reconciled'].map((state, index) => ({
+          id: 'preview-reservation-' + index, hostId: 'local', engineId: 'preview-engine', state,
+          taskId: 'preview-task-' + index, operation: ['volume.backup','source.deploy','backup.restore','business.restore'][index],
+          createdAt: Date.now() - index * 60000, evidence: {}, entries: [{ purpose: '示例归档目录', bytes: 512 * 1024 ** 2,
+            filesystem: 'a'.repeat(64), sample: { path: '/example/backups', availableBytes: 8 * 1024 ** 3, collectedAt: Date.now() - 60000 } }],
+        })) },
         scannedAt: Date.now(), scanVersion: 'preview-only', disks: { disks: metrics.disk.map(disk => ({ ...disk, mountpoint: disk.mount })) },
         usage: { status: 'pending' }, native: {
           status: 'unavailable', reason: '离线预览不连接宿主机目录采集器',

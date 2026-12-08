@@ -1,5 +1,7 @@
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
-import { mkdir, stat, statfs, rm } from 'node:fs/promises';
+import { mkdir, stat, rm } from 'node:fs/promises';
+import { dockerCapacity } from './docker-capacity.js';
+import { withStorageReservation, reserveStorageCapacity, storageBudget, liveStorageReservations } from './storage-budget.js';
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
 import db, { DB_PATH, getProjectPreference } from '../lib/db.js';
@@ -179,12 +181,16 @@ export async function executeBusinessBackup(id, options = {}) {
   try {
     await withProjectOperationLock(plan.projectId, async () => {
       requireCurrent(plan, 'backup'); const target = await checkTarget(plan, deps), password = sourcePassword(target.source, plan.config);
-      await mkdir(ROOT, { recursive: true, mode: 0o700 }); const capacity = await statfs(ROOT);
-      if (capacity.bavail * capacity.bsize < 2.25 * 1024 ** 3) throw incidentError('备份存储可用空间不足 2.25 GiB');
+      await mkdir(ROOT, { recursive: true, mode: 0o700 });
+      const capacity = await dockerCapacity.preparePanel(ROOT, '业务数据库归档', Math.ceil(2.1 * 1024 ** 3));
       const file = businessBackupFile(id), snapshotAt = Date.now();
       const material = readBusinessBackupKey(), context = id + ':' + hash(plan);
       let dumped;
-      try { dumped = await deps.dump(target.docker.getContainer(target.source.Id), plan.config, password, file, { encryption: { ...material, context } }); }
+      try { dumped = await withStorageReservation({ id, taskId: id, hostId: 'local', engineId: capacity.engineId,
+        projectId: plan.projectId, operation: 'business.backup' }, capacity.collect, async (_, started) => {
+        await capacity.assertCurrent(); requireCurrent(plan, 'backup'); started();
+        return deps.dump(target.docker.getContainer(target.source.Id), plan.config, password, file, { encryption: { ...material, context } });
+      }); }
       finally { material.key.fill(0); }
       result.protection = { algorithm: 'aes-256-gcm', keyId: material.keyId, context };
       requireCurrent(plan, 'backup'); await checkTarget(plan, deps);
@@ -209,12 +215,13 @@ export async function executeBusinessBackup(id, options = {}) {
 
 export async function executeBusinessRun(id, options = {}) {
   if (!db.prepare("UPDATE sre_business_runs SET status='running',started_at=? WHERE id=? AND status='queued'").run(Date.now(), id).changes) return getBusinessRun(id);
+  try {
   const job = getBusinessRun(id), plan = job.snapshot.plan, deps = { ...defaults, ...options };
   const result = { scope: 'isolated_database_and_application', businessRecoveryVerified: false, resources: [], assertions: [], httpChecks: [] };
   const persist = () => db.prepare('UPDATE sre_business_runs SET result_json=? WHERE id=?').run(json(result), id);
   const deadline = Date.now() + plan.config.rtoMinutes * 60000;
   const remaining = () => { const ms = deadline - Date.now(); if (ms <= 0) throw incidentError('业务恢复超过 RTO 期限', 504); return ms; };
-  let docker, prepared, uncertain = false, failure = '';
+  let docker, prepared, reservation, uncertain = false, failure = '';
   const archiveSignal = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
   const labels = { 'composeops.business-recovery': id, 'composeops.project': plan.projectId };
   const register = (kind, name) => { const resource = { kind, id: name, state: 'creating' }; result.resources.push(resource); persist(); return resource; };
@@ -237,6 +244,16 @@ export async function executeBusinessRun(id, options = {}) {
       const backup = getBusinessBackup(job.snapshot.backup.id), expected = job.snapshot.backup.result;
       if (backup.status !== 'verified' || backup.version !== plan.version || backup.planId !== plan.id || hash(backup.result) !== hash(expected)) throw incidentError('固定备份记录已变化或已过期');
       const file = businessBackupFile(backup.id);
+      const localCapacity = await dockerCapacity.preparePanel(ROOT, '业务备份认证副本', Math.ceil(2.1 * 1024 ** 3));
+      // SQL dump size cannot bound indexes/WAL. This is an explicit conservative
+      // admission estimate; the isolated runtime still has its existing limits.
+      const remoteCapacity = await dockerCapacity.prepare(plan.hostId,
+        [{ type: 'bind', source: '$docker-root', purpose: '业务数据库隔离恢复', bytes: 8 * 1024 ** 3 }], { engineId: plan.identity.engineId });
+      reservation = await reserveStorageCapacity({ id, taskId: id, hostId: plan.hostId, engineId: plan.identity.engineId,
+        projectId: plan.projectId, operation: 'business.restore' }, async () => [...await localCapacity.collect(), ...await remoteCapacity.collect()]);
+      liveStorageReservations.add(id);
+      result.storageReservationId = id; persist();
+      await localCapacity.assertCurrent(); await remoteCapacity.assertCurrent();
       prepared = await prepareBusinessBackup(file, { ...expected, context: backup.id + ':' + hash(backup.snapshot.plan), signal: archiveSignal });
       Object.assign(result, { backupId: backup.id, sha256: expected.sha256, backupAgeMs: Date.now() - expected.snapshotAt });
       result.rpoMet = result.backupAgeMs >= 0 && result.backupAgeMs <= plan.config.rpoMinutes * 60000; persist();
@@ -290,8 +307,10 @@ export async function executeBusinessRun(id, options = {}) {
   result.cleanupComplete = result.resources.every(item => item.state === 'removed'); result.durationMs = Date.now() - job.startedAt;
   const status = uncertain || !result.cleanupComplete ? 'outcome_unknown' : result.businessRecoveryVerified && result.rtoMet && result.rpoMet ? 'passed' : 'failed';
   finish('sre_business_runs', job, status, result, failure);
+  if (reservation) storageBudget.settle(id, status === 'passed' ? 'released' : 'unknown', { reason: status === 'passed' ? 'verified_and_cleaned' : 'execution_requires_review', measuredReleasedBytes: null });
   recordEvent({ source: 'sre', eventType: 'backup', severity: status === 'passed' ? 'info' : 'warning', title: `${plan.projectName} 业务恢复${status === 'passed' ? '验收通过' : '未通过'}`, detail: failure, payload: { runId: id, target: '/reliability?tab=business' } });
   return getBusinessRun(id);
+  } finally { liveStorageReservations.delete(id); }
 }
 export function recoverBusinessJobs() {
   db.prepare("UPDATE sre_business_backups SET status='outcome_unknown',error='备份执行器中断，需核对后关闭',finished_at=? WHERE status='running'").run(Date.now());

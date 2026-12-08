@@ -3,9 +3,12 @@ import { assertProjectHostUnchanged } from './docker-hosts.js';
 import { execInRunner, withRunner } from './compose-workspace.js';
 import { composeProjectOptions } from './compose-runner.js';
 import { withProjectOperationLock } from './project-operation-lock.js';
-import { addOperation } from '../lib/db.js';
+import { addOperation, getSetting } from '../lib/db.js';
 import { invalidateScanCache } from './scanner.js';
 import { recordDeploymentCompletion, isUncertainDeploymentExit } from './deployment-outcomes.js';
+import { dockerCapacity } from './docker-capacity.js';
+import { withStorageReservation } from './storage-budget.js';
+import { randomUUID } from 'node:crypto';
 
 const GIT_TIMEOUT_MS = 120_000;
 const COMPOSE_CONFIG_TIMEOUT_MS = 60_000;
@@ -131,25 +134,42 @@ export async function sourceGitUser(runner, project, execute = execInRunner) {
 }
 
 /** 在项目互斥锁和对应 Docker 节点的安全工作区中执行 Git + Compose。 */
-export async function runSourceDeployment(project, { onOutput = () => {}, onExec, beforeCommand = () => {} } = {}) {
+export async function runSourceDeployment(project, { onOutput = () => {}, onExec, beforeCommand = () => {}, taskId = randomUUID() } = {}) {
   return withProjectOperationLock(project.id, async () => {
     assertProjectHostUnchanged(project);
     await beforeCommand();
     return withRunner(project, async (runner) => {
       await beforeCommand();
       const gitUser = await sourceGitUser(runner, project);
-      const result = await executeSourceDeployment(project, {
-        beforeCommand,
-        onOutput: (stream, chunk) => onOutput(stream, redactSecrets(String(chunk ?? ''))),
-        runCommand: (args, options) => execInRunner(runner, args, {
-          timeoutMs: options.timeoutMs,
-          ...(args[0] === 'git' && gitUser !== undefined ? { user: gitUser } : {}),
-          onOutput: (stream, chunk) => onOutput(stream, redactSecrets(String(chunk ?? ''))),
-          onExec,
-        }),
-      });
-      assertProjectHostUnchanged(project);
-      return result;
+      const hostId = project.host?.id || project.hostId || 'local';
+      // BuildKit demand cannot be inferred from the checkout or image size.
+      // Reserve an explicit admission budget; this is not a filesystem quota.
+      const buildBytes = Number(getSetting(`storage.source_build_bytes.${project.id}`, 4 * 1024 ** 3));
+      if (!Number.isSafeInteger(buildBytes) || buildBytes < 256 * 1024 ** 2) throw new Error('源码构建容量预算无效，请设置至少 256 MiB');
+      const probe = await dockerCapacity.prepare(hostId, [
+        { type: 'bind', source: '$docker-root', purpose: 'Docker 构建工作空间', bytes: buildBytes },
+        { type: 'bind', source: project.workingDir, purpose: 'Git 更新工作空间', bytes: 512 * 1024 ** 2 },
+      ], { beforeEffect: beforeCommand });
+      return withStorageReservation({ hostId, engineId: probe.engineId, projectId: project.id, operation: 'source.deploy', taskId },
+        probe.collect, async (reservation, markStarted) => {
+          await probe.assertCurrent();
+          onOutput('stdout', `\n容量预留 ${reservation.id}：构建 ${buildBytes} 字节，Git 更新 512 MiB；这是预计需求，不是硬配额。\n`);
+          const result = await executeSourceDeployment(project, {
+            beforeCommand: async () => { await beforeCommand(); await probe.assertCurrent(); },
+            onOutput: (stream, chunk) => onOutput(stream, redactSecrets(String(chunk ?? ''))),
+            runCommand: async (args, options) => {
+              if (args.includes('pull') || (args[0] === 'docker' && args.includes('up'))) markStarted();
+              return execInRunner(runner, args, {
+                timeoutMs: options.timeoutMs,
+                ...(args[0] === 'git' && gitUser !== undefined ? { user: gitUser } : {}),
+                onOutput: (stream, chunk) => onOutput(stream, redactSecrets(String(chunk ?? ''))),
+                onExec,
+              });
+            },
+          });
+          assertProjectHostUnchanged(project);
+          return { ...result, storageReservationId: reservation.id };
+        });
     });
   });
 }

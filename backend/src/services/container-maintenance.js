@@ -1,6 +1,8 @@
 import db, { addOperation } from '../lib/db.js';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
+import { dockerCapacity } from './docker-capacity.js';
+import { reserveStorageCapacity, storageBudget } from './storage-budget.js';
 import { existsSync } from 'node:fs';
 import { getActiveHost, getHost, getDockerForHost } from './docker-hosts.js';
 import { scanProjects } from './scanner.js';
@@ -131,7 +133,7 @@ async function launch(runtimeInfo, config, task = false) {
     },
     NetworkDisabled: !['sync', 'retention'].includes(config.mode),
     HostConfig: {
-      Mounts: mounts,
+      Mounts: [...mounts, ...(config.storageReservation ? [{ Type: 'bind', Source: runtimeInfo.dockerRoot, Target: '/capacity-docker-root', ReadOnly: true }] : [])],
       ReadonlyRootfs: true,
       Tmpfs: { '/run/composeops': 'rw,noexec,nosuid,size=32m' },
       RestartPolicy: { Name: 'no' },
@@ -844,20 +846,37 @@ export async function executeMaintenance({ token, confirmed, keySaved, makeDefau
       // 将任务先落盘再提交锁，崩溃不会留下找不到任务的永久锁；此处尚未启动执行器。
       mutateCatalog((s) => { s.tasks.unshift(task); if (makeDefault) s.settings[hostId] = config.backupPath; });
     })();
+    let launchStarted = false;
     try {
       await closeIdleProjectRunners(task.projectIds, { waitMs: 35000 });
-      const workerId = await launch(prepared.r, { ...config, key: recoveryKey().toString('base64') }, true);
+      const probe = await dockerCapacity.prepare(hostId, [
+        { type: 'bind', source: config.backupPath, purpose: '完整备份归档', bytes: 1 },
+        { type: 'bind', source: '$docker-root', purpose: '备份临时镜像', bytes: Math.max(16 * 1024 ** 2, config.rootfsBytes) },
+      ], { engineId: prepared.r.engineId });
+      const reservation = await reserveStorageCapacity({ id: task.id, taskId: task.id, hostId,
+        engineId: prepared.r.engineId, operation: 'backup.full' }, async () => {
+        const scan = await launch(prepared.r, { mode: 'probe', sources: config.sources, backupPath: config.backupPath });
+        const rows = await probe.collect();
+        rows[0].bytes = Math.max(16 * 1024 ** 2, Math.ceil((scan.bytes + config.imageBytes * 2 + config.rootfsBytes) * 1.15));
+        return rows;
+      });
+      await probe.assertCurrent();
+      launchStarted = true;
+      const workerId = await launch(prepared.r, { ...config, storageBudgetBytes: reservation.entries[0].bytes,
+        storageReservation: reservation.entries, key: recoveryKey().toString('base64') }, true);
       Object.assign(task, { workerId });
       mutateCatalog((s) => {
         s.tasks.find((t) => t.id === task.id).workerId = task.workerId;
       });
     } catch (error) {
+      storageBudget.settle(task.id, launchStarted ? 'unknown' : 'released', { reason: launchStarted ? 'launch_requires_review' : 'write_not_started', measuredReleasedBytes: null });
       mutateCatalog((s) => {
         Object.assign(
           s.tasks.find((t) => t.id === task.id),
-          { status: 'running', stage: '启动结果尚未确认，正在核对独立执行器' },
+          { status: launchStarted ? 'running' : 'failed', stage: launchStarted ? '启动结果尚未确认，正在核对独立执行器' : error.message },
         );
       });
+      if (!launchStarted) db.prepare('DELETE FROM maintenance_project_locks WHERE task_id = ?').run(task.id);
       throw error;
     }
     addOperation({ action: 'backup.full', status: 'running', detail: '已确认完整备份任务 ' + task.id });
@@ -1008,6 +1027,12 @@ async function refreshTasksOnce() {
       }
       if (['success', 'failed'].includes(last.status)) {
         await worker.wait();
+        const stopped = await worker.inspect();
+        if (stopped.State?.Running === false && stopped.State?.Status === 'exited'
+          && stopped.Config?.Labels?.['composeops.maintenance'] === task.id && (await docker.info()).ID === task.engineId) {
+          storageBudget.settle(task.id, last.status === 'success' && stopped.State.ExitCode === 0 ? 'released' : 'unknown',
+            { reason: last.status === 'success' ? 'worker_exited' : 'worker_failed_review_required', workerId: task.workerId, measuredReleasedBytes: null });
+        }
         await worker.remove({ v: false }).catch(() => {});
       }
     } catch (error) {
@@ -1241,8 +1266,22 @@ export async function executeFullRestore({ token, confirmed, start = false }) {
   restorePlans.delete(token);
   const { r, config } = prepared;
   const task = { id: config.id, hostId: r.host.id, engineId: r.engineId, workerId: null, action: 'restore', status: 'running', stage: '准备隔离恢复', names: [config.backupId], backupIds: [config.backupId], createdAt: new Date().toISOString() };
-  mutateCatalog(s => s.tasks.unshift(task));
-  const workerId = await launch(r, { ...config, mode: 'restore', start: start === true }, true);
+  if (!prepared.plan.storageDemand) throw fault('恢复空间需求缺失，请重新预检');
+  const probe = await dockerCapacity.prepare(r.host.id, [
+    { type: 'bind', source: config.destination, purpose: '解密与解包恢复', bytes: prepared.plan.storageDemand.destinationBytes },
+    { type: 'bind', source: '$docker-root', purpose: '恢复镜像导入', bytes: prepared.plan.storageDemand.dockerBytes },
+  ], { engineId: r.engineId });
+  const reservation = await reserveStorageCapacity({ id: task.id, taskId: task.id, hostId: r.host.id, engineId: r.engineId, operation: 'backup.restore' }, probe.collect);
+  let launchStarted = false, workerId;
+  try {
+    await probe.assertCurrent();
+    mutateCatalog(s => s.tasks.unshift(task));
+    launchStarted = true;
+    workerId = await launch(r, { ...config, storageReservation: reservation.entries, mode: 'restore', start: start === true }, true);
+  } catch (error) {
+    storageBudget.settle(task.id, launchStarted ? 'unknown' : 'released', { reason: launchStarted ? 'launch_requires_review' : 'write_not_started', measuredReleasedBytes: null });
+    throw error;
+  }
   mutateCatalog(s => { s.tasks.find(t => t.id === task.id).workerId = workerId; });
   addOperation({ action: 'backup.restore', status: 'running', detail: '已确认隔离恢复 ' + task.id });
   return { ...task, workerId };

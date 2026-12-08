@@ -12,6 +12,15 @@ const { getActivityDocker } = await import('../src/services/docker-hosts.js');
 const { setSetting, addVolumeBackup, getVolumeBackup, listVolumeBackups } = await import('../src/lib/db.js');
 setSetting('backup.volume_dir', tempDir);
 const docker = getActivityDocker();
+const { dockerCapacity } = await import('../src/services/docker-capacity.js');
+test.beforeEach(t => {
+  t.mock.method(dockerCapacity, 'prepare', async (_host, targets) => ({
+    engineId: 'fixture-engine', assertCurrent: async () => {},
+    collect: async () => targets.map(target => ({ purpose: target.purpose, bytes: target.bytes || 1024,
+      measuredBytes: 1024, sample: { machineId: 'a'.repeat(32), fsid: '1234', fsType: 'ef53', device: '1', inode: '2',
+        path: '/fixture', availableBytes: 100 * 1024 ** 3, collectedAt: Date.now(), complete: true } })),
+  }));
+});
 const projectDir = path.join(tempDir, 'project');
 const composeFile = path.join(projectDir, 'compose.yaml');
 fs.mkdirSync(projectDir, { recursive: true });
@@ -50,6 +59,22 @@ test('等待helper镜像期间授权失效，不能再创建备份容器或新�
   const before = listVolumeBackups(project.id).length;
   await assert.rejects(createVolumeBackup(project, 'test-volume', { beforeEffect: async () => { if (revoked) throw new Error('项目权限已撤销'); } }), /权限已撤销/);
   assert.equal(create.mock.callCount(), 0); assert.equal(listVolumeBackups(project.id).length, before);
+});
+test('跨任务容量不足在归档 helper 创建前拒绝，保留现有恢复点', async t => {
+  const { storageBudget } = await import('../src/services/storage-budget.js');
+  const sample = { machineId: 'c'.repeat(32), fsid: '3333', fsType: 'ef53', device: '1', inode: '2', path: '/fixture',
+    collectedAt: Date.now(), availableBytes: 512 * 1024 ** 2, complete: true };
+  storageBudget.reserve({ id: 'competing-task', taskId: 'other-build', hostId: 'local', engineId: 'fixture-engine', operation: 'source.deploy',
+    sampledRevision: storageBudget.revision(), entries: [{ purpose: 'archive', sample, bytes: 250 * 1024 ** 2 }] });
+  t.after(() => storageBudget.settle('competing-task', 'reconciled'));
+  t.mock.method(dockerCapacity, 'prepare', async (_, targets) => ({ engineId: 'fixture-engine', assertCurrent: async () => {},
+    collect: async () => targets.map(target => ({ purpose: target.purpose, sample: { ...sample, collectedAt: Date.now() }, bytes: 1, measuredBytes: 32 * 1024 ** 2 })) }));
+  t.mock.method(docker, 'listVolumes', async () => ({ Volumes: [{ Name: 'test-volume' }] }));
+  t.mock.method(docker, 'getImage', () => ({ inspect: async () => ({}) }));
+  const create = t.mock.method(docker, 'createContainer', async () => assert.fail('capacity shortage must precede archive creation'));
+  const count = listVolumeBackups(project.id).length;
+  await assert.rejects(createVolumeBackup(project, 'test-volume'), { code: 'STORAGE_CAPACITY_INSUFFICIENT' });
+  assert.equal(create.mock.callCount(), 0); assert.equal(listVolumeBackups(project.id).length, count);
 });
 
 test('备份文件删除失败时保留记录并报告失败', async (t) => {

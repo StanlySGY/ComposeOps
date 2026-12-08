@@ -9,9 +9,9 @@ import tar from 'tar-stream';
 import { buildRestorePlan, validateRestoreTar, readRestoreManifest, runRestore } from '../src/services/maintenance-restore.js';
 import { encryptArtifact, digestFile } from '../src/services/maintenance-archive.js';
 const manifest = () => ({ id: randomUUID(), type: 'full', sources: [{ kind: 'project', source: '/apps/web' }], artifacts: [
-  { kind: 'project', source: '/apps/web', archiveRoot: 'web', file: 'source-0.tar.enc' },
-  { kind: 'volume', source: 'prod_db', archiveRoot: '1', file: 'source-1.tar.enc' },
-  { kind: 'writable-layer', containerId: 'c1', imageId: 'sha256:fixed', file: 'rootfs-0.tar.enc' },
+  { kind: 'project', source: '/apps/web', archiveRoot: 'web', bytes: 2048, file: 'source-0.tar.enc' },
+  { kind: 'volume', source: 'prod_db', archiveRoot: '1', bytes: 2048, file: 'source-1.tar.enc' },
+  { kind: 'writable-layer', containerId: 'c1', imageId: 'sha256:fixed', bytes: 2048, file: 'rootfs-0.tar.enc' },
 ], containers: [{ Id: 'c1', Name: '/web', State: { Running: true }, Config: { Image: 'app:latest', Env: ['PASSWORD=fixture'], Entrypoint: ['node'], Cmd: ['app.js'], Labels: { 'com.docker.compose.service': 'web' } }, HostConfig: { PortBindings: { '8080/tcp': [{ HostPort: '80' }] }, RestartPolicy: { Name: 'always' } }, Mounts: [{ Type: 'bind', Source: '/apps/web/config.json', Destination: '/config.json', RW: false }, { Type: 'volume', Name: 'prod_db', Destination: '/db', RW: true }], NetworkSettings: { Networks: { prod: { Aliases: ['web'] } } } }] });
 test('恢复映射只使用新目录、固定可写层镜像和隔离网络，不复用生产端口或卷', () => {
   const id = randomUUID(), result = buildRestorePlan(manifest(), '/restore', id), service = result.compose.services.service0;

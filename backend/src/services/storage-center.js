@@ -24,6 +24,7 @@ import { readDockerDiskUsage, diskUsageFailure } from "./docker-disk-usage.js";
 import { infrastructureStorage } from "./infrastructure.js";
 import { hostRequest } from "./service-platform/host-client.js";
 import { collectContainerLogPolicies } from './container-log-policy.js';
+import { storageBudget } from './storage-budget.js';
 const fail = (message, statusCode = 400) =>
   Object.assign(new Error(message), { statusCode });
 const hash = (value) =>
@@ -214,6 +215,7 @@ export async function storageOverview(hostId = "local") {
       associations: row.associations,
     }));
   const snapshot = {
+    capacityBudget: storageBudget.list(hostId),
     hostId,
     hostName: getHost(hostId).name,
     engineId: engine.ID,

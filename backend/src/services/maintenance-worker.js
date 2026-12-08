@@ -261,6 +261,11 @@ export async function runBackup(
   } = {},
 ) {
   if (config.engineId && (await docker.info()).ID !== config.engineId) throw new Error('Docker Engine 身份已变化');
+  if (config.storageReservation) {
+    const { assertBudgetTarget } = await import('../lib/storage-budget-target.js');
+    await assertBudgetTarget(config.storageReservation[0].sample, output);
+    await assertBudgetTarget(config.storageReservation[1].sample, '/capacity-docker-root');
+  }
   const directory = path.join(output, config.id);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const journalPath = path.join(directory, 'journal.json');
@@ -351,6 +356,8 @@ export async function runBackup(
     )
       throw new Error('部署配置或环境文件已变化，请重新预检');
     const required = (scan.bytes + config.imageBytes * 2 + config.rootfsBytes) * 1.15 + 256 * 1024 ** 2;
+    if (config.storageBudgetBytes !== undefined && required - 256 * 1024 ** 2 > config.storageBudgetBytes)
+      throw new Error('备份源增长超过已预留容量，请重新预检；不会自动扩展预留或删除旧备份');
     if (scan.freeBytes < required) throw new Error('备份空间不足，禁止进入停机阶段');
     // 在停机前保存原镜像，减少停机时间。
     stage = '保存原始镜像';

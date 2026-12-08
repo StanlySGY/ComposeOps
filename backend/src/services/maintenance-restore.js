@@ -83,6 +83,18 @@ export function buildRestorePlan(manifest, destination, id) {
   return { originallyRunningServices: manifest.containers.flatMap((c, i) => c.State?.Running ? ['service' + i] : []), id, backupId: manifest.id, root, mappings, blockers, containerCount: Object.keys(services).length,
     compose: { name: 'co-restore-' + id.slice(0, 8), services, networks },
     verification: 'isolated-files-and-container-creation',
+    storageDemand: (() => {
+      let all = 0, images = 0;
+      for (const artifact of manifest.artifacts) {
+        if (!Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0) fail('备份产物大小缺失，不能估算恢复空间');
+        all += artifact.bytes;
+        if (artifact.kind === 'writable-layer') images += artifact.bytes;
+      }
+      const destinationBytes = Math.ceil(all * 2.4) + 16 * 1024 ** 2;
+      const dockerBytes = Math.ceil(images * 2.4) + 16 * 1024 ** 2;
+      if (![destinationBytes, dockerBytes].every(Number.isSafeInteger)) fail('恢复容量需求超出范围');
+      return { destinationBytes, dockerBytes, estimated: true };
+    })(),
   };
 }
 
@@ -117,6 +129,11 @@ async function command(bin, args, cwd) {
 }
 export async function runRestore(config, { docker, emit = () => {}, source = '/backup/' + config.backupId, output = '/restore' } = {}) {
   if ((await docker.info()).ID !== config.engineId) fail('Docker Engine 身份已变化');
+  if (config.storageReservation) {
+    const { assertBudgetTarget } = await import('../lib/storage-budget-target.js');
+    await assertBudgetTarget(config.storageReservation[0].sample, output);
+    await assertBudgetTarget(config.storageReservation[1].sample, '/capacity-docker-root');
+  }
   if (config.manifestDigest && await digestFile(path.join(source, 'manifest.json.enc')) !== config.manifestDigest) fail('恢复备份在确认后已变化');
   const destinationInfo = await lstat(output);
   if (config.destinationIdentity && (String(destinationInfo.dev) !== config.destinationIdentity.dev || String(destinationInfo.ino) !== config.destinationIdentity.ino)) fail('恢复目录在确认后被替换');

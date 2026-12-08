@@ -312,6 +312,7 @@ export const api = {
   checkAllUpdates: (options = {}) => request('/ops/updates/check-all', { method: 'POST', readOnly: true, signal: options.signal }),
   getStorageAnalysis: (hostId, signal) => request('/ops/storage/analysis?' + new URLSearchParams({ hostId }), { signal }),
   getStorageOverview: (hostId, signal) => request('/ops/storage/overview?' + new URLSearchParams({ hostId }), { signal }),
+  reconcileStorageReservation: body => request('/ops/storage/reservations/reconcile', { method: 'POST', body: JSON.stringify(body) }),
   previewStorageCleanup: body => request('/ops/storage/cleanup/preview', { method: 'POST', body: JSON.stringify(body), readOnly: true }),
   executeStorageCleanup: body => request('/ops/storage/cleanup/execute', { method: 'POST', body: JSON.stringify(body) }),
   reconcileStorageCleanup: body => request('/ops/storage/cleanup/reconcile', { method: 'POST', body: JSON.stringify(body) }),

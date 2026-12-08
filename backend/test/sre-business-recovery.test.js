@@ -20,6 +20,15 @@ const { businessDump, recoveryContainerConfig } = await import('../src/services/
 const { persistDumpStream } = await import('../src/services/db-dumper.js');
 const { createAgentPolicyGroup, createAgentPolicyRule, deleteAgentPolicyGroup } = await import('../src/services/agent/policy-store.js');
 test.after(async () => { await import('../src/services/workflow-engine.js'); await new Promise(resolve => setImmediate(resolve)); db.close(); rmSync(dir, { recursive: true, force: true }); rmSync(keysDir, { recursive: true, force: true }); });
+const { dockerCapacity } = await import('../src/services/docker-capacity.js');
+test.beforeEach(t => {
+  const probe = targets => ({ engineId: 'engine', assertCurrent: async () => {}, collect: async () => targets.map(target => ({
+    purpose: target.purpose, bytes: target.bytes, sample: { machineId: 'b'.repeat(32), fsid: '1234', fsType: 'ef53',
+      device: '1', inode: '2', path: '/fixture', availableBytes: 1000 * 1024 ** 3, collectedAt: Date.now(), complete: true },
+  })) });
+  t.mock.method(dockerCapacity, 'prepare', async (_, targets) => probe(targets));
+  t.mock.method(dockerCapacity, 'preparePanel', async (_, purpose, bytes) => probe([{ purpose, bytes }]));
+});
 const image = char => 'sha256:' + char.repeat(64);
 const config = () => ({ engine: 'postgres', dbService: 'db', appService: 'app', database: 'business', user: 'reader', credentialEnv: 'POSTGRES_PASSWORD', appEnvironment: { DATABASE_URL: '$DB_URL' },
   assertions: [{ table: 'public.items', column: 'name', equals: 'known-value', expectedRows: 1 }], http: { port: 8080, path: '/items', bodyContains: 'known-value', expectedStatus: 200 }, rpoMinutes: 60, rtoMinutes: 1, scheduleHours: 0 });

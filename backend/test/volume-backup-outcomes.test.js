@@ -14,6 +14,15 @@ setSetting('backup.volume_dir', root);
 const composeFile = path.join(root, 'compose.yaml');
 fs.writeFileSync(composeFile, 'services:\n  app:\n    image: busybox:1.36\n    volumes: [data:/data]\nvolumes:\n  data:\n    external: true\n    name: outcome-volume\n');
 const project = { id: 'outcome-project', projectName: 'outcome-project', composeMode: 'direct', workingDir: root, composeFiles: [composeFile] };
+const { dockerCapacity } = await import('../src/services/docker-capacity.js');
+test.beforeEach(t => {
+  t.mock.method(dockerCapacity, 'prepare', async (_host, targets) => ({
+    engineId: 'fixture-engine', assertCurrent: async () => {},
+    collect: async () => targets.map(target => ({ purpose: target.purpose, bytes: target.bytes || 1024,
+      measuredBytes: 1024, sample: { machineId: 'a'.repeat(32), fsid: '1234', fsType: 'ef53', device: '1', inode: '2',
+        path: '/fixture', availableBytes: 100 * 1024 ** 3, collectedAt: Date.now(), complete: true } })),
+  }));
+});
 test.after(async () => { await import('../src/services/event-router.js'); await new Promise(resolve => setImmediate(resolve)); db.close(); fs.rmSync(root, { recursive: true, force: true }); });
 
 function frame(text) {
@@ -30,7 +39,7 @@ function helpers(t, { restoreCode = 0, cleanupFailure = false, corrupt = false }
   t.mock.method(docker, 'createContainer', async options => {
     const command = options.Cmd[2]; commands.push(command);
     const listing = command.startsWith('tar tzf');
-    const extraction = command.startsWith('tar xzf');
+    const extraction = command.includes('tar xzf') && !command.includes('snapshot_ready=0');
     const restore = command.includes('snapshot_ready=0');
     return { id: `outcome-helper-${commands.length}`, start: async () => {},
       wait: async () => ({ StatusCode: listing && corrupt ? 2 : restore ? restoreCode : 0 }),

@@ -115,6 +115,7 @@
         <HostHousekeepingPanel v-if="data.hostId === 'local'" :report="data.native?.housekeeping" :loading="analyzing" />
       </div>
       <ContainerLogPolicyPanel v-else-if="!scoped && view === 'logging'" :report="data.logPolicies" :loading="analyzing" />
+      <StorageBudgetPanel v-else-if="!scoped && view === 'budget'" :key="data.hostId + ':' + data.revision" :report="data.capacityBudget" :host-id="data.hostId" @refresh="load" />
       <div v-else-if="scoped || view === 'associations'" class="storage-list">
         <article v-for="row in paths" :key="row.type + row.path" class="storage-item">
           <div class="min-w-0 flex-1">
@@ -290,6 +291,7 @@ import { msg as tUi, formatDate, formatBytes as bytes } from '../../i18n/index.j
 import ConfirmDialog from '../common/ConfirmDialog.vue';
 import HostHousekeepingPanel from './HostHousekeepingPanel.vue';
 import ContainerLogPolicyPanel from './ContainerLogPolicyPanel.vue';
+import StorageBudgetPanel from './StorageBudgetPanel.vue';
 const props = defineProps({ serviceId: String, projectName: String, containerIds: { type: Array, default: () => [] } });
 const scoped = computed(() => !!(props.serviceId || props.projectName));
 const hosts = useHostsStore(),
@@ -317,10 +319,11 @@ const views = [
   { key: 'associations', label: '服务与挂载' },
   { key: 'directories', label: '目录与大文件' },
   { key: 'logging', label: '日志增长风险' },
+  { key: 'budget', label: '容量预留' },
   { key: 'history', label: '清理历史' },
 ];
 function normalizeView(value) {
-  return ['recommendations', 'associations', 'directories', 'logging', 'history'].includes(value) ? value : 'recommendations';
+  return ['recommendations', 'associations', 'directories', 'logging', 'budget', 'history'].includes(value) ? value : 'recommendations';
 }
 function setView(value) {
   view.value = normalizeView(value);

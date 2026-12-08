@@ -12,6 +12,7 @@ import { installSreObservabilitySchema } from './sre-observability-schema.js';
 import { installSreAnalysisSchema } from './sre-analysis-schema.js';
 import { installSreBusinessSchema } from './sre-business-schema.js';
 import { installSreOnboardingSchema } from './sre-onboarding-schema.js';
+import { installStorageBudgetSchema } from './storage-budget-schema.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DB_PATH = process.env.DB_PATH || path.join(__dirname, '../../data/opsdash.db');
@@ -1011,6 +1012,7 @@ const MIGRATIONS = [
       (SELECT value FROM settings WHERE key = 'backup.volume_dir')), ''), ?)
       WHERE archive_dir IS NULL`).run(path.join(__dirname, '../../data/volume-backups'));
   } },
+  { version: 40, name: '跨任务文件系统容量预留与核对回执', up: installStorageBudgetSchema },
 ];
 
 /** 幂等加列:列已存在时直接返回 false,不抛错。 */

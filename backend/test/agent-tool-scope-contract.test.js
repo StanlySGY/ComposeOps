@@ -11,6 +11,16 @@ import { getDockerForHost, hostConnectionRevision, upsertHost, deleteHost } from
 import { scanProjects, invalidateScanCache } from '../src/services/scanner.js';
 import { createJob, deleteJob, listJobs, listHistory, runJobNow } from '../src/services/cron-scheduler.js';
 
+const { dockerCapacity } = await import('../src/services/docker-capacity.js');
+test.beforeEach(t => {
+  t.mock.method(dockerCapacity, 'prepare', async (_host, targets) => ({
+    engineId: 'fixture-engine', assertCurrent: async () => {},
+    collect: async () => targets.map(target => ({ purpose: target.purpose, bytes: target.bytes || 1024,
+      measuredBytes: 1024, sample: { machineId: 'a'.repeat(32), fsid: '1234', fsType: 'ef53', device: '1', inode: '2',
+        path: '/fixture', availableBytes: 100 * 1024 ** 3, collectedAt: Date.now(), complete: true } })),
+  }));
+});
+
 const agent = new OperationsAgent();
 
 test('工具要求的项目权限和参数 schema 必须一致', () => {
