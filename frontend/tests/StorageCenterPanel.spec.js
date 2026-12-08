@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
-import { reactive } from 'vue';
+import { reactive, h, KeepAlive, nextTick } from 'vue';
 const { api, state } = vi.hoisted(() => ({
   api: {
     getStorageOverview: vi.fn(),
@@ -21,6 +21,7 @@ import { advanceAuthEpoch } from '../src/lib/auth-context.js';
 let wrapper;
 const snapshot = (hostId) => ({
   hostId,
+  engineId: 'engine-' + hostId,
   revision: 'r',
   scanVersion: 'scan',
   scannedAt: 1234,
@@ -37,6 +38,60 @@ const snapshot = (hostId) => ({
   recommendations: [
     { kind: 'image', id: 'image', identity: 'hash', name: 'old-image', risk: { level: 'confirm', reason: '需要确认' } },
   ],
+});
+const loggingAnalysis = hostId => ({ ...snapshot(hostId),
+  logPolicies: { status: 'ready', complete: true, engineId: 'engine-' + hostId, listedCount: 1, inspectedCount: 1, omittedCount: 0,
+    rows: [{ containerId: hostId, name: 'logs-' + hostId, driver: 'json-file', state: 'unbounded', reason: 'rotation_missing' }] },
+  sources: [{ kind: 'container-logging', complete: true, status: 'ready' }],
+});
+it('log policy deep link displays only matching engine evidence', async () => {
+  state.route.query = { view: 'logging' };
+  api.getStorageAnalysis.mockResolvedValue(loggingAnalysis('local'));
+  wrapper = mountPanel(); await flushPromises();
+  expect(wrapper.get('.policy-row').text()).toContain('logs-local');
+  expect(wrapper.findAll('button').find(button => button.text() === '日志增长风险').classes()).toContain('active');
+  const mismatch = loggingAnalysis('local'); mismatch.logPolicies.engineId = 'other';
+  api.getStorageAnalysis.mockResolvedValue(mismatch);
+  await wrapper.get('button.btn-primary').trigger('click'); await flushPromises();
+  expect(wrapper.text()).toContain('日志配置与当前 Docker Engine 身份不一致');
+  expect(wrapper.find('.policy-row').exists()).toBe(false);
+  expect(wrapper.findAll('.storage-source-row').find(row => row.text().includes('容器日志策略')).text()).toContain('部分或不可用');
+});
+it('log policy collection failures retain their actual cause', async () => {
+  state.route.query = { view: 'logging' };
+  api.getStorageAnalysis.mockResolvedValue({ ...loggingAnalysis('local'), logPolicies: { status: 'failed', complete: false, reason: 'inventory_unavailable', rows: [] } });
+  wrapper = mountPanel(); await flushPromises();
+  expect(wrapper.text()).toContain('容器清单或引擎信息读取失败');
+  expect(wrapper.text()).not.toContain('身份不一致');
+});
+it('late log analysis after a host or account change cannot repopulate old evidence', async () => {
+  state.route.query = { view: 'logging' };
+  let resolveOld;
+  api.getStorageAnalysis.mockImplementation(host => host === 'local' ? new Promise(resolve => { resolveOld = resolve; }) : Promise.resolve(loggingAnalysis(host)));
+  wrapper = mountPanel(); await flushPromises();
+  state.hosts.activeHostId = 'new'; await flushPromises();
+  resolveOld(loggingAnalysis('local')); await flushPromises();
+  expect(wrapper.text()).toContain('logs-new'); expect(wrapper.text()).not.toContain('logs-local');
+  let resolveNew;
+  api.getStorageAnalysis.mockReturnValueOnce(new Promise(resolve => { resolveNew = resolve; }));
+  await wrapper.get('button.btn-primary').trigger('click'); await flushPromises();
+  advanceAuthEpoch(); resolveNew(loggingAnalysis('new')); await flushPromises();
+  expect(wrapper.find('.log-policies').exists()).toBe(false);
+});
+it('KeepAlive deactivation discards pending log inspection and activation collects again', async () => {
+  state.route.query = { view: 'logging' };
+  const visible = reactive({ value: true }); let finish;
+  api.getStorageAnalysis.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  wrapper = mount({ render: () => h(KeepAlive, null, { default: () => visible.value ? h(Panel) : null }) }, { global: { stubs: { RouterLink: true, ConfirmDialog: true } } });
+  await flushPromises();
+  const signal = api.getStorageAnalysis.mock.calls[0][1];
+  visible.value = false; await nextTick();
+  expect(signal.aborted).toBe(true);
+  finish(loggingAnalysis('old')); await flushPromises();
+  api.getStorageAnalysis.mockResolvedValue(loggingAnalysis('local'));
+  visible.value = true; await flushPromises();
+  expect(wrapper.text()).toContain('logs-local'); expect(wrapper.text()).not.toContain('logs-old');
+  expect(api.getStorageAnalysis).toHaveBeenCalledTimes(2);
 });
 beforeEach(() => {
   vi.clearAllMocks();

@@ -23,6 +23,7 @@ import { getSystemStorageDf } from "./docker-storage.js";
 import { readDockerDiskUsage, diskUsageFailure } from "./docker-disk-usage.js";
 import { infrastructureStorage } from "./infrastructure.js";
 import { hostRequest } from "./service-platform/host-client.js";
+import { collectContainerLogPolicies } from './container-log-policy.js';
 const fail = (message, statusCode = 400) =>
   Object.assign(new Error(message), { statusCode });
 const hash = (value) =>
@@ -250,7 +251,7 @@ export function storageAnalysis(hostId = "local") {
     key = hostId + ":" + revision;
   if (analyses.has(key)) return analyses.get(key);
   const task = (async () => {
-    const [usage, containers, native, volumes] = await Promise.all([
+    const [usage, containers, native, volumes, logPolicies] = await Promise.all([
       withDockerHostScope(hostId, () => getSystemStorageDf())
         .then((value) => ({ status: "ready", value }))
         .catch(error => ({ status: "failed", ...diskUsageFailure(error) })),
@@ -271,6 +272,7 @@ export function storageAnalysis(hostId = "local") {
           }))
         : { status: "unsupported", reason: "远程宿主目录分析尚未接入。" },
       readDockerDiskUsage(hostId).then(snapshot => (snapshot.VolumeUsage?.Items || snapshot.Volumes || []).map(v => ({ name: v.Name, bytes: Number.isFinite(v.UsageData?.Size) && v.UsageData.Size >= 0 ? v.UsageData.Size : null }))).catch(() => []),
+      collectContainerLogPolicies(getDockerForHost(hostId)),
     ]);
     if (revision !== hostConnectionRevision(hostId))
       throw fail("节点连接已变化，请重新扫描", 409);
@@ -278,7 +280,9 @@ export function storageAnalysis(hostId = "local") {
       hostId,
       revision,
       collectedAt: Date.now(),
-      sources: [{kind:'docker-usage',source:'docker-engine',scope:'disk-usage-and-writable-layers',hostId,collectedAt:usage.value?.checkedAt || null,complete:usage.status==='ready' && containers!==null && ['images','containers','volumes','buildCache'].every(k=>usage.value?.[k]?.complete),status:usage.status}, {kind:'directories',source:'host-connector',scope:'fixed-roots-bounded',hostId,collectedAt:native.scannedAt || null,complete:native.status==='ready' && native.docker?.complete===true && (native.directories || []).every(d=>d.status==='ready'&&!d.truncated),status:native.status}],
+      sources: [{kind:'docker-usage',source:'docker-engine',scope:'disk-usage-and-writable-layers',hostId,collectedAt:usage.value?.checkedAt || null,complete:usage.status==='ready' && containers!==null && ['images','containers','volumes','buildCache'].every(k=>usage.value?.[k]?.complete),status:usage.status}, {kind:'directories',source:'host-connector',scope:'fixed-roots-bounded',hostId,collectedAt:native.scannedAt || null,complete:native.status==='ready' && native.docker?.complete===true && (native.directories || []).every(d=>d.status==='ready'&&!d.truncated),status:native.status},
+        {kind:'container-logging',source:'docker-engine',scope:'bounded-container-log-config',hostId,collectedAt:logPolicies.collectedAt,complete:logPolicies.complete,status:logPolicies.status}],
+      logPolicies,
       usage,
       containers,
       containerState: containers === null ? 'failed' : containers.every(c=>Number.isFinite(c.writableBytes)) ? 'ready' : 'partial',

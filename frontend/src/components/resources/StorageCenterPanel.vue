@@ -114,6 +114,7 @@
         <p v-if="!recommendations.length" class="notice">{{ tUi('没有符合当前筛选的 Docker 资源清理建议。') }}</p>
         <HostHousekeepingPanel v-if="data.hostId === 'local'" :report="data.native?.housekeeping" :loading="analyzing" />
       </div>
+      <ContainerLogPolicyPanel v-else-if="!scoped && view === 'logging'" :report="data.logPolicies" :loading="analyzing" />
       <div v-else-if="scoped || view === 'associations'" class="storage-list">
         <article v-for="row in paths" :key="row.type + row.path" class="storage-item">
           <div class="min-w-0 flex-1">
@@ -288,6 +289,7 @@ import { useAgentConsole } from '../../composables/useAgentConsole.js';
 import { msg as tUi, formatDate, formatBytes as bytes } from '../../i18n/index.js';
 import ConfirmDialog from '../common/ConfirmDialog.vue';
 import HostHousekeepingPanel from './HostHousekeepingPanel.vue';
+import ContainerLogPolicyPanel from './ContainerLogPolicyPanel.vue';
 const props = defineProps({ serviceId: String, projectName: String, containerIds: { type: Array, default: () => [] } });
 const scoped = computed(() => !!(props.serviceId || props.projectName));
 const hosts = useHostsStore(),
@@ -295,8 +297,8 @@ const hosts = useHostsStore(),
   router = useRouter(),
   { openAgent } = useAgentConsole();
 const showMounts = ref(false), executionProgress = ref(null);
-const sourceLabels = {host:'宿主文件系统',docker:'Docker 资源清单',backups:'备份登记', 'docker-usage':'Docker 用量', directories:'目录分析'};
-const scopeLabels = {'visible-host-mounts':'宿主可见挂载点（最多 64 个）','all-containers-images-volumes-networks':'含停止容器的镜像、卷与网络','latest-500-registered-volume-backups':'最近 500 份登记卷备份','disk-usage-and-writable-layers':'Engine 磁盘统计与容器可写层','fixed-roots-bounded':'固定目录，有时间、深度和条目上限'};
+const sourceLabels = {host:'宿主文件系统',docker:'Docker 资源清单',backups:'备份登记', 'docker-usage':'Docker 用量', directories:'目录分析', 'container-logging':'容器日志策略'};
+const scopeLabels = {'visible-host-mounts':'宿主可见挂载点（最多 64 个）','all-containers-images-volumes-networks':'含停止容器的镜像、卷与网络','latest-500-registered-volume-backups':'最近 500 份登记卷备份','disk-usage-and-writable-layers':'Engine 磁盘统计与容器可写层','fixed-roots-bounded':'固定目录，有时间、深度和条目上限','bounded-container-log-config':'现有容器日志配置，最多 200 个、总计 8 秒'};
 const analyzing = ref(false),
   analysisError = ref('');
 const data = ref(null),
@@ -314,10 +316,11 @@ const views = [
   { key: 'recommendations', label: '清理建议' },
   { key: 'associations', label: '服务与挂载' },
   { key: 'directories', label: '目录与大文件' },
+  { key: 'logging', label: '日志增长风险' },
   { key: 'history', label: '清理历史' },
 ];
 function normalizeView(value) {
-  return ['recommendations', 'associations', 'directories', 'history'].includes(value) ? value : 'recommendations';
+  return ['recommendations', 'associations', 'directories', 'logging', 'history'].includes(value) ? value : 'recommendations';
 }
 function setView(value) {
   view.value = normalizeView(value);
@@ -406,10 +409,14 @@ async function analyze(snapshot, epoch) {
     const result = await api.getStorageAnalysis(snapshot.hostId, controller.signal);
     if (epoch !== generation || !active) return;
     if (result.revision !== snapshot.revision || result.hostId !== snapshot.hostId) throw Error('存储采样节点已变化');
+    const logPolicies = result.logPolicies?.status === 'failed' ? result.logPolicies
+      : snapshot.engineId && result.logPolicies?.engineId === snapshot.engineId ? result.logPolicies
+      : { status: 'failed', complete: false, reason: result.logPolicies ? 'snapshot_mismatch' : 'unavailable', rows: [] };
     data.value = {
       ...data.value,
       usage: result.usage,
-      sources: [...(data.value.sources || []).filter(s=>!['docker-usage','directories'].includes(s.kind)), ...(result.sources || [])],
+      sources: [...(data.value.sources || []).filter(s=>!['docker-usage','directories','container-logging'].includes(s.kind)), ...(result.sources || []).map(source => source.kind === 'container-logging' ? { ...source, status: logPolicies.status, complete: logPolicies.complete } : source)],
+      logPolicies,
       native: {
         ...result.native,
         disks: result.native?.disks?.length ? result.native.disks : snapshot.native?.disks,

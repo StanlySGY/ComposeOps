@@ -23,10 +23,12 @@ export function registerServicePlatformTools(agent) {
       confirmationRequired: write,
       requiresProject: false,
     });
-  register('storage.analyze', '只读分析指定主机磁盘、Docker 资源、服务挂载关联、备份与有界目录统计。估算不等于实际释放空间；不删除任何数据。Storage disk capacity and service ownership analysis.', schema({ hostId }, ['hostId']), async p => {
+  register('storage.analyze', '只读分析指定主机磁盘、Docker 资源、服务挂载关联、备份、有界目录统计与容器日志轮转风险。日志配置不等于实际占用或可释放量；不删除任何数据。Storage disk capacity, log rotation and service ownership analysis.', schema({ hostId }, ['hostId']), async p => {
     const [overview,analysis] = await Promise.all([storageOverview(p.hostId),storageAnalysis(p.hostId)]);
     const data = {...overview,...analysis};
-    return { hostId: data.hostId, scannedAt: data.scannedAt, disks: data.disks, native: data.native, sources: [...overview.sources,...analysis.sources], scanVersion: overview.scanVersion, paths: data.paths.slice(0,100), backupBytes: data.backupBytes, backupLimit: data.backupLimit, usage: data.usage, containers: (data.containers || []).slice(0,100), volumes: (data.volumes || []).slice(0,100),
+    const sameScope = overview.hostId === analysis.hostId && overview.revision === analysis.revision;
+    const logPolicies = sameScope && (analysis.logPolicies?.status === 'failed' || overview.engineId && analysis.logPolicies?.engineId === overview.engineId) ? analysis.logPolicies : { status: 'failed', complete: false, reason: 'snapshot_mismatch', rows: [] };
+    return { hostId: data.hostId, scannedAt: data.scannedAt, disks: data.disks, native: data.native, logPolicies, sources: [...overview.sources,...analysis.sources].map(source => source.kind === 'container-logging' ? { ...source, status: logPolicies.status, complete: logPolicies.complete } : source), scanVersion: overview.scanVersion, paths: data.paths.slice(0,100), backupBytes: data.backupBytes, backupLimit: data.backupLimit, usage: data.usage, containers: (data.containers || []).slice(0,100), volumes: (data.volumes || []).slice(0,100),
       recommendations: data.recommendations.slice(0,50), totalRecommendations: data.recommendations.length, readOnly: true };
   });
   register(
