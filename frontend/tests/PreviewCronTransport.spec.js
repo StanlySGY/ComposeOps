@@ -16,6 +16,15 @@ async function create(extra = {}) {
 }
 
 describe('预览定时任务沿用真实 API 的读写约定', () => {
+  it('时区预览与监测配置可保存，无效时区不能部分修改', async () => {
+    const preview = await request('/cron/preview?cron=0+3+*+*+*&timezone=America%2FNew_York');
+    expect(preview.data.timezone).toBe('America/New_York');
+    const job = await create({ timezone: 'America/New_York', graceMinutes: 10, maxRuntimeMinutes: 90 });
+    expect(job).toMatchObject({ timezone: 'America/New_York', graceMinutes: 10, maxRuntimeMinutes: 90 });
+    expect((await request('/cron/' + job.id, 'PUT', { name: '错误修改', timezone: 'not/a-zone' })).status).toBe(400);
+    expect((await request()).data.jobs[0].name).toBe('演示任务');
+  });
+
   it('创建返回完整任务与默认启用状态，停用时没有下次时间', async () => {
     const enabled = await create();
     expect(enabled).toMatchObject({ name: '演示任务', enabled: true, typeLabel: '镜像更新检查' });

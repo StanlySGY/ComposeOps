@@ -170,7 +170,7 @@ it('编辑使用独立草稿，取消不更改原任务；保存成功即显示�
   mocks.api.listCronJobs.mockRejectedValueOnce(new Error('列表更新失败'));
   await button('保存修改').trigger('click');
   await flushPromises();
-  expect(mocks.api.updateCronJob).toHaveBeenCalledWith('nightly', { name: '新的夜间检查', cron: '0 2 * * *', type: 'images-check', enabled: true });
+  expect(mocks.api.updateCronJob).toHaveBeenCalledWith('nightly', { name: '新的夜间检查', cron: '0 2 * * *', type: 'images-check', enabled: true, timezone: 'UTC', graceMinutes: 5, maxRuntimeMinutes: 60 });
   expect(wrapper.get('article').text()).toContain('新的夜间检查');
   expect(wrapper.find('[role=dialog]').exists()).toBe(false);
   expect(mocks.api.createCronJob).not.toHaveBeenCalled();

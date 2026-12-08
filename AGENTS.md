@@ -43,6 +43,8 @@
 
 ## 定时任务恢复
 
+- 每个计划保存 IANA timezone、graceMinutes 与 maxRuntimeMinutes；DST 空档跳过、重复分钟只执行较早一次。scheduleThroughAt 只向前推进，迟到合并一次，不重放未知任务。运行超时只告警，迟到完成保留 timing 证据；平台采样独立观察，专用外部监测包含 cron 告警。规则见 `docs/public/CRON_MONITORING.md`。
+
 - Cron 执行必须先持久保存 `pendingRun` 和运行历史，再调用执行器。未完成记录在重启后标为 `outcome_unknown` 并停用；开始/恢复保存失败时不能调度。不得自动重放未知副作用。
 - 人工核对只走管理员 `POST /cron/:id/reconcile`，精确运行 ID + 固定确认串 + 说明；保存成功才解除，仍保持停用，历史不改成成功。Agent 不开放自动核对。编辑/启用/手动执行/删除都必须检查未核对状态；旧历史滚出 200 条窗口时仍保留任务上的 pending 证据。
 

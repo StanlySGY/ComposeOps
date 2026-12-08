@@ -21,6 +21,9 @@ const jobFields = {
   cron: { type: 'string', minLength: 1, maxLength: 120 },
   type: { type: 'string', enum: Object.keys(JOB_TYPES) },
   enabled: { type: 'boolean' },
+  timezone: { type: 'string', minLength: 1, maxLength: 100 },
+  graceMinutes: { type: 'integer', minimum: 0, maximum: 1440 },
+  maxRuntimeMinutes: { type: 'integer', minimum: 1, maximum: 10080 },
   scope: { type: 'string', enum: ['all', 'host', 'project'] },
   projectId: { type: 'string', minLength: 1, maxLength: 300 },
   hostId: { type: 'string', minLength: 1, maxLength: 100 },
@@ -35,9 +38,9 @@ const idParams = {
 
 export default async function cronRoutes(fastify) {
   fastify.get('/preview', {
-    schema: { querystring: { type: 'object', required: ['cron'], properties: { cron: { type: 'string', minLength: 1, maxLength: 120 } } } },
+    schema: { querystring: { type: 'object', required: ['cron'], properties: { cron: { type: 'string', minLength: 1, maxLength: 120 }, timezone: jobFields.timezone } } },
   }, async (request, reply) => {
-    try { return previewSchedule(request.query.cron); }
+    try { return previewSchedule(request.query.cron, new Date(), request.query.timezone); }
     catch (error) { return reply.code(400).send({ error: 'invalid_cron', message: error.message }); }
   });
 

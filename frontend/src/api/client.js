@@ -283,7 +283,7 @@ export const api = {
   getProjectWebUi: (projectId, signal) => request(`/projects/${projectId}/webui`, { signal }),
   listDbDumpTargets: (projectId, signal) => request(`/projects/${projectId}/db-dump`, { signal }),
   listCronJobs: (force = false) => request('/cron', { force, fresh: true }),
-  previewCronSchedule: (cron) => request(`/cron/preview?${new URLSearchParams({ cron })}`),
+  previewCronSchedule: (cron, timezone) => request(`/cron/preview?${new URLSearchParams({ cron, ...(timezone ? { timezone } : {}) })}`),
   createCronJob: (payload) => request('/cron', { method: 'POST', body: JSON.stringify(payload) }),
   updateCronJob: (id, payload) => request(`/cron/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteCronJob: (id) => request(`/cron/${id}`, { method: 'DELETE' }),

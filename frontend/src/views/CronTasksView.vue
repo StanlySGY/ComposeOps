@@ -64,6 +64,9 @@
             <p v-if="job.pendingRun.observedStatus" class="mt-1">{{ job.pendingRun.observedStatus === 'success' ? tUi("本进程曾收到完成结果，但结果记录未能保存。") : tUi("本进程曾收到失败结果，可能已有部分操作完成。") }}</p>
             <button class="btn-secondary mt-2" :disabled="pendingJobs.has(job.id)" @click="openReview(job)">{{ tUi("核对执行结果") }}</button>
           </div>
+          <p class="mt-2 text-xs text-muted">{{ tUi("时区 {0} · 启动宽限 {1} 分钟 · 运行时限 {2} 分钟", [job.timezone || serverTimezone, job.graceMinutes ?? 5, job.maxRuntimeMinutes ?? 60]) }}</p>
+          <p v-if="timingMessage(job.timing?.state)" class="mt-2 text-xs text-status-warn" role="status">{{ tUi(timingMessage(job.timing.state)) }}</p>
+          <p v-if="job.lastTimingIncident" class="mt-2 text-xs text-status-warn">{{ timingSummary(job.lastTimingIncident) }}</p>
           <div class="cron-timing">
             <span><Clock3 class="h-3.5 w-3.5" />{{ tUi("下次执行：{0}", [job.pendingRun ? tUi("等待本次执行确认") : job.enabled ? formatTimestamp(job.nextRunAt) : tUi("已停用")]) }}</span>
             <template v-if="job.lastRunAt">
@@ -92,7 +95,7 @@
         <div v-if="filteredHistory.length" class="table-wrap"><table class="data-table"><thead><tr>
           <th v-for="option in sortOptions" :key="option.key" :aria-sort="ariaSort(option.key)"><button class="inline-flex items-center gap-1 py-1" @click="sortBy(option.key)">{{ tUi(option.label) }}<span v-if="sortKey === option.key" aria-hidden="true">{{ descending ? '↓' : '↑' }}</span></button></th><th>{{ tUi("说明") }}</th>
         </tr></thead><tbody><tr v-for="item in pagedRows" :key="item.id">
-          <td :data-label='tUi("执行时间")' class="whitespace-nowrap">{{ formatTimestamp(item.at) }}</td><td :data-label='tUi("任务名称")'>{{ item.jobName }}<p class="text-xs text-muted">{{ item.hostName || (item.scope === 'all' ? tUi("全部节点") : tUi("历史记录未保存范围")) }}{{ item.projectName ? tUi(" · 仅 ") + item.projectName : '' }}</p></td><td :data-label='tUi("状态")'><StatusBadge :status="item.status === 'running' ? 'task' : item.status" /></td><td :data-label='tUi("耗时")'>{{ item.durationMs ?? '—' }} ms</td><td :data-label='tUi("说明")' class="cron-history-detail"><details v-if="item.error"><summary class="cursor-pointer text-status-error">{{ item.status === 'outcome_unknown' ? tUi("查看未确认原因") : tUi("查看错误") }}</summary><p class="whitespace-pre-wrap text-xs">{{ tUi(item.error) }}</p></details><details v-else-if="item.summary"><summary class="cursor-pointer text-surface-300">{{ tUi("查看执行结果") }}</summary><p class="whitespace-pre-wrap break-words text-xs">{{ item.summary }}</p></details><span v-else class="text-muted">—</span><details v-if="item.review" class="mt-1"><summary class="cursor-pointer text-surface-300">{{ tUi("已人工核对 · 查看说明") }}</summary><p class="whitespace-pre-wrap break-words text-xs">{{ tUi(item.review.note) }}</p><p class="mt-1 text-xs text-muted">{{ tUi("{0} · {1}。核对保留原始未知状态。", [formatTimestamp(item.review.at), item.review.actor]) }}</p></details><p v-if="item.observedError || item.observedSummary" class="mt-1 whitespace-pre-wrap break-words text-xs text-status-warn">{{ tUi("中断前观察：{0}", [item.observedError || item.observedSummary]) }}</p><p v-for="warning in item.warnings || []" :key="warning.code" class="mt-1 break-words text-xs text-status-warn">{{ tUi(warning.message) }}</p></td>
+          <td :data-label='tUi("执行时间")' class="whitespace-nowrap">{{ formatTimestamp(item.at) }}</td><td :data-label='tUi("任务名称")'>{{ item.jobName }}<p class="text-xs text-muted">{{ item.hostName || (item.scope === 'all' ? tUi("全部节点") : tUi("历史记录未保存范围")) }}{{ item.projectName ? tUi(" · 仅 ") + item.projectName : '' }}</p></td><td :data-label='tUi("状态")'><StatusBadge :status="item.status === 'running' ? 'task' : item.status" /></td><td :data-label='tUi("耗时")'>{{ item.durationMs ?? '—' }} ms</td><td :data-label='tUi("说明")' class="cron-history-detail"><details v-if="item.error"><summary class="cursor-pointer text-status-error">{{ item.status === 'outcome_unknown' ? tUi("查看未确认原因") : tUi("查看错误") }}</summary><p class="whitespace-pre-wrap text-xs">{{ tUi(item.error) }}</p></details><details v-else-if="item.summary"><summary class="cursor-pointer text-surface-300">{{ tUi("查看执行结果") }}</summary><p class="whitespace-pre-wrap break-words text-xs">{{ item.summary }}</p></details><span v-else class="text-muted">—</span><details v-if="item.review" class="mt-1"><summary class="cursor-pointer text-surface-300">{{ tUi("已人工核对 · 查看说明") }}</summary><p class="whitespace-pre-wrap break-words text-xs">{{ tUi(item.review.note) }}</p><p class="mt-1 text-xs text-muted">{{ tUi("{0} · {1}。核对保留原始未知状态。", [formatTimestamp(item.review.at), item.review.actor]) }}</p></details><p v-if="item.observedError || item.observedSummary" class="mt-1 whitespace-pre-wrap break-words text-xs text-status-warn">{{ tUi("中断前观察：{0}", [item.observedError || item.observedSummary]) }}</p><p v-if="item.scheduledAt" class="mt-1 text-xs text-muted">{{ tUi("原计划：{0} · {1}", [formatTimestamp(item.scheduledAt), item.timezone]) }}</p><p v-if="Object.keys(item.timing || {}).length" class="mt-1 text-xs text-status-warn">{{ timingSummary(item.timing) }}</p><p v-for="warning in item.warnings || []" :key="warning.code" class="mt-1 break-words text-xs text-status-warn">{{ tUi(warning.message) }}</p></td>
         </tr></tbody></table></div>
         <EmptyState v-else-if="!historyLoading && !historyError" compact icon="History" :title='tUi("暂无执行记录")' :description='tUi("任务按计划或手动执行后，结果会出现在这里。")' :action-label='tUi("刷新记录")' @action="loadHistory" />
       </section>
@@ -115,15 +118,22 @@
         <p v-else class="scope-callout">{{ tUi("执行范围：全部已配置节点的纳管项目。工作节点切换不会缩小范围；各项目仍需通过运行时授权检查。") }}</p>
         <div class="cron-field"><label for="cron-schedule">{{ tUi("执行周期") }}</label><select id="cron-schedule" :value="manualCron ? 'custom' : editor.cron" class="input" @change="onCronTemplateChange"><option v-for="preset in scheduleOptions" :key="preset.value" :value="preset.value">{{ tUi(preset.label) }}</option><option value="custom">{{ tUi("自定义表达式…") }}</option></select></div>
         <div v-if="manualCron" class="cron-field"><label for="cron-expression">{{ tUi("Cron 表达式") }}</label><input id="cron-expression" v-model="editor.cron" class="input font-mono" :placeholder='tUi("分 时 日 月 周，如 0 3 * * *")' aria-describedby="cron-expression-help" /><span id="cron-expression-help" class="text-xs text-muted">{{ tUi("支持 *、范围、列表和步长；日期与星期条件需同时满足。") }}</span></div>
+        <div class="cron-field"><label for="cron-timezone">{{ tUi("计划时区") }}</label><input id="cron-timezone" v-model="editor.timezone" class="input" placeholder="Asia/Shanghai" maxlength="100" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="cron-field"><label for="cron-grace">{{ tUi("启动宽限（分钟）") }}</label><input id="cron-grace" v-model.number="editor.graceMinutes" type="number" min="0" max="1440" step="1" class="input" /></div>
+          <div class="cron-field"><label for="cron-runtime">{{ tUi("运行时限（分钟）") }}</label><input id="cron-runtime" v-model.number="editor.maxRuntimeMinutes" type="number" min="1" max="10080" step="1" class="input" /></div>
+        </div>
+        <p class="text-xs text-muted">{{ tUi("超过宽限未启动或运行超时会告警。超时不会终止或重做任务；重启后未确认的执行仍需人工核对。") }}</p>
         <section class="cron-preview" :aria-label='tUi("执行时间预览")' :aria-busy="previewLoading">
           <div class="flex items-center gap-2 text-sm font-medium"><Clock3 class="h-4 w-4 text-emerald-300" />{{ tUi("接下来三次执行") }}</div>
           <p v-if="previewLoading" class="text-xs text-muted" role="status">{{ tUi("正在计算执行时间…") }}</p>
           <p v-else-if="previewError" class="text-xs text-status-error" role="status">{{ previewError }}<button v-if="editor.cron" class="ml-2 underline" @click="refreshPreview">{{ tUi("重试") }}</button></p>
           <template v-else-if="schedulePreview">
-            <p class="text-xs text-muted">{{ tUi("按服务器时区 {0} 执行，以下也按该时区显示。", [schedulePreview.timezone]) }}</p>
+            <p class="text-xs text-muted">{{ tUi("按计划时区 {0} 执行，以下也按该时区显示。", [schedulePreview.timezone]) }}</p>
             <ol><li v-for="(time, index) in schedulePreview.nextRuns" :key="time"><span>{{ index + 1 }}</span><time :datetime="time">{{ formatScheduleTime(time) }}</time></li></ol>
           </template>
         </section>
+        <p class="text-xs text-muted">{{ tUi("夏令时跳过不存在的时间，重复时间只执行一次。迟到计划合并执行一次，不逐次补跑。") }}</p>
         <label class="flex items-center gap-2 text-sm"><input v-model="editor.enabled" type="checkbox" />{{ editingId ? tUi("启用计划") : tUi("创建后启用计划") }}</label>
         <p v-if="!editor.enabled" class="text-xs text-muted">{{ tUi("先保存为停用状态，启用后才会按周期执行。") }}</p>
       </fieldset>
@@ -172,7 +182,7 @@ import HistoryControls from '../components/common/HistoryControls.vue';
 import { useRoute, useRouter } from 'vue-router';
 const route = useRoute();
 const router = useRouter();
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onDeactivated, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { usePullRefresh } from '../composables/usePullRefresh.js';
 import { ChevronDown, CircleCheck, Clock3, DatabaseBackup, Bot, Loader2, Pencil, Play, Plus, RefreshCw, Save, Sparkles, Trash2, X } from 'lucide-vue-next';
 import { api } from '../api/client.js';
@@ -185,6 +195,7 @@ const toast = useToastStore();
 const { openAgent, updateAgentContext, resetAgentContext } = useAgentConsole();
 const jobs = ref([]);
 const types = ref({});
+const serverTimezone = ref('UTC');
 const targets = ref([]), currentTarget = ref(null);
 function isNodeJob(type) { return ['prune-safe', 'prune-all', 'inspection'].includes(type); }
 function jobScopeLabel(job) { return job.scope === 'project' ? `${job.target?.hostName || job.hostName} · 仅 ${job.target?.projectName || job.projectName || job.target?.projectId}` : isNodeJob(job.type) ? (job.target?.hostName || job.hostName || '待确认节点') : '全部节点的纳管项目'; }
@@ -197,6 +208,8 @@ const pendingJobs = ref(new Set());
 let loadId = 0;
 let historyId = 0;
 let disposed = false;
+let viewActive = true;
+let pollTimer;
 const error = ref('');
 const historyError = ref('');
 const actionError = ref('');
@@ -239,6 +252,14 @@ const removeTarget = ref(null);
 const removing = ref(false);
 const removeError = ref('');
 const enabledCount = computed(() => jobs.value.filter(job => job.enabled).length);
+function timingMessage(state) {
+  return ({ missed: '已超过启动宽限，计划尚未执行', overrun: '已超过运行时限，正在等待真实执行结果', clock_rollback: '检测到时钟回拨，等待时钟追上已记录时间', outcome_unknown: '执行结果未知，请核对原运行记录' })[state] || '';
+}
+function timingSummary(timing) {
+  return [timing.lateStartAt ? tUi('曾迟到启动：{0}', [formatTimestamp(timing.lateStartAt)]) : '',
+    timing.missedAt ? tUi('曾漏跑计划：{0}', [formatTimestamp(timing.missedAt)]) : '',
+    timing.overrunAt ? tUi('曾超过运行时限：{0}', [formatTimestamp(timing.overrunAt)]) : ''].filter(Boolean).join(' · ');
+}
 const failedCount = computed(() => jobs.value.filter(job => job.lastStatus === 'failed').length);
 const nextJob = computed(() => jobs.value.filter(job => job.enabled && parseTimestamp(job.nextRunAt))
   .sort((a, b) => parseTimestamp(a.nextRunAt) - parseTimestamp(b.nextRunAt))[0]);
@@ -277,13 +298,13 @@ async function refreshPreview() {
   schedulePreview.value = null;
   previewError.value = '';
   try {
-    const result = await api.previewCronSchedule(cron);
+    const result = await api.previewCronSchedule(cron, editor.value.timezone);
     if (id === previewId && !disposed) schedulePreview.value = result;
   } catch (error) {
     if (id === previewId && !disposed) previewError.value = error.message;
   } finally { if (id === previewId) previewLoading.value = false; }
 }
-watch(() => editor.value?.cron, (cron) => {
+watch(() => [editor.value?.cron, editor.value?.timezone], ([cron]) => {
   stopPreview();
   schedulePreview.value = null;
   previewError.value = '';
@@ -299,7 +320,7 @@ const filteredHistory = computed(() => history.value.filter(item => !route.query
 function clearHistoryFilter() { const query = { ...route.query }; delete query.job; void router.replace({ query }); }
 
 async function loadJobs() {
-  if (disposed) return;
+  if (disposed || !viewActive || document.hidden) return;
   const id = ++loadId;
   jobsLoading.value = true;
   error.value = '';
@@ -308,6 +329,7 @@ async function loadJobs() {
     if (id !== loadId || disposed) return;
     jobs.value = data.jobs || [];
     types.value = data.types || {};
+    serverTimezone.value = data.timezone || 'UTC';
     targets.value = data.targets || []; currentTarget.value = data.currentTarget || null;
   } catch (e) {
     if (id === loadId && !disposed) error.value = e.message;
@@ -316,7 +338,7 @@ async function loadJobs() {
   }
 }
 async function loadHistory() {
-  if (disposed) return;
+  if (disposed || !viewActive || document.hidden) return;
   const id = ++historyId;
   historyLoading.value = true;
   historyError.value = '';
@@ -340,6 +362,7 @@ function openCreate(preset) {
   editor.value = preset
     ? { name: preset.name, type: preset.type, cron: preset.cron, enabled: true }
     : { name: '', type: 'db-backup', cron: '0 3 * * *', enabled: true };
+  Object.assign(editor.value, { timezone: serverTimezone.value, graceMinutes: 5, maxRuntimeMinutes: 60 });
   editor.value.hostId = currentTarget.value?.hostId || ''; editor.value.connectionRevision = currentTarget.value?.connectionRevision || '';
   editorError.value = '';
 }
@@ -347,7 +370,7 @@ function openEdit(job) {
   if (job.pendingRun || pendingJobs.value.has(job.id) || runningId.value === job.id) return;
   resetAgentContext();
   editingId.value = job.id;
-  editor.value = { name: job.name, type: job.type, cron: job.cron, enabled: job.enabled, hostId: job.target?.hostId || currentTarget.value?.hostId || '', connectionRevision: job.target?.connectionRevision || '',
+  editor.value = { timezone: job.timezone || serverTimezone.value, graceMinutes: job.graceMinutes ?? 5, maxRuntimeMinutes: job.maxRuntimeMinutes ?? 60, name: job.name, type: job.type, cron: job.cron, enabled: job.enabled, hostId: job.target?.hostId || currentTarget.value?.hostId || '', connectionRevision: job.target?.connectionRevision || '',
     ...(job.scope === 'project' ? { scope: 'project', projectId: job.target?.projectId, projectName: job.target?.projectName, hostName: job.target?.hostName } : {}) };
   manualCron.value = !scheduleOptions.some(option => option.value === job.cron);
   editorError.value = '';
@@ -373,6 +396,7 @@ async function saveEditor() {
     if (editor.value.cron === 'custom') editor.value.cron = '';
     if (!editor.value.name.trim()) throw new Error('请填写任务名称');
     if (!editor.value.cron.trim()) throw new Error('请填写 Cron 表达式(5 段)');
+    if (!Number.isInteger(editor.value.graceMinutes) || editor.value.graceMinutes < 0 || editor.value.graceMinutes > 1440 || !Number.isInteger(editor.value.maxRuntimeMinutes) || editor.value.maxRuntimeMinutes < 1 || editor.value.maxRuntimeMinutes > 10080) throw new Error('请填写有效的宽限期与运行时限');
     const id = editingId.value, payload = { ...editor.value };
     delete payload.projectName; delete payload.hostName;
     if (isNodeJob(payload.type)) { if (editorTargetChanged.value) throw new Error('请重新确认执行节点'); }
@@ -476,6 +500,18 @@ onMounted(() => {
   window.addEventListener('composeops:host-changed', handleHostChanged);
 });
 function handleHostChanged() { void load(); }
+function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
+function poll() { if (viewActive && !disposed && !document.hidden && !loading.value) void load(); }
+function startPolling() { if (!pollTimer && viewActive && !document.hidden) pollTimer = setInterval(poll, 15000); }
+function visibilityChanged() {
+  stopPolling();
+  if (!document.hidden) { poll(); startPolling(); }
+  else { loadId++; historyId++; jobsLoading.value = false; historyLoading.value = false; }
+}
+onMounted(() => { startPolling(); document.addEventListener('visibilitychange', visibilityChanged); });
+onActivated(() => { viewActive = true; poll(); startPolling(); if (editor.value) void refreshPreview(); });
+onDeactivated(() => { viewActive = false; stopPolling(); stopPreview(); loadId++; historyId++; jobsLoading.value = false; historyLoading.value = false; });
+onBeforeUnmount(() => { stopPolling(); document.removeEventListener('visibilitychange', visibilityChanged); });
 onBeforeUnmount(() => { disposed = true; loadId++; historyId++; stopPreview(); window.removeEventListener('composeops:cron-agent-created', handleAgentCreated); window.removeEventListener('composeops:host-changed', handleHostChanged); });
 
 const { rows: pagedRows, page, pageSize, total, sortKey, descending, sortBy, ariaSort } = usePagedRows(filteredHistory, { at: item => parseTimestamp(item.at)?.getTime() || 0, jobName: item => item.jobName, status: item => item.status, durationMs: item => Number(item.durationMs) || 0 }, 'at');

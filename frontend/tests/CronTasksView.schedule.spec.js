@@ -29,6 +29,27 @@ const buttons = () => wrapper.findAll('button');
 const button = text => buttons().find(item => item.text().includes(text));
 
 describe('定时计划创建与回看', () => {
+  it('计划时区变化废弃旧预览，保存时传递宽限和时限，历史保留迟到与超时', async () => {
+    mocks.api.listCronJobs.mockResolvedValue({ timezone: 'Asia/Shanghai', jobs: [{ id: 'timing', name: '超时计划', type: 'db-backup', cron: '0 3 * * *', enabled: true, timezone: 'Asia/Shanghai', graceMinutes: 2, maxRuntimeMinutes: 30, timing: { state: 'overrun' }, lastTimingIncident: { overrunAt: Date.now() } }], types: { 'db-backup': { label: '备份' } } });
+    mocks.api.getCronHistory.mockResolvedValue({ history: [{ id: 'late', jobId: 'timing', jobName: '超时计划', at: Date.now(), status: 'success', scheduledAt: Date.now() - 300000, timezone: 'Asia/Shanghai', timing: { lateStartAt: Date.now(), overrunAt: Date.now() } }] });
+    await start();
+    expect(wrapper.text()).toContain('正在等待真实执行结果');
+    expect(wrapper.text()).toContain('曾超过运行时限');
+    expect(wrapper.text()).toContain('曾迟到启动');
+    await wrapper.get('button[aria-label="编辑定时任务 超时计划"]').trigger('click');
+    let old;
+    mocks.api.previewCronSchedule.mockReturnValueOnce(new Promise(resolve => { old = resolve; }));
+    await vi.waitFor(() => expect(mocks.api.previewCronSchedule).toHaveBeenCalledWith('0 3 * * *', 'Asia/Shanghai'));
+    await wrapper.get('#cron-timezone').setValue('America/New_York');
+    mocks.api.previewCronSchedule.mockResolvedValueOnce({ ...preview, timezone: 'America/New_York' });
+    old(preview);
+    await vi.waitFor(() => expect(wrapper.get('.cron-preview').text()).toContain('America/New_York'));
+    await wrapper.get('#cron-grace').setValue('10'); await wrapper.get('#cron-runtime').setValue('120');
+    mocks.api.updateCronJob.mockResolvedValueOnce({ id: 'timing' });
+    await button('保存修改').trigger('click'); await flushPromises();
+    expect(mocks.api.updateCronJob).toHaveBeenCalledWith('timing', expect.objectContaining({ timezone: 'America/New_York', graceMinutes: 10, maxRuntimeMinutes: 120 }));
+  });
+
   it('项目计划在列表和编辑器明确范围，修改周期不能扩大到全部节点', async () => {
     const job = { id: 'scoped', name: '项目卷备份', type: 'volume-backup', cron: '0 3 * * *', enabled: false, scope: 'project',
       target: { hostId: 'remote', hostName: '公司节点', projectId: 'p1', projectName: '应用一', connectionRevision: 'r1', engineId: 'e1' } };
@@ -42,7 +63,7 @@ describe('定时计划创建与回看', () => {
     await wrapper.get('#cron-schedule').setValue('0 2 * * *');
     await vi.waitFor(() => expect(wrapper.findAll('.cron-preview time')).toHaveLength(3));
     await button('保存修改').trigger('click'); await flushPromises();
-    expect(mocks.api.updateCronJob).toHaveBeenCalledWith('scoped', { name: '项目卷备份', type: 'volume-backup', cron: '0 2 * * *', enabled: false, scope: 'project' });
+    expect(mocks.api.updateCronJob).toHaveBeenCalledWith('scoped', { name: '项目卷备份', type: 'volume-backup', cron: '0 2 * * *', enabled: false, scope: 'project', timezone: 'UTC', graceMinutes: 5, maxRuntimeMinutes: 60 });
   });
   it('所有快捷计划都显示实际周期，自定义模式保留表达式，重开恢复默认', async () => {
     await start();
@@ -53,7 +74,7 @@ describe('定时计划创建与回看', () => {
     await wrapper.get('#cron-expression').setValue('*/30 * * * *');
     expect(wrapper.get('#cron-schedule').element.value).toBe('custom');
     await vi.waitFor(() => expect(wrapper.findAll('.cron-preview time')).toHaveLength(3));
-    expect(mocks.api.previewCronSchedule).toHaveBeenLastCalledWith('*/30 * * * *');
+    expect(mocks.api.previewCronSchedule).toHaveBeenLastCalledWith('*/30 * * * *', 'UTC');
     await button('取消').trigger('click');
     await button('新建定时任务').trigger('click');
     expect(wrapper.find('#cron-expression').exists()).toBe(false);
@@ -139,4 +160,32 @@ describe('定时计划创建与回看', () => {
     await button('重新确认所选节点').trigger('click');
     expect(button('保存修改').attributes('disabled')).toBeUndefined();
   });
+});
+
+it('轮询在隐藏或 KeepAlive 失活时暂停，迟到列表不能覆盖重新激活后的状态', async () => {
+  const { defineComponent, ref } = await import('vue');
+  vi.useFakeTimers();
+  const visible = ref(true);
+  const Root = defineComponent({ components: { CronTasksView }, setup: () => ({ visible }), template: '<KeepAlive><CronTasksView v-if="visible" /></KeepAlive>' });
+  wrapper = mount(Root, { global: { stubs: { BaseModal: true, ConfirmDialog: true } } });
+  try {
+    await flushPromises(); const initial = mocks.api.listCronJobs.mock.calls.length;
+    let old;
+    mocks.api.listCronJobs.mockReturnValueOnce(new Promise(resolve => { old = resolve; }));
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(mocks.api.listCronJobs).toHaveBeenCalledTimes(initial + 1);
+    visible.value = false; await flushPromises();
+    await vi.advanceTimersByTimeAsync(45000);
+    expect(mocks.api.listCronJobs).toHaveBeenCalledTimes(initial + 1);
+    visible.value = true; await flushPromises();
+    const active = mocks.api.listCronJobs.mock.calls.length;
+    old({ jobs: [{ id: 'stale', name: '迟到的旧列表' }], types: {} }); await flushPromises();
+    expect(wrapper.text()).not.toContain('迟到的旧列表');
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(45000);
+    expect(mocks.api.listCronJobs).toHaveBeenCalledTimes(active);
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange')); await flushPromises();
+    expect(mocks.api.listCronJobs).toHaveBeenCalledTimes(active + 1);
+  } finally { wrapper.unmount(); wrapper = null; vi.restoreAllMocks(); vi.useRealTimers(); }
 });

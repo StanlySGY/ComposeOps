@@ -52,6 +52,10 @@ for(const scenario of ['process_exit','completion_write_failure', 'recovery_writ
   assert.equal(calls.length,1,'must not replay');
   assert.equal(calls[0].startRecorded,true);
   assert.equal(state.after[0].enabled,false);
+  assert.equal(state.after[0].timezone,Intl.DateTimeFormat().resolvedOptions().timeZone);
+  assert.equal(state.after[0].graceMinutes,5);
+  assert.equal(state.after[0].maxRuntimeMinutes,60);
+  assert.ok(state.after[0].scheduleThroughAt>=state.after[0].pendingRun.startedAt);
   assert.equal(state.after[0].pendingRun?.status,'outcome_unknown');
   assert.equal(state.history[0].status,'outcome_unknown');
   assert.equal(state.history[0].target.engineId,'isolated-cron-engine');

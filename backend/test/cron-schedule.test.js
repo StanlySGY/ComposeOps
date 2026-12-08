@@ -102,3 +102,20 @@ test('任务编辑 API 返回可直接显示的确认状态，非法周期不产
     await app.close();
   }
 });
+
+test('计划时区与监测阈值由真实 API 预览并持久保存，非法配置不部分更新', async () => {
+  const app = Fastify(); await app.register(cronRoutes, { prefix: '/cron' });
+  let id;
+  try {
+    const preview = await app.inject('/cron/preview?cron=0+3+*+*+*&timezone=America%2FNew_York');
+    assert.equal(preview.statusCode, 200); assert.equal(preview.json().timezone, 'America/New_York');
+    const created = await app.inject({ method: 'POST', url: '/cron', payload: { name: '时区验收', type: 'images-check', cron: '0 3 * * *', timezone: 'America/New_York', graceMinutes: 10, maxRuntimeMinutes: 120, enabled: false } });
+    assert.equal(created.statusCode, 200); id = created.json().id;
+    assert.equal(created.json().graceMinutes, 10); assert.equal(created.json().maxRuntimeMinutes, 120);
+    for (const extra of [{ timezone: 'invalid/zone' }, { graceMinutes: -1 }, { maxRuntimeMinutes: 0 }]) {
+      const failed = await app.inject({ method: 'PUT', url: `/cron/${id}`, payload: { name: '不应保存', ...extra } });
+      assert.equal(failed.statusCode, 400);
+    }
+    assert.equal((await getJob(id)).name, '时区验收');
+  } finally { if (id) await app.inject({ method: 'DELETE', url: `/cron/${id}` }); await app.close(); }
+});

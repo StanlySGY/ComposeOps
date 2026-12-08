@@ -1,3 +1,4 @@
+import { timingOptions } from '../../backend/src/lib/cron-timing.js';
 import { previewLogPolicies } from './storage-log-policies.js';
 import { previewSchedule, validateCron, nextRunTime } from '../../backend/src/lib/cron-expression.js';
 import product from '../package.json' with { type: 'json' };
@@ -24,7 +25,7 @@ const cronTypes = {
   'volume-backup': { scope: 'all', label: '数据卷备份', description: '备份纳管项目的命名卷' },
   inspection: { scope: 'host', label: 'AI 巡检', description: '只读巡检并保存报告' },
 };
-const enrichCronJob = job => ({ ...job, nextRunAt: job.enabled ? nextRunTime(job.cron)?.getTime() : null, typeLabel: cronTypes[job.type]?.label });
+const enrichCronJob = job => ({ ...job, ...timingOptions({}, job), nextRunAt: job.enabled ? nextRunTime(job.cron, new Date(), job.timezone)?.getTime() : null, typeLabel: cronTypes[job.type]?.label });
 const sessions = [];
 const histories = new Map();
 const jobs = new Map();
@@ -286,13 +287,13 @@ export async function previewFetch(input, options = {}) {
     return json({ event });
   }
   if (path === '/cron/preview' && method === 'GET') {
-    try { return json(previewSchedule(url.searchParams.get('cron'))); }
+    try { return json(previewSchedule(url.searchParams.get('cron'), new Date(), url.searchParams.get('timezone') || undefined)); }
     catch (error) { return json({ message: error.message }, 400); }
   }
   if (path === '/cron' && method === 'POST') {
-    try { validateCron(body.cron); } catch (error) { return json({ message: error.message }, 400); }
+    try { validateCron(body.cron); timingOptions(body); } catch (error) { return json({ message: error.message }, 400); }
     if (!body.name?.trim() || !cronTypes[body.type]) return json({ message: '请填写名称并选择任务类型' }, 400);
-    const job = { name: body.name.trim().slice(0, 60), cron: body.cron.trim(), type: body.type, enabled: body.enabled !== false, id: 'demo-cron-' + serial++, createdAt: Date.now() };
+    const job = { ...timingOptions(body), name: body.name.trim().slice(0, 60), cron: body.cron.trim(), type: body.type, enabled: body.enabled !== false, id: 'demo-cron-' + serial++, createdAt: Date.now() };
     job.scope = body.scope || (body.projectId ? 'project' : cronTypes[body.type].scope);
     if (job.scope === 'project') {
       const project = projects.find(item => item.id === body.projectId && item.managed && item.hostId === body.hostId);
@@ -305,9 +306,10 @@ export async function previewFetch(input, options = {}) {
     const job = cronJobs.find(item => item.id === pid);
     if (!job) return json({ message: '示例任务不存在' }, 404);
     if (method === 'PUT') {
-      try { if (body.cron !== undefined) validateCron(body.cron); }
+      try { if (body.cron !== undefined) validateCron(body.cron); timingOptions(body, job); }
       catch (error) { return json({ message: error.message }, 400); }
       if (body.type !== undefined && !cronTypes[body.type]) return json({ message: '未知任务类型' }, 400);
+      Object.assign(job, timingOptions(body, job));
       if (body.name !== undefined) job.name = String(body.name).trim().slice(0, 60) || job.name;
       if (body.cron !== undefined) job.cron = String(body.cron).trim();
       if (body.type !== undefined) job.type = body.type;

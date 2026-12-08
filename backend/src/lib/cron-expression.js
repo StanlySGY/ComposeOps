@@ -1,3 +1,5 @@
+import { DateTime } from 'luxon';
+
 /** 解析单个 cron 字段 → 匹配函数(纯函数,便于单测)。 */
 export function parseField(value, min, max) {
   if (value === '*' || value.trim() === '') return () => true;
@@ -49,51 +51,68 @@ export function validateCron(expr) {
   }
 }
 
-/** 计算下一次执行时间(从 from 开始向后找,最远扫描 5 年)(纯函数)。 */
-export function nextRunTime(expr, from = new Date()) {
-  const cron = parseCron(expr);
-  const cursor = new Date(from.getTime());
-  cursor.setMilliseconds(0);
-  cursor.setSeconds(0);
-  cursor.setMinutes(cursor.getMinutes() + 1);
-  const deadline = from.getTime() + 5 * 365 * 24 * 3600 * 1000;
-  while (cursor.getTime() <= deadline) {
-    if (
-      cron.minute(cursor.getMinutes()) &&
-      cron.hour(cursor.getHours()) &&
-      cron.day(cursor.getDate()) &&
-      cron.month(cursor.getMonth() + 1) &&
-      // weekday 字段合法范围是 0..7(7 = 周日,部分 cron 方言),而 getDay() 只返回
-      // 0-6:周日额外按 7 再测一次,否则写 7 的任务永不执行。
-      (cron.weekday(cursor.getDay()) || (cursor.getDay() === 0 && cron.weekday(7)))
-    ) {
-      return cursor;
+export const defaultTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+export function validateTimezone(timezone = defaultTimezone()) {
+  try {
+    if (typeof timezone !== 'string' || !timezone || timezone.length > 100) throw new Error();
+    return new Intl.DateTimeFormat('en', { timeZone: timezone }).resolvedOptions().timeZone;
+  } catch { throw Object.assign(new Error('无效的 IANA 时区，请使用 Asia/Shanghai 等时区名称'), { statusCode: 400 }); }
+}
+
+// Cache bounded daily occurrence lists, not millions of minute-by-minute Intl calls.
+const days = new Map();
+function occurrences(expr, cron, calendar, timezone) {
+  const year = calendar.getUTCFullYear(), month = calendar.getUTCMonth() + 1, day = calendar.getUTCDate();
+  const key = `${expr}|${timezone}|${year}-${month}-${day}`;
+  if (days.has(key)) return days.get(key);
+  const result = [];
+  for (let hour = 0; hour < 24; hour++) {
+    if (!cron.hour(hour)) continue;
+    for (let minute = 0; minute < 60; minute++) {
+      if (!cron.minute(minute)) continue;
+      const local = DateTime.fromObject({ year, month, day, hour, minute }, { zone: timezone });
+      // Spring-forward gaps (including a skipped calendar day) are not runs.
+      if (!local.isValid || local.year !== year || local.month !== month || local.day !== day || local.hour !== hour || local.minute !== minute) continue;
+      // Repeated local minutes execute once, at the earlier instant. Never
+      // dispatch the same wall-clock occurrence again after a DST rollback.
+      result.push(Math.min(...local.getPossibleOffsets().map(value => value.toMillis())));
     }
-    // 前进 1 分钟;命中失败时按 1 小时/1 天加速,避免超高迭代
-    if (!cron.minute(cursor.getMinutes())) {
-      cursor.setMinutes(cursor.getMinutes() + 1);
-    } else if (!cron.hour(cursor.getHours())) {
-      cursor.setHours(cursor.getHours() + 1);
-      cursor.setMinutes(0);
-    } else {
-      cursor.setDate(cursor.getDate() + 1);
-      cursor.setHours(0);
-      cursor.setMinutes(0);
+  }
+  result.sort((a, b) => a - b);
+  if (days.size >= 64) days.delete(days.keys().next().value);
+  days.set(key, result);
+  return result;
+}
+
+/** Strictly after from; day AND weekday semantics; bounded to five years. */
+export function nextRunTime(expr, from = new Date(), timezone = defaultTimezone()) {
+  const cron = parseCron(expr), zone = validateTimezone(timezone), since = from.getTime();
+  if (!Number.isFinite(since)) throw Object.assign(new Error('无效的调度起点'), { statusCode: 400 });
+  const local = DateTime.fromMillis(since, { zone });
+  const calendar = new Date(Date.UTC(local.year, local.month - 1, local.day));
+  const deadline = since + 5 * 366 * 86400000;
+  while (calendar.getTime() <= deadline) {
+    const weekday = calendar.getUTCDay();
+    if (cron.month(calendar.getUTCMonth() + 1) && cron.day(calendar.getUTCDate()) &&
+        (cron.weekday(weekday) || (weekday === 0 && cron.weekday(7)))) {
+      const next = occurrences(expr, cron, calendar, zone).find(at => at > since && at <= deadline);
+      if (next !== undefined) return new Date(next);
     }
+    calendar.setUTCDate(calendar.getUTCDate() + 1);
   }
   return null;
 }
 
-/** 预览与调度使用相同的解析器和服务器时区。 */
-export function previewSchedule(expr, from = new Date()) {
+/** Preview and dispatch share the same timezone and DST rules. */
+export function previewSchedule(expr, from = new Date(), timezone = defaultTimezone()) {
   validateCron(expr);
-  const nextRuns = [];
+  const zone = validateTimezone(timezone), nextRuns = [];
   let cursor = from;
   for (let index = 0; index < 3; index++) {
-    cursor = nextRunTime(expr, cursor);
+    cursor = nextRunTime(expr, cursor, zone);
     if (!cursor) break;
     nextRuns.push(cursor.toISOString());
   }
   if (!nextRuns.length) throw Object.assign(new Error('未来五年内没有匹配时间，请检查日期与星期条件'), { statusCode: 400 });
-  return { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, nextRuns };
+  return { timezone: zone, nextRuns };
 }

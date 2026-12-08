@@ -276,6 +276,9 @@ export function registerMaintenanceTools(agent) {
           name: { type: 'string', description: '任务名称' },
           type: { type: 'string', enum: ['db-backup', 'prune-safe', 'prune-all', 'images-check', 'pull-images', 'volume-backup', 'inspection'], description: '任务类型' },
           cron: { type: 'string', description: '5 段 cron 表达式(分 时 日 月 周)' },
+          timezone: { type: 'string', description: 'IANA 时区，如 Asia/Shanghai，默认保存服务器时区' },
+          graceMinutes: { type: 'integer', minimum: 0, maximum: 1440, description: '启动宽限分钟，默认 5' },
+          maxRuntimeMinutes: { type: 'integer', minimum: 1, maximum: 10080, description: '运行时限分钟，默认 60；超时只告警，不终止或重做' },
           scope: { type: 'string', enum: ['all', 'host', 'project'], description: '项目备份或拉取须明确传project；all明确覆盖所有节点，host用于清理/巡检' },
           projectId: { type: 'string', description: '限定项目时必填，真实扫描得到的项目ID' },
           hostId: { type: 'string', description: '清理/巡检/项目计划必填，server.inspect返回的节点ID' },
@@ -287,7 +290,7 @@ export function registerMaintenanceTools(agent) {
         if ((params.projectId || params.scope === 'project' || ['prune-safe', 'prune-all', 'inspection'].includes(params.type)) && (!params.hostId || !params.connectionRevision)) {
           throw Object.assign(new Error('请先调用 server.inspect 核对节点，再传入 hostId 和 connectionRevision 创建计划'), { statusCode: 409 });
         }
-        return createJob({ name: params.name, type: params.type, cron: params.cron, hostId: params.hostId, connectionRevision: params.connectionRevision, scope: params.scope, projectId: params.projectId });
+        return createJob({ name: params.name, type: params.type, cron: params.cron, timezone: params.timezone, graceMinutes: params.graceMinutes, maxRuntimeMinutes: params.maxRuntimeMinutes, hostId: params.hostId, connectionRevision: params.connectionRevision, scope: params.scope, projectId: params.projectId });
       },
     })
     .registerTool('cron.list', {

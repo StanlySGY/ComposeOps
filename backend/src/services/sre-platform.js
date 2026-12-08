@@ -7,6 +7,7 @@ import { workerHeartbeats, workerHeartbeat } from './sre-heartbeats.js';
 import { observeSreAlert, closeSreAlerts, deliverSreAlerts, recoverAlertDeliveries, pruneSreObservations, listSreAlerts, listAlertDeliveries } from './sre-alerts.js';
 import { evaluateSloAlerts } from './sre-slo-alerts.js';
 import { recordAgentAuditEvent } from './agent/policy-store.js';
+import { evaluateCronTiming } from './cron-monitor.js';
 import { pruneTelemetry } from './sre-telemetry.js';
 
 export const PLATFORM_DEFAULTS = Object.freeze({ heartbeatSeconds: 90, queueMinutes: 10, executionMinutes: 30,
@@ -70,17 +71,19 @@ export function queueAges(now = Date.now()) {
     diagnosis: query('sre_diagnosis_evaluations', 'created_at', 'started_at', ['running']),
   };
 }
-export async function collectPlatformSample({ now = Date.now(), source = DB_PATH, fileStat = stat, filesystemStat = statfs, backupRead = readBackupObservation } = {}) {
+export async function collectPlatformSample({ now = Date.now(), source = DB_PATH, fileStat = stat, filesystemStat = statfs, backupRead = readBackupObservation, cronRead = async at => (await import('./cron-scheduler.js')).observeCronTiming(at) } = {}) {
   const errors = [];
   const size = async (file, missingZero = false) => { try { return (await fileStat(file)).size; } catch (error) { if (missingZero && error.code === 'ENOENT') return 0; errors.push('文件容量读取失败'); return null; } };
   const [databaseBytes, walBytes, disk, backup] = await Promise.all([size(source), size(`${source}-wal`, true), filesystemStat(path.dirname(source)).catch(() => { errors.push('磁盘容量读取失败'); return null; }), backupRead(source)]);
+  let cron = null;
+  try { cron = await cronRead(now); } catch { errors.push('定时计划监测读取或证据保存失败'); }
   const previous = db.prepare('SELECT sampled_at,data_json FROM sre_platform_samples WHERE sampled_at<=? AND sampled_at>=? ORDER BY sampled_at DESC LIMIT 1').get(now - 300000, now - 7200000);
   const previousData = previous ? JSON.parse(previous.data_json) : null;
   const growthBytesPerHour = previous && databaseBytes != null && walBytes != null && previousData.databaseBytes != null && previousData.walBytes != null
     ? Math.max(0, (databaseBytes + walBytes - previousData.databaseBytes - previousData.walBytes) * 3600000 / (now - previous.sampled_at)) : null;
   return { at: now, databaseBytes, walBytes, growthBytesPerHour, diskTotalBytes: disk ? disk.blocks * disk.bsize : null,
     diskFreeBytes: disk ? disk.bavail * disk.bsize : null, diskFreePercent: disk?.blocks ? disk.bavail / disk.blocks * 100 : null,
-    backup, workers: workerHeartbeats(now), queues: queueAges(now), errors,
+    backup, cron, workers: workerHeartbeats(now), queues: queueAges(now), errors,
     external: { configured: !!getSetting('sre.platform.monitor_token_hash'), ...JSON.parse(getSetting('sre.platform.external', '{}')) } };
 }
 export function evaluatePlatformSample(sample, config = getPlatformConfig(), dependencies = {}) {
@@ -107,8 +110,20 @@ export function evaluatePlatformSample(sample, config = getPlatformConfig(), dep
     threshold(`queue:${name}`, `任务等待超时 · ${name}`, queue.oldestQueuedMs, t.queueMinutes * 60000);
     threshold(`execution:${name}`, `任务执行超时 · ${name}`, queue.oldestExecutionMs, t.executionMinutes * 60000);
   }
+  evaluateCronTiming(sample.cron, now, t.maintenanceUntil > now, dependencies);
   observe('external', '独立检查器心跳', !sample.external.configured || !sample.external.at || now - sample.external.at > t.externalSeconds * 1000 ? 'bad' : 'good', sample.external);
 }
+/** Independent credential response: query firing alerts before applying a limit,
+ * so busy normal schedules cannot hide an older firing platform/cron alert. */
+export function externalMonitorSnapshot(now = Date.now()) {
+  const row = db.prepare('SELECT sampled_at FROM sre_platform_samples ORDER BY sampled_at DESC LIMIT 1').get();
+  const alerts = db.prepare(`SELECT key,title,condition,suppressed FROM sre_alert_states
+    WHERE state='firing' AND (scope='platform' OR scope LIKE 'cron:%')
+    ORDER BY suppressed ASC,changed_at DESC LIMIT 301`).all().map(alert => ({ ...alert, suppressed: !!alert.suppressed }));
+  return { sampleAt: row?.sampled_at ?? null, stale: !row || now < row.sampled_at || now - row.sampled_at > 90000,
+    alerts: alerts.slice(0, 300), alertsTruncated: alerts.length > 300 };
+}
+
 export function platformSnapshot(now = Date.now()) {
   const row = db.prepare('SELECT * FROM sre_platform_samples ORDER BY sampled_at DESC LIMIT 1').get();
   const sample = row ? JSON.parse(row.data_json) : null;

@@ -6978,5 +6978,21 @@
   "业务数据库归档": "Business database archive",
   "业务备份认证副本": "Authenticated business backup copy",
   "业务数据库隔离恢复": "Isolated database restore",
-  "示例归档目录": "Example archive directory"
+  "示例归档目录": "Example archive directory",
+  "计划时区": "Schedule time zone",
+  "启动宽限（分钟）": "Start grace period (minutes)",
+  "运行时限（分钟）": "Runtime limit (minutes)",
+  "超过宽限未启动或运行超时会告警。超时不会终止或重做任务；重启后未确认的执行仍需人工核对。": "Alerts cover missed starts and runtime overruns. Overruns do not stop or replay tasks. Interrupted runs still require manual review.",
+  "按计划时区 {0} 执行，以下也按该时区显示。": "Runs and previews use the schedule time zone {0}.",
+  "夏令时跳过不存在的时间，重复时间只执行一次。迟到计划合并执行一次，不逐次补跑。": "DST gaps are skipped and repeated times run once. Overdue occurrences are coalesced into one run.",
+  "请填写有效的宽限期与运行时限": "Enter a valid grace period and runtime limit",
+  "时区 {0} · 启动宽限 {1} 分钟 · 运行时限 {2} 分钟": "{0} · Start grace {1} min · Runtime limit {2} min",
+  "已超过启动宽限，计划尚未执行": "Start grace period exceeded; the occurrence has not run",
+  "已超过运行时限，正在等待真实执行结果": "Runtime limit exceeded; awaiting the actual result",
+  "检测到时钟回拨，等待时钟追上已记录时间": "Clock moved backward; waiting for the recorded time",
+  "执行结果未知，请核对原运行记录": "Outcome unknown; review the original run",
+  "曾迟到启动：{0}": "Late start recorded: {0}",
+  "曾漏跑计划：{0}": "Missed occurrence recorded: {0}",
+  "曾超过运行时限：{0}": "Runtime overrun recorded: {0}",
+  "原计划：{0} · {1}": "Scheduled for: {0} · {1}"
 }
