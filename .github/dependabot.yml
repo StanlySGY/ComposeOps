@@ -1,18 +1,16 @@
 version: 2
 updates:
-  # Backend npm dependencies
+  # npm workspaces share the root package-lock.json. Scan from the root so
+  # manifest updates also update the lockfile used by npm ci and Docker builds.
   - package-ecosystem: "npm"
-    directory: "/backend"
+    directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
       time: "09:00"
     open-pull-requests-limit: 5
-    reviewers:
-      - "YourUsername"
     labels:
       - "dependencies"
-      - "backend"
     commit-message:
       prefix: "chore(deps)"
       include: "scope"
@@ -32,23 +30,6 @@ updates:
           - "eslint-*"
           - "@eslint/*"
 
-  # Frontend npm dependencies
-  - package-ecosystem: "npm"
-    directory: "/frontend"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "09:00"
-    open-pull-requests-limit: 5
-    reviewers:
-      - "YourUsername"
-    labels:
-      - "dependencies"
-      - "frontend"
-    commit-message:
-      prefix: "chore(deps)"
-      include: "scope"
-    groups:
       vue:
         patterns:
           - "vue"
@@ -61,10 +42,6 @@ updates:
         patterns:
           - "tailwindcss"
           - "@tailwindcss/*"
-      testing:
-        patterns:
-          - "@vitest/*"
-          - "vitest"
 
   # Docker base images
   - package-ecosystem: "docker"
@@ -74,8 +51,6 @@ updates:
       day: "monday"
       time: "09:00"
     open-pull-requests-limit: 3
-    reviewers:
-      - "YourUsername"
     labels:
       - "dependencies"
       - "docker"
@@ -90,8 +65,6 @@ updates:
       day: "monday"
       time: "09:00"
     open-pull-requests-limit: 3
-    reviewers:
-      - "YourUsername"
     labels:
       - "dependencies"
       - "ci"
