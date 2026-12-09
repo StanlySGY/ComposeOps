@@ -164,6 +164,7 @@ const { searchQuery, filter, sort, groupFilter, resetFilters } = useServiceFilte
 const filterLabels = { attention: '需要关注', running: '健康运行', stopped: '已停止', managed: '已纳管', unmanaged: '未纳管', favorites: '仅收藏' };
 const selectedIds = ref([]); const updateSettings = ref({ lastResults: [] }); const focusedProject = ref('');
 const inspection = ref(null); const inspectionLoading = ref(false);
+let inspectionGeneration = 0, inspectionController;
 const batchTasks = ref([]); const activityProject = ref(null); const envProject = ref(null); const diagnosis = ref(null); const upgradeProject = ref(null); const dbDumpProject = ref(null); const runningAction = ref({ id: '', action: '' }); const kbFocusId = ref(''); const restartTarget = ref(null);
 const GP = { healthy: 90, attention: 75, degraded: 55, critical: 0 };
 const GRADE_LABELS = { healthy: '健康', attention: '需关注', degraded: '需处理', critical: '严重', incomplete: '信息不完整' };
@@ -218,15 +219,30 @@ function formatInspectionTime(value) {
   return `上次巡检 ${time.toLocaleString(uiLocale(), { hour12: false })}`;
 }
 async function loadInspection() {
-  if (inspectionLoading.value) return;
+  if (!pageActive || inspectionLoading.value) return;
+  const generation = ++inspectionGeneration, hostId = hosts.activeHostId, authEpoch = getAuthEpoch();
+  const controller = new AbortController();
+  inspectionController = controller;
+  const ownsRead = () => pageActive && generation === inspectionGeneration
+    && hostId === hosts.activeHostId && authEpoch === getAuthEpoch();
   inspectionLoading.value = true;
   try {
-    inspection.value = await api.getInspectionOverview(1);
+    const result = await api.getInspectionOverview(1, { signal: controller.signal });
+    if (ownsRead()) inspection.value = result;
   } catch {
-    inspection.value = null;
+    if (ownsRead()) inspection.value = null;
   } finally {
-    inspectionLoading.value = false;
+    if (generation === inspectionGeneration) {
+      inspectionLoading.value = false;
+      inspectionController = null;
+    }
   }
+}
+function stopInspectionRead(clear = false) {
+  inspectionGeneration++;
+  inspectionController?.abort(); inspectionController = null;
+  inspectionLoading.value = false;
+  if (clear) inspection.value = null;
 }
 function askAgentReviewInspection() {
   const latest = inspection.value?.latest;
@@ -307,7 +323,7 @@ const manualRefreshing = ref(false);
 async function manualRefresh() {
   if (manualRefreshing.value) return;
   manualRefreshing.value = true;
-  try { await refresh(true); } finally { manualRefreshing.value = false; }
+  try { await Promise.all([refresh(true), loadInspection()]); } finally { manualRefreshing.value = false; }
 }
 const completedBatchTasks = computed(() => batchTasks.value.filter((task) => ['success', 'failed'].includes(task.status)).length);
 const batchProgress = computed(() => batchTasks.value.length ? Math.round(completedBatchTasks.value / batchTasks.value.length * 100) : 0);
@@ -707,6 +723,7 @@ watch([() => route.name, () => route.query.focus, () => route.query.service, () 
 usePullRefresh(manualRefresh, { keepAlive: true });
 onMounted(async () => {
   const activationToken = pageActivationToken;
+  void loadInspection();
   // 首次进入先拉项目列表,不依赖 WS 是否成功建立;
   // 后续 WS 打开成功会做一次非重连刷新,失败则降级轮询。
   await Promise.all([store.refresh(false), projectGroups.load()]);
@@ -718,7 +735,6 @@ onMounted(async () => {
   if (!pageActive || activationToken !== pageActivationToken) return;
 
   startRealtime();
-  void loadInspection();
 
   resumeJobRead();
   void openEnvFromQuery();
@@ -771,6 +787,7 @@ function handleRestored(result) {
   void refresh(true);
 }
 function pausePage() {
+  stopInspectionRead();
   batchSubmitGeneration++; batchSubmitting.value = false; sourceSubmitting.value = false; receiptClosing.value = false; closeReceiptConfirmation.value = false; batchConfirmation.show = false;
   output.open = false;
   stopJobPolling();
@@ -778,10 +795,14 @@ function pausePage() {
   stopRealtime();
 }
 watch(() => hosts.activeHostId, () => {
+  stopInspectionRead(true);
+  if (pageActive) void loadInspection();
   batchSubmitGeneration++; batchSubmitting.value = false; sourceSubmitting.value = false; receiptClosing.value = false; closeReceiptConfirmation.value = false; batchConfirmation.show = false;
   stopControlObservation(); stopJobPolling(); output.open = false; selectedIds.value = [];
 }, { flush: 'sync' });
 const stopAuthListener = onAuthEpochChange((_epoch, { identityChanged }) => {
+  stopInspectionRead(true);
+  if (!identityChanged && pageActive) void loadInspection();
   batchSubmitGeneration++; batchSubmitting.value = false; sourceSubmitting.value = false; receiptClosing.value = false;
   closeReceiptConfirmation.value = false; batchConfirmation.show = false; stopControlObservation(); stopJobPolling(); output.open = false;
   // A new login remounts this page. Do not let the old account's URL recreate
@@ -799,6 +820,7 @@ onActivated(async () => {
   if (!activatedBefore) { activatedBefore = true; return; }
   pageActive = true;
   const activationToken = ++pageActivationToken;
+  void loadInspection();
   await store.refresh(false);
   if (!pageActive || activationToken !== pageActivationToken) return;
   startRealtime();

@@ -349,7 +349,7 @@ export const api = {
   setGuardian: (enabled) => request('/ops/guardian', { method: 'PUT', body: JSON.stringify({ enabled }) }),
   diagnoseAlertEvent: (id) => request(`/ops/alert-events/${id}/diagnose`, { method: 'POST' }),
   // AI 巡检
-  getInspectionOverview: (limit = 20) => request(`/ops/inspection/overview?limit=${limit}`),
+  getInspectionOverview: (limit = 20, options = {}) => request(`/ops/inspection/overview?limit=${limit}`, { signal: options.signal }),
   getInspectionReport: (id) => request(`/ops/inspection/reports/${id}`),
   runInspection: (hostId) => request('/ops/inspection/run', { method: 'POST', body: JSON.stringify({ hostId }) }),
   saveInspectionSchedule: (payload) => request('/ops/inspection/schedule', { method: 'PUT', body: JSON.stringify(payload) }),
