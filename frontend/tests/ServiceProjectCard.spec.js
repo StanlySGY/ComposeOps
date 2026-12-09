@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
-import { KeepAlive, h, ref } from 'vue';
+import { KeepAlive, h, reactive, ref } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 const { api, streamProjectStats } = vi.hoisted(() => ({
   api: Object.fromEntries(['getProjectUpdates', 'getProjectWebUi', 'getComposeFile', 'getProjectEnv', 'saveProjectPreference', 'runComposeServiceAction'].map(key => [key, vi.fn()])),
@@ -16,7 +16,9 @@ let wrapper;
 let project;
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 async function start(overrides = {}, expanded = true) {
-  project = { id: 'p', projectName: 'web', managed: true, editable: true, status: 'partial', note: '原备注', containers: [{ id: 'stopped', name: 'web', state: 'exited', health: 'healthy', image: 'nginx', ports: [] }, { id: 'running', name: 'worker', state: 'running', image: 'nginx', ports: [] }], ...overrides };
+  // ServicesView supplies reactive project records. Nested preference writes
+  // must invalidate computed health state without relying on test-utils wrapping.
+  project = reactive({ id: 'p', projectName: 'web', managed: true, editable: true, status: 'partial', note: '原备注', containers: [{ id: 'stopped', name: 'web', state: 'exited', health: 'healthy', image: 'nginx', ports: [] }, { id: 'running', name: 'worker', state: 'running', image: 'nginx', ports: [] }], ...overrides });
   const router = createRouter({ history: createMemoryHistory(), routes: ['/services', '/logs', '/shell', '/compose', '/agent', '/review'].map(path => ({ path, component: {} })) });
   await router.push('/services?q=web&sort=name');
   wrapper = mount(Card, { props: { project, expanded }, global: { plugins: [router, createPinia()], stubs: { ConfirmDialog: true, SparklineChart: true } } });
@@ -137,10 +139,13 @@ describe('项目卡片操作契约', () => {
     await wrapper.get('select').setValue('running'); await flushPromises();
     expect(project.operationalIntent).toBe('stopped');
     expect(wrapper.get('select').element.value).toBe('stopped');
+    expect(wrapper.find('.project-attention-summary').exists()).toBe(false);
+    expect(wrapper.get('.service-group').classes()).not.toContain('service-group--attention');
     api.saveProjectPreference.mockResolvedValueOnce({ operationalIntent: 'running' });
     await wrapper.get('select').setValue('running'); await flushPromises();
     expect(project.operationalIntent).toBe('running');
     expect(wrapper.find('.project-attention-summary').exists()).toBe(true);
+    expect(wrapper.get('.service-group').classes()).toContain('service-group--attention');
   });
   it('停止容器的终端没有 href，日志仍可访问且携带原筛选', async () => {
     await start();
