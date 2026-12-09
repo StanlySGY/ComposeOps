@@ -150,6 +150,14 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
+      - name: Preserve terminal failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-search-failure
+          path: /tmp/composeops-search-*-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Export tested amd64 image
         if: inputs.export-images
         run: |

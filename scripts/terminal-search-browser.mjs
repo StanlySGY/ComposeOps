@@ -17,6 +17,20 @@ const docker = args => execFileSync('docker', args, { encoding: 'utf8', timeout:
 const compose = args => docker(['compose', '-p', projectName, '-f', composeFile, ...args]);
 let browser;
 let currentSession;
+let currentPage;
+// Diagnostics must not delay cleanup indefinitely or replace the assertion.
+async function diagnosticWithin(read) {
+  let timer;
+  try {
+    return await Promise.race([Promise.resolve().then(read), new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Diagnostic read timed out')), 3000);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+function resourcePath(value) {
+  try { const url = new URL(value); return `${url.origin}${url.pathname}${url.hash.split('?')[0]}`; }
+  catch { return '[invalid URL]'; }
+}
 try {
   writeFileSync(composeFile, 'services:\n  app:\n    image: node:22-alpine\n    command: ["sleep", "3600"]\n');
   compose(['up', '-d']);
@@ -39,9 +53,14 @@ try {
     const context = await browser.newContext({ viewport });
     const [cookieName, cookieValue] = cookie.split('=');
     await context.addCookies([{ name: cookieName, value: cookieValue, url: base }]);
-    const page = await context.newPage(), errors = [], inputFrames = [], outputFrames = [];
+    const page = await context.newPage(), errors = [], inputFrames = [], outputFrames = [], loadFailures = [];
+    currentPage = page;
     let cursorReportOutputIndex = null;
-    currentSession = { viewport, errors, inputFrames, outputFrames };
+    currentSession = { viewport, errors, inputFrames, outputFrames, loadFailures };
+    const recordFailure = value => { if (loadFailures.length < 50) loadFailures.push(value); };
+    // Never collect request headers, cookies, bodies or URL query credentials.
+    page.on('requestfailed', request => recordFailure({ path: resourcePath(request.url()), type: request.resourceType(), failure: request.failure()?.errorText?.slice(0, 1000) }));
+    page.on('response', response => { if (response.status() >= 400) recordFailure({ path: resourcePath(response.url()), status: response.status() }); });
     page.on('pageerror', error => errors.push(error.message));
     page.on('websocket', socket => {
       if (socket.url().includes('/ws/exec?')) socket.on('framereceived', ({ payload }) => outputFrames.push(String(payload)));
@@ -86,13 +105,23 @@ try {
     assert.deepEqual(errors, []); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     console.log(`PASS real Docker exec ${viewport.width}px: search, case, navigation, input isolation, pending command, retained output`);
     await context.close();
+    currentPage = null;
   }
 } catch (error) {
-  writeFileSync(`${artifacts}/failure-session.json`, JSON.stringify(currentSession || {}, null, 2), { mode: 0o600 });
-  console.error('Terminal session evidence:', JSON.stringify(currentSession || {}));
+  const evidence = { ...currentSession, diagnostics: [] };
+  if (currentPage && !currentPage.isClosed()) {
+    evidence.url = resourcePath(currentPage.url());
+    try { evidence.page = await diagnosticWithin(() => currentPage.evaluate(() => ({ title: document.title, readyState: document.readyState, text: document.body?.innerText.slice(0, 16000) || '' }))); }
+    catch { evidence.diagnostics.push('Page snapshot unavailable'); }
+    try { await diagnosticWithin(() => currentPage.screenshot({ path: `${artifacts}/failure-page.png`, timeout: 2500 })); }
+    catch { evidence.diagnostics.push('Page screenshot unavailable'); }
+  }
+  try { writeFileSync(`${artifacts}/failure-session.json`, JSON.stringify(evidence, null, 2), { mode: 0o600 }); }
+  catch { console.error('Terminal failure evidence could not be saved'); }
+  console.error('Terminal failure evidence directory:', artifacts);
   throw error;
 } finally {
-  await browser?.close();
+  try { await diagnosticWithin(() => browser?.close()); } catch { console.error('Terminal browser close was not confirmed'); }
   try { docker(['rm', '-f', name]); } catch {}
   try { compose(['down', '--remove-orphans']); } catch {}
   rmSync(root, { recursive: true, force: true });
