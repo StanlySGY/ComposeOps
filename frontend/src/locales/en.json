@@ -6994,5 +6994,18 @@
   "曾迟到启动：{0}": "Late start recorded: {0}",
   "曾漏跑计划：{0}": "Missed occurrence recorded: {0}",
   "曾超过运行时限：{0}": "Runtime overrun recorded: {0}",
-  "原计划：{0} · {1}": "Scheduled for: {0} · {1}"
+  "原计划：{0} · {1}": "Scheduled for: {0} · {1}",
+  "会话操作菜单": "Session actions menu",
+  "重命名": "Rename",
+  "从此处 fork": "Fork from here",
+  "重试连接": "Retry connection",
+  "社区源": "Community source",
+  "社区模板源设置": "Community template source settings",
+  "社区模板源": "Community template source",
+  "关闭社区源设置": "Close community source settings",
+  "填入返回模板 JSON 数组的 HTTPS 地址；同步后模板缓存在本地，读取不再联网。": "Enter an HTTPS URL that returns a JSON array of templates; after sync, templates are cached locally and reads go offline.",
+  "源地址": "Source URL",
+  "访问令牌（可选，留空保留已存令牌）": "Access token (optional; leave blank to keep existing token)",
+  "保存源地址": "Save source URL",
+  "同步社区源": "Sync community source"
 }
