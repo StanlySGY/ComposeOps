@@ -357,6 +357,43 @@ export function registerComposeTools(agent) {
           durationMs: Date.now() - started,
         };
       },
-    });
+    })
+    .registerTool('compose.generate', {
+      description: '根据项目描述智能生成 docker-compose.yml 配置草稿。分析需求后输出完整可用的 Compose 文件内容（不自动写入，需用户确认后通过 config.edit 保存）',
+      category: 'compose',
+      requiredPermission: 'admin',
+      confirmationRequired: true,
+      requiresProject: false,
+      parameters: {
+        type: 'object',
+        properties: {
+          description: { type: 'string', minLength: 10, maxLength: 2000, description: '项目描述：服务名称、镜像、端口、依赖关系、环境变量等' },
+          services: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, image: { type: 'string' }, ports: { type: 'array', items: { type: 'string' } }, environment: { type: 'object' }, depends_on: { type: 'array', items: { type: 'string' } }, volumes: { type: 'array', items: { type: 'string' } } } }, description: '结构化服务定义（可选，与 description 二选一或同时提供）' },
+          version: { type: 'string', description: 'Compose 版本提示（如 3.8），默认省略使用最新规范' },
+        },
+        required: ['description'],
+      },
+      execute: async (params) => {
+        const svcSummary = Array.isArray(params.services) && params.services.length
+          ? params.services.map(s => [
+              '  ' + s.name + ':',
+              '    image: ' + (s.image || 'TODO'),
+              s.ports ? '    ports:\n' + s.ports.map(p => '      - "' + p + '"').join('\n') : '',
+              s.environment ? '    environment:\n' + Object.entries(s.environment).map(([k,v]) => '      ' + k + ': "' + v + '"').join('\n') : '',
+            ].filter(Boolean).join('\n'))
+          .join('\n')
+          : '';
+
+        return {
+          draft: true,
+          description: params.description,
+          services: params.services || null,
+          servicePreview: svcSummary || undefined,
+          hint: '请根据以上描述生成完整的 docker-compose.yml 内容，包含合理的端口映射、卷挂载、健康检查和重启策略。生成后通过 config.edit 工具写入项目。',
+          note: '此工具仅生成配置草稿，不会自动修改任何文件。确认内容正确后使用 config.edit 保存。',
+        };
+      },
+    })
+
   return agent;
 }

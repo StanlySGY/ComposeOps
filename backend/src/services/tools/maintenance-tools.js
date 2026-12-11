@@ -6,7 +6,7 @@ import { addComposeBackup } from '../../lib/db.js';
 import { createAlertRule, deleteAlertRule, listAlertRules } from '../alert-rules.js';
 import { queryContainerMetrics } from '../agent-metrics.js';
 import { readCompose } from '../compose-runner.js';
-import { createJob, listJobs } from '../cron-scheduler.js';
+import { createJob, listJobs, updateJob, deleteJob, reconcileJob } from '../cron-scheduler.js';
 import { getSystemStorageDf, pruneStorageResources } from '../docker-storage.js';
 import { inspectServer, runServerDiagnostic } from '../server-diagnostics.js';
 import { getProjectUpdates } from '../image-updater.js';
@@ -301,6 +301,64 @@ export function registerMaintenanceTools(agent) {
       requiresProject: false,
       parameters: { type: 'object', properties: {} },
       execute: async () => listJobs(),
+    })
+        .registerTool('cron.edit', {
+      description: '编辑已有定时任务：修改名称、cron 表达式、时区、宽限/运行时限、启用/停用等。补丁语义，只传需要改的字段',
+      category: 'maintenance',
+      requiredPermission: 'admin',
+      confirmationRequired: true,
+      requiresProject: false,
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: '定时任务 ID（cron.list 返回）' },
+          name: { type: 'string', description: '新名称' },
+          cron: { type: 'string', description: '新 cron 表达式' },
+          timezone: { type: 'string', description: 'IANA 时区' },
+          graceMinutes: { type: 'integer', minimum: 0, maximum: 1440, description: '启动宽限分钟' },
+          maxRuntimeMinutes: { type: 'integer', minimum: 1, maximum: 10080, description: '运行时限分钟' },
+          enabled: { type: 'boolean', description: '启用/停用' },
+        },
+        required: ['id'],
+      },
+      execute: async (params) => {
+        const { id, ...patch } = params;
+        // Remove undefined keys so updateJob only patches provided fields
+        const filtered = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+        return updateJob(id, filtered);
+      },
+    })
+    .registerTool('cron.delete', {
+      description: '删除定时任务（不可撤销）。存在未核对运行记录时拒绝删除，需先通过 cron.reconcile 核对',
+      category: 'maintenance',
+      requiredPermission: 'admin',
+      confirmationRequired: true,
+      requiresProject: false,
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: '定时任务 ID' },
+        },
+        required: ['id'],
+      },
+      execute: async (params) => deleteJob(params.id),
+    })
+    .registerTool('cron.reconcile', {
+      description: '人工核对未确认的定时任务运行记录。必须提供精确运行 ID、固定确认串 ACKNOWLEDGE_CRON_RUN 和说明。核对后计划保持停用，需手动重新启用',
+      category: 'maintenance',
+      requiredPermission: 'admin',
+      confirmationRequired: true,
+      requiresProject: false,
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: '定时任务 ID' },
+          runId: { type: 'string', description: '精确运行记录 ID' },
+          note: { type: 'string', minLength: 5, maxLength: 2000, description: '核对说明（至少 5 个字符）' },
+        },
+        required: ['id', 'runId', 'note'],
+      },
+      execute: async (params) => reconcileJob(params.id, { runId: params.runId, confirm: 'ACKNOWLEDGE_CRON_RUN', note: params.note }, 'agent'),
     })
     .registerTool('performance.baseline', {
       description: '记录性能基线：固定节点上纳管项目的 CPU/内存/累计 I/O 快照；最多 200 容器，15 秒采样预算，明确保留缺失与失败，不代表健康判定',

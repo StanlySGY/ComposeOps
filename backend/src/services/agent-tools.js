@@ -23,6 +23,7 @@ import { registerTaskTools } from './tools/task-tools.js';
 import { registerSkillTools } from './tools/skill-tools.js';
 import { registerDatabaseTools } from './tools/database-tools.js';
 import { registerUiTools } from './tools/ui-tools.js';
+import { registerRunbookTools } from './tools/runbook-tools.js';
 import { MACRO_TOOLS } from './agent-tool-categories.js';
 
 /**
@@ -127,6 +128,29 @@ export const RISK_LEVELS = {
   'task.stop': 'medium',
   'skill.list': 'low',
   'skill.use': 'low',
+  // P0-1: Cron management tools
+  'cron.edit': 'medium',
+  'cron.delete': 'high',
+  'cron.reconcile': 'high',
+  // P0-2: Marketplace management tools
+  'app.discover': 'low',
+  'app.save': 'medium',
+  'app.update': 'medium',
+  'app.remove': 'high',
+  // P0-3: GitOps write tools
+  'gitops.list': 'low',
+  'gitops.sync': 'high',
+  'gitops.rollback': 'critical',
+  'gitops.history': 'low',
+  // P1-4: Proactive inspection
+  'inspection.schedule': 'medium',
+  'inspection.report': 'low',
+  // P1-5: Compose generation
+  'compose.generate': 'medium',
+  // P1-6: Runbook system
+  'runbook.create': 'medium',
+  'runbook.list': 'low',
+  'runbook.use': 'high',
 };
 
 /**
@@ -173,5 +197,6 @@ export function registerAgentTools(agent) {
   registerSkillTools(agent);
   registerDatabaseTools(agent);
   registerUiTools(agent);
+  registerRunbookTools(agent);
   return agent;
 }

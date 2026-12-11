@@ -122,6 +122,84 @@ export function registerContextTools(agent) {
         required: ['blueprintId', 'projectName'],
       },
       execute: async (params) => deployBlueprint(params.blueprintId, { ...(params.values || {}), projectName: params.projectName }),
-    });
+    })
+    .registerTool('app.discover', {
+      description: '通过 AI 搜索发现可部署的应用模板，返回包含 Compose 配置的草稿（不自动入库）',
+      category: 'context',
+      requiredPermission: 'readonly',
+      confirmationRequired: false,
+      requiresProject: false,
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', minLength: 1, maxLength: 120, description: '应用名称或描述，例如 Redis 7、PostgreSQL 16' },
+        },
+        required: ['query'],
+      },
+      execute: async (params) => {
+        const template = await discoverTemplateWithAI(params.query);
+        return { template, note: '以上为 AI 生成的模板草稿，确认后可通过 app.save 入库或直接 app.deploy 部署' };
+      },
+    })
+    .registerTool('app.save', {
+      description: '将模板（含 AI 发现的草稿）保存为自定义模板入库',
+      category: 'maintenance',
+      requiredPermission: 'admin',
+      confirmationRequired: true,
+      requiresProject: false,
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', maxLength: 200, description: '模板名称' },
+          category: { type: 'string', maxLength: 50, description: '分类' },
+          description: { type: 'string', maxLength: 500, description: '描述' },
+          defaultCompose: { type: 'string', description: 'docker-compose.yml 内容' },
+          envSchema: { type: 'array', items: { type: 'object' }, description: '环境变量定义' },
+        },
+        required: ['name', 'defaultCompose'],
+      },
+      execute: async (params) => createCustomTemplate(params),
+    })
+    .registerTool('app.update', {
+      description: '更新已有自定义模板的配置（名称、描述、Compose 内容等）',
+      category: 'maintenance',
+      requiredPermission: 'admin',
+      confirmationRequired: true,
+      requiresProject: false,
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: '自定义模板 ID' },
+          name: { type: 'string', maxLength: 200 },
+          category: { type: 'string', maxLength: 50 },
+          description: { type: 'string', maxLength: 500 },
+          defaultCompose: { type: 'string' },
+          envSchema: { type: 'array', items: { type: 'object' } },
+        },
+        required: ['id'],
+      },
+      execute: async (params) => {
+        const { id, ...updates } = params;
+        return updateCustomTemplate(id, updates);
+      },
+    })
+    .registerTool('app.remove', {
+      description: '删除自定义模板（不可撤销，内置和社区模板不受影响）',
+      category: 'maintenance',
+      requiredPermission: 'admin',
+      confirmationRequired: true,
+      requiresProject: false,
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: '自定义模板 ID' },
+        },
+        required: ['id'],
+      },
+      execute: async (params) => {
+        await deleteCustomTemplate(params.id);
+        return { ok: true, removed: params.id };
+      },
+    })
   return agent;
 }
