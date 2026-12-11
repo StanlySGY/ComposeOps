@@ -40,3 +40,9 @@ recordings/
 # Python host connector helpers
 __pycache__/
 *.pyc
+
+# ACE tool index
+.ace-tool/
+
+# Backend runtime data directory (db files already covered above)
+backend/data/
