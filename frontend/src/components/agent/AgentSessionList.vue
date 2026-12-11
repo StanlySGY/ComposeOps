@@ -15,7 +15,13 @@
       <p v-if="loading && !sessions.length" class="session-browser-empty" role="status">{{ tUi("正在读取会话…") }}</p>
       <p v-else-if="!error && !sessions.length" class="session-browser-empty">{{ tUi("发送第一条消息后，会话会自动保存。") }}</p>
       <div v-else-if="!error && !filtered.length" class="session-browser-empty"><p>{{ tUi("没有匹配的会话") }}</p><button class="text-link" @click="$emit('update:query', '')">{{ tUi("清除搜索") }}</button></div>
-      <div v-for="session in filtered" :key="session.sessionId" class="session-browser-row" :class="{ active: session.sessionId === activeId, selected: selected.includes(session.sessionId) }">
+      <div
+        v-for="session in filtered"
+        :key="session.sessionId"
+        class="session-browser-row"
+        :class="{ active: session.sessionId === activeId, selected: selected.includes(session.sessionId) }"
+        @contextmenu.prevent="openContextMenu($event, session)"
+      >
         <template v-if="renamingId === session.sessionId">
           <form class="session-rename-form" @submit.prevent="$emit('save-rename', session)">
             <label><span>{{ tUi("会话标题") }}</span><input ref="renameInputs" :value="renameTitle" :disabled="renameBusy" maxlength="80" :aria-label='tUi("会话标题")' @input="$emit('update:renameTitle', $event.target.value)" @keydown.esc.stop.prevent="!renameBusy && $emit('cancel-rename')" /></label>
@@ -26,11 +32,36 @@
         <template v-else>
           <input class="session-browser-check" type="checkbox" :disabled="busy" :checked="selected.includes(session.sessionId)" :aria-label="tUi(&quot;选择会话 {0}&quot;, [tUi(session.title || session.sessionId)])" @change="$emit('toggle', session.sessionId)" />
           <button class="session-browser-open" :disabled="busy" :aria-current="session.sessionId === activeId ? 'true' : undefined" :title="session.title || tUi(&quot;会话 #{0}&quot;, [session.sessionId])" @click="$emit('select', session.sessionId)"><span class="session-browser-title">{{ session.title || tUi("未命名会话") }}</span><span class="session-browser-meta">{{ formatDate(session.createdAt) }}<i>·</i>{{ tUi("{0} 条消息", [session.messageCount]) }}</span></button>
-          <div class="session-browser-row-actions"><button :disabled="busy" :aria-label="tUi(&quot;重命名会话 {0}&quot;, [tUi(session.title || session.sessionId)])" @click="$emit('rename', session)"><Pencil class="h-3.5 w-3.5" /></button><button :disabled="busy" :aria-label="tUi(&quot;删除会话 {0}&quot;, [tUi(session.title || session.sessionId)])" @click="$emit('delete', session.sessionId)"><Trash2 class="h-3.5 w-3.5" /></button></div>
+          <div class="session-browser-row-actions">
+            <button
+              class="session-more-btn"
+              :disabled="busy"
+              :aria-label="tUi(&quot;会话操作菜单&quot;)"
+              :aria-expanded="contextMenuSession?.sessionId === session.sessionId ? 'true' : 'false'"
+              @click.stop="toggleDropdown(session, $event)"
+            >
+              <MoreHorizontal class="h-3.5 w-3.5" />
+            </button>
+          </div>
         </template>
       </div>
     </div>
     <p v-if="sessions.length >= 50" class="session-browser-limit">{{ tUi("仅搜索最近加载的 50 个会话；可从执行历史直达更早会话。") }}</p>
+
+    <!-- Dropdown / Context Menu -->
+    <Teleport to="body">
+      <div
+        v-if="contextMenuSession"
+        ref="contextMenuEl"
+        class="session-context-menu"
+        :style="contextMenuStyle"
+        role="menu"
+        @keydown.escape.stop.prevent="closeContextMenu"
+      >
+        <button role="menuitem" :disabled="busy" @click="handleMenuRename">{{ tUi("重命名") }}</button>
+        <button role="menuitem" class="danger" :disabled="busy" @click="handleMenuDelete">{{ tUi("删除") }}</button>
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -39,8 +70,9 @@ import { currentLocale as uiLocale } from '../../i18n/index.js';
 
 import { msg as tUi } from '../../i18n/index.js';
 
-import { computed, nextTick, ref, watch } from 'vue';
-import { Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-vue-next';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { MoreHorizontal, Plus, RefreshCw, Search } from 'lucide-vue-next';
+
 const props = defineProps({
   sessions: { type: Array, default: () => [] }, activeId: { type: Number, default: null },
   query: { type: String, default: '' }, selected: { type: Array, default: () => [] },
@@ -48,13 +80,16 @@ const props = defineProps({
   renamingId: { type: Number, default: null }, renameTitle: { type: String, default: '' },
   renameBusy: Boolean, renameError: { type: String, default: '' },
 });
-defineEmits(['refresh','new','select','toggle','toggle-all','rename','save-rename','cancel-rename','delete','delete-selected','update:query','update:renameTitle']);
+
+const emit = defineEmits(['refresh','new','select','toggle','toggle-all','rename','save-rename','cancel-rename','delete','delete-selected','update:query','update:renameTitle']);
+
 const filtered = computed(() => {
   const query = props.query.trim().toLowerCase();
   return props.sessions.filter(session => !query || String(session.title || '').toLowerCase().includes(query) || String(session.sessionId).includes(query));
 });
 const allSelected = computed(() => filtered.value.length > 0 && filtered.value.every(session => props.selected.includes(session.sessionId)));
 const someSelected = computed(() => filtered.value.some(session => props.selected.includes(session.sessionId)) && !allSelected.value);
+
 const renameInputs = ref([]);
 watch(() => props.renamingId, async id => {
   if (!id) return;
@@ -62,12 +97,99 @@ watch(() => props.renamingId, async id => {
   const input = renameInputs.value.find(element => element.getClientRects().length > 0);
   input?.focus(); input?.select();
 });
+
 function formatDate(value) {
   if (!value) return '';
   const normalized = /(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value.replace(' ', 'T')}Z`;
   const date = new Date(normalized);
   return Number.isFinite(date.getTime()) ? date.toLocaleString(uiLocale(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 }
+
+// --- Context menu / dropdown state ---
+const contextMenuSession = ref(null);
+const contextMenuEl = ref(null);
+const contextMenuStyle = ref({});
+let dropdownAnchor = null;
+
+function openContextMenu(event, session) {
+  if (props.busy) return;
+  closeContextMenu();
+  contextMenuSession.value = session;
+  const x = event.clientX;
+  const y = event.clientY;
+  // Offset slightly so menu doesn't sit exactly under cursor
+  contextMenuStyle.value = { position: 'fixed', left: `${x + 4}px`, top: `${y + 4}px`, zIndex: 9999 };
+  nextTick(() => {
+    document.addEventListener('click', onGlobalClick, { capture: true });
+    document.addEventListener('keydown', onGlobalKeydown, { capture: true });
+  });
+}
+
+function toggleDropdown(session, event) {
+  if (props.busy) return;
+  if (contextMenuSession.value?.sessionId === session.sessionId) {
+    closeContextMenu();
+    return;
+  }
+  // Position relative to the button
+  const rect = event.currentTarget.getBoundingClientRect();
+  closeContextMenu();
+  contextMenuSession.value = session;
+  dropdownAnchor = event.currentTarget;
+  contextMenuStyle.value = {
+    position: 'fixed',
+    right: `${window.innerWidth - rect.right}px`,
+    top: `${rect.bottom + 4}px`,
+    zIndex: 9999,
+  };
+  nextTick(() => {
+    document.addEventListener('click', onGlobalClick, { capture: true });
+    document.addEventListener('keydown', onGlobalKeydown, { capture: true });
+  });
+}
+
+function closeContextMenu() {
+  contextMenuSession.value = null;
+  dropdownAnchor = null;
+  document.removeEventListener('click', onGlobalClick, { capture: true });
+  document.removeEventListener('keydown', onGlobalKeydown, { capture: true });
+}
+
+function onGlobalClick(event) {
+  // Don't close if clicking inside the menu itself
+  if (contextMenuEl.value?.contains(event.target)) return;
+  // Don't close if clicking the trigger button again
+  if (dropdownAnchor?.contains(event.target)) return;
+  closeContextMenu();
+}
+
+function onGlobalKeydown(event) {
+  if (event.key === 'Escape') {
+    event.stopPropagation();
+    closeContextMenu();
+  }
+}
+
+function handleMenuRename() {
+  const session = contextMenuSession.value;
+  closeContextMenu();
+  if (session) emit('rename', session);
+}
+
+function handleMenuDelete() {
+  const session = contextMenuSession.value;
+  closeContextMenu();
+  if (session) emit('delete', session.sessionId);
+}
+
+onMounted(() => {
+  // Cleanup on unmount handled by removeEventListener in closeContextMenu
+});
+
+onUnmounted(() => {
+  document.removeEventListener('click', onGlobalClick, { capture: true });
+  document.removeEventListener('keydown', onGlobalKeydown, { capture: true });
+});
 </script>
 
 <style scoped>
@@ -94,10 +216,41 @@ function formatDate(value) {
 .session-browser-title { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--color-surface-100); font-size:.75rem; font-weight:550; }
 .session-browser-meta { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem; margin-top:.3rem; color:var(--color-surface-400); font-size:.61rem; }
 .session-browser-meta i { font-style:normal; }
+
+/* Row actions — single more-button, hidden by default on hover-capable devices */
 .session-browser-row-actions { display:flex; flex-shrink:0; }
-.session-browser-row-actions button { display:grid; width:1.6rem; height:1.8rem; place-items:center; border-radius:.35rem; color:var(--color-surface-400); }
-.session-browser-row-actions button:hover { color:var(--color-surface-100); background:rgb(255 255 255 / .06); }
-.session-browser-row-actions button:last-child:hover { color:var(--color-status-error); }
+.session-more-btn {
+  display:grid; width:1.6rem; height:1.8rem; place-items:center;
+  border-radius:.35rem; color:var(--color-surface-400);
+  opacity:0; transition:opacity 120ms ease, color 120ms ease, background 120ms ease;
+}
+.session-more-btn:hover { color:var(--color-surface-100); background:rgb(255 255 255 / .06); }
+.session-more-btn[aria-expanded="true"] { color:var(--color-surface-100); background:rgb(255 255 255 / .08); }
+
+/* Show on hover/focus for desktop; always visible on touch devices */
+@media (hover:hover) {
+  .session-browser-row:hover .session-more-btn,
+  .session-browser-row:focus-within .session-more-btn { opacity:1; }
+}
+@media not all and (hover:hover) {
+  .session-more-btn { opacity:.5; }
+}
+
+/* Context menu / dropdown */
+.session-context-menu {
+  min-width:7.5rem; padding:.25rem 0;
+  border:1px solid var(--color-surface-700); border-radius:.5rem;
+  background:var(--color-surface-900); box-shadow:0 8px 24px rgb(0 0 0 / .4);
+}
+.session-context-menu button {
+  display:block; width:100%; padding:.45rem .75rem;
+  text-align:left; font-size:.73rem; color:var(--color-surface-200);
+  transition:background 80ms ease;
+}
+.session-context-menu button:hover { background:rgb(255 255 255 / .06); }
+.session-context-menu button.danger { color:var(--color-status-error); }
+.session-context-menu button.danger:hover { background:rgb(239 68 68 / .1); }
+
 .session-browser-empty { padding:1.5rem .5rem; font-size:.75rem; line-height:1.7; color:var(--color-surface-400); text-align:center; }
 .session-browser-limit { padding:.6rem .85rem; border-top:1px solid var(--color-surface-800); font-size:.65rem; line-height:1.6; color:var(--color-surface-400); }
 .session-rename-form { width:100%; min-width:0; padding:.4rem 0; font-size:.73rem; }
@@ -108,6 +261,5 @@ function formatDate(value) {
 .session-rename-form button { padding:.3rem .2rem; }
 .session-rename-form button[type=submit] { color:var(--color-status-ok); }
 button:disabled { opacity:.45; cursor:not-allowed; }
-@media (hover:hover) { .session-browser-row-actions { opacity:.35; } .session-browser-row:hover .session-browser-row-actions,.session-browser-row:focus-within .session-browser-row-actions { opacity:1; } }
-@media (prefers-reduced-motion:reduce) { .session-browser-row { transition:none; } }
+@media (prefers-reduced-motion:reduce) { .session-browser-row { transition:none; } .session-more-btn { transition:none; } }
 </style>
