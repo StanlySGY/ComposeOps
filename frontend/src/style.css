@@ -2122,7 +2122,7 @@ pre:hover .code-copy-btn, .code-copy-btn:focus-visible { opacity: 1; }
 .agent-composer.is-editing .agent-composer-foot .agent-edit-submit:hover:not(:disabled) { background:#fff; }
 /* 用户消息操作栏：hover 时从气泡下方平滑展开，不遮挡内容 */
 .agent-message.user .agent-message-body { position: relative; }
-.agent-message.user .agent-user-msg-actions {
+.agent-message.user .agent-user-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -2132,14 +2132,14 @@ pre:hover .code-copy-btn, .code-copy-btn:focus-visible { opacity: 1; }
   opacity: 0;
   transition: opacity .15s ease, height .18s ease;
 }
-.agent-message.user:hover .agent-user-msg-actions,
-.agent-message.user:focus-within .agent-user-msg-actions {
+.agent-message.user:hover .agent-user-actions,
+.agent-message.user:focus-within .agent-user-actions {
   height: 30px;
   overflow: visible;
   opacity: .85;
 }
-.agent-message.user .agent-user-msg-actions:hover { opacity: 1; }
-.agent-message.user .agent-user-msg-actions .agent-message-action-btn {
+.agent-message.user .agent-user-actions:hover { opacity: 1; }
+.agent-message.user .agent-user-actions .agent-message-action-btn {
   width: 26px;
   height: 26px;
   border-radius: 7px;
@@ -2148,7 +2148,7 @@ pre:hover .code-copy-btn, .code-copy-btn:focus-visible { opacity: 1; }
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255,255,255,.06);
 }
-.agent-message.user .agent-user-msg-actions .agent-message-action-btn:hover {
+.agent-message.user .agent-user-actions .agent-message-action-btn:hover {
   color: var(--cyan-strong, #22d3ee);
   background: rgba(8, 145, 178, 0.22);
   border-color: rgba(8, 145, 178, 0.3);
