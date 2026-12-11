@@ -349,7 +349,7 @@ const POSTCONDITIONS = {
   },
   {
     toolName: 'cron.create',
-    check: async (params, result, context) => {
+    check: async (params, result, _context) => {
       if (!result.success) return true;
       const { getCronJobs } = await import('../../lib/db.js');
       const jobs = getCronJobs();
@@ -359,7 +359,7 @@ const POSTCONDITIONS = {
   },
   {
     toolName: 'cron.edit',
-    check: async (params, result, context) => {
+    check: async (params, result, _context) => {
       if (!result.success) return true;
       const { getCronJobs } = await import('../../lib/db.js');
       const jobs = getCronJobs();
@@ -370,7 +370,7 @@ const POSTCONDITIONS = {
   },
   {
     toolName: 'alert.create',
-    check: async (params, result, context) => {
+    check: async (params, result, _context) => {
       if (!result.success) return true;
       const { getAlertEvents } = await import('../../lib/db.js');
       try {
@@ -382,7 +382,7 @@ const POSTCONDITIONS = {
   },
   {
     toolName: 'backup.trigger',
-    check: async (params, result, context) => {
+    check: async (params, result, _context) => {
       if (!result.success) return true;
       const { getVolumeBackups } = await import('../../lib/db.js');
       try {

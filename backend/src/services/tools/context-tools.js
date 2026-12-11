@@ -2,6 +2,7 @@
 import { interactWebPage, openWebPage, searchWeb } from '../ai.js';
 import { scanProjects } from '../scanner.js';
 import { deployBlueprint, listBlueprints } from '../app-blueprints.js';
+import { discoverTemplateWithAI, createCustomTemplate, updateCustomTemplate, deleteCustomTemplate } from '../marketplace.js';
 
 export function registerContextTools(agent) {
   agent

@@ -7,7 +7,7 @@
  * 参考: Harbor Multi-Model AI Architectures, Oronts AI Orchestration, Socratopia Ch.17
  */
 
-import { callOpenAI, getAiConfig } from '../ai.js';
+import { callOpenAI } from '../ai.js';
 import { recordAgentAuditEvent } from '../../lib/db.js';
 
 /** 模型路由 Profile 定义 */

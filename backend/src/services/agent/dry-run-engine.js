@@ -121,7 +121,7 @@ const DRY_RUN_CHECKS = {
     return { result: DRY_RUN_RESULT.PASS, reason: '所有目标服务正在运行' };
   },
 
-  'backup.trigger': async (params, context) => {
+  'backup.trigger': async (params, _context) => {
     const volumeName = params.volumeName || params.volume;
     if (!volumeName) return { result: DRY_RUN_RESULT.FAIL, reason: '未指定卷名' };
     
@@ -137,7 +137,7 @@ const DRY_RUN_CHECKS = {
     return { result: DRY_RUN_RESULT.PASS, reason: '卷备份预检通过' };
   },
 
-  'cron.create': async (params, context) => {
+  'cron.create': async (params, _context) => {
     const schedule = params.schedule || params.cronExpression;
     if (!schedule) return { result: DRY_RUN_RESULT.FAIL, reason: '未提供调度表达式' };
     

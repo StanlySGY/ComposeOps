@@ -18,7 +18,7 @@ import { getActivityDocker } from '../docker-hosts.js';
 import { scanProjects } from '../scanner.js';
 import { readContainerLogs } from '../../lib/docker-exec.js';
 import { harvestSecretValues, redactSecrets } from '../../lib/secret-redactor.js';
-import { createAiSession, addAiMessage, renameAiSession, setAlertEventDiagnosis, upsertAiMemory } from '../../lib/db.js';
+import { setAlertEventDiagnosis, upsertAiMemory } from '../../lib/db.js';
 
 let singleton = null;
 
@@ -41,7 +41,7 @@ export class InvestigatorAgent extends OperationsAgent {
    * @param {object} options - { onEvent, signal }
    * @returns {{ ok: boolean, projectId: string|null, diagnosis: string }}
    */
-  async investigate(event, options = {}) {
+  async investigate(event, _options = {}) {
     const cfg = getAiConfig();
     if (!cfg.apiKey) throw Object.assign(new Error('未配置 AI API Key'), { statusCode: 400 });
 

@@ -215,7 +215,7 @@ export class ReconciliationEngine {
   /**
    * 应用自动修正
    */
-  static async applyFix(drift, docker, project) {
+  static async applyFix(drift, _docker, _project) {
     // v1: 仅记录修正意图，实际修复由后续版本实现
     // 避免在 reconciliation loop 中直接执行危险操作
     console.log(`[reconciliation] Auto-fix proposed for ${drift.service}: ${drift.type}`);

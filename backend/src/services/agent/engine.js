@@ -36,7 +36,7 @@ import { resolveToolContext, resolveImplicitContext, shouldInheritProjectContext
 import { withProjectOperationLock } from '../project-operation-lock.js';
 import { evaluateAgentPolicy, recordAgentAuditEvent, fingerprintAgentParams } from './policy-store.js';
 import { DryRunEngine, DRY_RUN_RESULT } from './dry-run-engine.js';
-import { evaluateDecisionMatrix, DECISION_ACTION, CRITICALITY_LEVEL } from './confidence-matrix.js';
+import { evaluateDecisionMatrix, DECISION_ACTION } from './confidence-matrix.js';
 
 import { harvestSecretValues, redactSecrets, redactSecretValue } from '../../lib/secret-redactor.js';
 
@@ -1238,7 +1238,7 @@ export class OperationsAgent {
               if (MUTATION_TOOLS.has(toolName) && context.sessionId) {
                 try {
                   const outcome = result.success ? 'success' : 'failure';
-                  const errorCategory = result.success ? null : classifyToolError(result.error);
+                  const _errorCategory = result.success ? null : classifyToolError(result.error);
                   upsertAiMemory(
                     `reflection:${toolName}:${execId}`,
                     JSON.stringify({ toolName, outcome, params: parametersHash }),

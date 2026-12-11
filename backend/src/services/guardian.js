@@ -10,11 +10,7 @@
  */
 
 import { getSetting, setSetting } from '../lib/db.js';
-import { getActivityDocker } from './docker-hosts.js';
-import { scanProjects } from './scanner.js';
-import { readContainerLogs } from '../lib/docker-exec.js';
-import { getAiConfig, fenceUntrusted, newFenceNonce, UNTRUSTED_GUARD } from './ai.js';
-import { harvestSecretValues, redactSecrets } from '../lib/secret-redactor.js';
+import { getAiConfig } from './ai.js';
 
 const DIAGNOSIS_COOLDOWN_MS = 10 * 60 * 1000;
 const cooldowns = new Map(); // key -> ts
@@ -29,7 +25,7 @@ export function setGuardianEnabled(enabled) {
 }
 
 /** 从事件 key 提取容器 id(alert-monitor: `${containerId}:agent:${metric}`;health-alerter 类似)。 */
-function extractContainerId(key = '') {
+function _extractContainerId(key = '') {
   const match = /^([0-9a-f]{12,64}):/i.exec(String(key || ''));
   return match ? match[1] : '';
 }
