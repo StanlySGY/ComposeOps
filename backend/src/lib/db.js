@@ -1373,13 +1373,10 @@ function assertNoRunningChat(sessionIds = null) {
 
 export function clearAiSession(sessionId) {
   assertNoRunningChat([Number(sessionId)]);
-  // Soft delete: archive the session instead of hard-deleting
-  const result = db.prepare("UPDATE ai_sessions SET archived_at = datetime('now') WHERE session_id = ? AND archived_at IS NULL").run(sessionId);
-  if (!result.changes) {
-    // Session might not exist in ai_sessions yet (no messages sent), try history-only cleanup
-    db.prepare('DELETE FROM ai_history WHERE session_id = ?').run(sessionId);
-    db.prepare('DELETE FROM ai_usage WHERE session_id = ?').run(toSessionId(sessionId));
-  }
+  // Soft delete: archive the session metadata, but clean up messages and usage
+  db.prepare("UPDATE ai_sessions SET archived_at = datetime('now') WHERE session_id = ? AND archived_at IS NULL").run(sessionId);
+  db.prepare('DELETE FROM ai_history WHERE session_id = ?').run(sessionId);
+  db.prepare('DELETE FROM ai_usage WHERE session_id = ?').run(toSessionId(sessionId));
 }
 
 /** Permanently delete an archived session and all its data. Admin-only operation. */
@@ -1414,9 +1411,13 @@ export function clearAiSessions(sessionIds = []) {
   assertNoRunningChat(ids);
   const archive = db.transaction((values) => {
     const archiveSession = db.prepare("UPDATE ai_sessions SET archived_at = datetime('now') WHERE session_id = ? AND archived_at IS NULL");
+    const deleteHistory = db.prepare('DELETE FROM ai_history WHERE session_id = ?');
+    const deleteUsage = db.prepare('DELETE FROM ai_usage WHERE session_id = ?');
     let archived = 0;
     for (const id of values) {
       if (archiveSession.run(id).changes) archived += 1;
+      deleteHistory.run(id);
+      deleteUsage.run(toSessionId(id));
     }
     return archived;
   });
