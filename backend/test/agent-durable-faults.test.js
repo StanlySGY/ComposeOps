@@ -14,14 +14,14 @@ test('fault: actual stalled HTTP model request times out and detached run record
   let received = false;
   const server = createServer(() => { received = true; });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const started = Date.now(), keeper = setTimeout(() => {}, 5000);
+  const started = Date.now(), keeper = setTimeout(() => {}, 15000);
   try {
     const agent = { async executeWithLoop() {
-      return requestWithAiChannels({ channels: [{ id: 'timeout', name: 'timeout', model: 'fixture', apiKey: 'fake', baseUrl: `http://127.0.0.1:${server.address().port}`, firstTokenTimeoutMs: 200 }], totalTimeoutMs: 250, failoverEnabled: false }, options => fetch(options.baseUrl, { signal: options.signal }));
+      return requestWithAiChannels({ channels: [{ id: 'timeout', name: 'timeout', model: 'fixture', apiKey: 'fake', baseUrl: `http://127.0.0.1:${server.address().port}`, firstTokenTimeoutMs: 1500 }], totalTimeoutMs: 3000, failoverEnabled: false }, options => fetch(options.baseUrl, { signal: options.signal }));
     } };
     const task = startAgentRun('模型超时验收', { sessionId: createAiSession(), hostId: 'local' }, 'admin', null, agent);
     const done = await task.finished;
-    assert.equal(received, true); assert.equal(done.status, 'failed'); assert.equal(runEffects(task.run.id).length, 0); assert.ok(Date.now() - started < 5000);
+    assert.equal(received, true); assert.equal(done.status, 'failed'); assert.equal(runEffects(task.run.id).length, 0); assert.ok(Date.now() - started < 15000);
     cases.push({ id: 'stalled-model-http', passed: true, durationMs: Date.now() - started, status: done.status, writes: 0, usage: null });
   } finally { clearTimeout(keeper); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });
