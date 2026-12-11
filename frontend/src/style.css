@@ -2121,27 +2121,41 @@ pre:hover .code-copy-btn, .code-copy-btn:focus-visible { opacity: 1; }
 .agent-composer.is-editing .agent-input { border-color:rgba(148,163,184,.28); background:#1d222a; box-shadow:0 0 0 3px rgba(148,163,184,.045),0 12px 34px rgba(0,0,0,.2); }
 .agent-composer.is-editing .agent-composer-foot .agent-edit-submit { background:#dbe1e8; color:#171b21; }
 .agent-composer.is-editing .agent-composer-foot .agent-edit-submit:hover:not(:disabled) { background:#fff; }
-/* 用户消息操作栏：与 assistant 统一风格，hover 渐显 */
+/* 用户消息操作栏：绝对浮动在气泡右下角，不占布局空间（ChatGPT/Claude 风格） */
+.agent-message.user .agent-message-body { position: relative; }
 .agent-message.user .agent-user-msg-actions {
+  position: absolute;
+  right: 0;
+  bottom: -28px;
   display: flex;
-  justify-content: flex-end;
-  gap: 2px;
-  margin-top: 5px;
+  align-items: center;
+  gap: 1px;
   opacity: 0;
-  transition: opacity .18s ease;
+  pointer-events: none;
+  transition: opacity .15s ease, transform .15s ease;
+  transform: translateY(-4px);
+  z-index: 2;
 }
 .agent-message.user:hover .agent-user-msg-actions,
-.agent-message.user:focus-within .agent-user-msg-actions { opacity: .72; }
+.agent-message.user:focus-within .agent-user-msg-actions {
+  opacity: .82;
+  pointer-events: auto;
+  transform: translateY(0);
+}
 .agent-message.user .agent-user-msg-actions:hover { opacity: 1; }
 .agent-message.user .agent-user-msg-actions .agent-message-action-btn {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
   color: var(--text-dim, #71717a);
+  background: rgba(30, 34, 42, .85);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255,255,255,.06);
 }
 .agent-message.user .agent-user-msg-actions .agent-message-action-btn:hover {
   color: var(--cyan-strong, #22d3ee);
-  background: rgba(8, 145, 178, 0.18);
+  background: rgba(8, 145, 178, 0.22);
+  border-color: rgba(8, 145, 178, 0.3);
 }
 @keyframes agent-edit-in { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
 @media(max-width:760px) { .agent-edit-banner { align-items:flex-start; gap:9px; padding:10px; border-radius:13px; } .agent-edit-icon { width:30px; height:30px; flex-basis:30px; } .agent-edit-cancel { min-height:34px; padding:0 9px; } }
