@@ -1638,8 +1638,7 @@ pre:hover .code-copy-btn, .code-copy-btn:focus-visible { opacity: 1; }
 }
 .agent-message:hover { transform: translateX(2px); }
 .agent-message.user .agent-message-body {
-  background: linear-gradient(135deg, rgba(8, 145, 178, 0.12), rgba(8, 145, 178, 0.06));
-  border-color: rgba(8, 145, 178, 0.25);
+  /* No extra background/border — the bubble itself is the visual container */
 }
 .agent-message.assistant .agent-message-body {
   background: linear-gradient(135deg, rgba(var(--ui-line-rgb), 0.4), rgba(var(--ui-line-rgb), 0.2));
@@ -2121,27 +2120,23 @@ pre:hover .code-copy-btn, .code-copy-btn:focus-visible { opacity: 1; }
 .agent-composer.is-editing .agent-input { border-color:rgba(148,163,184,.28); background:#1d222a; box-shadow:0 0 0 3px rgba(148,163,184,.045),0 12px 34px rgba(0,0,0,.2); }
 .agent-composer.is-editing .agent-composer-foot .agent-edit-submit { background:#dbe1e8; color:#171b21; }
 .agent-composer.is-editing .agent-composer-foot .agent-edit-submit:hover:not(:disabled) { background:#fff; }
-/* 用户消息操作栏：紧贴气泡底部浮动，透明 padding 桥接 hover 间隙 */
+/* 用户消息操作栏：hover 时从气泡下方平滑展开，不遮挡内容 */
 .agent-message.user .agent-message-body { position: relative; }
 .agent-message.user .agent-user-msg-actions {
-  position: absolute;
-  right: 0;
-  bottom: -6px;          /* 紧贴气泡下沿，仅留 6px 呼吸空间 */
   display: flex;
   align-items: center;
-  gap: 1px;
-  padding: 4px 2px;      /* 透明桥接区：鼠标从气泡移到按钮不丢失 hover */
+  justify-content: flex-end;
+  gap: 2px;
+  height: 0;
+  overflow: hidden;
   opacity: 0;
-  pointer-events: none;
-  transition: opacity .15s ease, transform .15s ease;
-  transform: translateY(-3px);
-  z-index: 2;
+  transition: opacity .15s ease, height .18s ease;
 }
 .agent-message.user:hover .agent-user-msg-actions,
 .agent-message.user:focus-within .agent-user-msg-actions {
+  height: 30px;
+  overflow: visible;
   opacity: .85;
-  pointer-events: auto;
-  transform: translateY(0);
 }
 .agent-message.user .agent-user-msg-actions:hover { opacity: 1; }
 .agent-message.user .agent-user-msg-actions .agent-message-action-btn {
