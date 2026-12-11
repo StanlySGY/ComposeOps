@@ -197,20 +197,81 @@ export async function buildApp({ logger = { level: process.env.LOG_LEVEL || 'inf
   await fastify.register(telemetryRoutes, { prefix: '/otlp/v1' });
 
   // 面板自身存活与节点健康分开，远端不可达不能触发面板重启。
+  // 增强版：包含数据库连接检查、服务依赖状态
   fastify.get('/health', async request => {
-    if (getPrincipal(request)?.role !== 'admin') return { status: 'ok', ts: Date.now() };
+    const principal = getPrincipal(request);
+    const isAdmin = principal?.role === 'admin';
+    
+    // 基础健康检查（所有用户可见）
+    const baseHealth = { 
+      status: 'ok', 
+      ts: Date.now(),
+      version: process.env.npm_package_version || 'dev',
+      uptime: Math.floor(process.uptime())
+    };
+    
+    if (!isAdmin) return baseHealth;
+    
+    // 管理员可见的详细健康信息
+    const checks = {
+      database: 'unknown',
+      docker: 'unknown',
+      services: {}
+    };
+    
+    // 1. 数据库连接检查
+    try {
+      const { getDb } = await import('./lib/db.js');
+      const db = getDb();
+      db.prepare('SELECT 1').get();
+      checks.database = 'ok';
+    } catch (err) {
+      checks.database = `error: ${err.message}`;
+      baseHealth.status = 'degraded';
+    }
+    
+    // 2. Docker 节点健康检查
     const started = Date.now();
-    const hosts = await Promise.all(listHosts().map(async host => {
-      const started = Date.now();
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3000);
-      try {
-        await getDockerForHost(host.id).ping({ abortSignal: controller.signal });
-        return { id: host.id, ok: true, latencyMs: Date.now() - started };
-      } catch { return { id: host.id, ok: false, latencyMs: Date.now() - started }; }
-      finally { clearTimeout(timer); }
-    }));
-    return { status: 'ok', docker: hosts.every(host => host.ok) ? 'ok' : 'degraded', activeHostId: getActiveHostId(), hosts, latencyMs: Date.now() - started, ts: Date.now() };
+    try {
+      const hosts = await Promise.all(listHosts().map(async host => {
+        const hostStart = Date.now();
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3000);
+        try {
+          await getDockerForHost(host.id).ping({ abortSignal: controller.signal });
+          return { id: host.id, ok: true, latencyMs: Date.now() - hostStart };
+        } catch { 
+          return { id: host.id, ok: false, latencyMs: Date.now() - hostStart }; 
+        } finally { 
+          clearTimeout(timer); 
+        }
+      }));
+      
+      checks.docker = hosts.every(h => h.ok) ? 'ok' : 'degraded';
+      checks.hosts = hosts;
+      if (!hosts.every(h => h.ok)) baseHealth.status = 'degraded';
+    } catch (err) {
+      checks.docker = `error: ${err.message}`;
+      baseHealth.status = 'degraded';
+    }
+    
+    // 3. 关键服务状态（可选扩展）
+    try {
+      const { getCronSchedulerStatus } = await import('./services/cron-scheduler.js');
+      checks.services.cron = getCronSchedulerStatus?.() || 'unknown';
+    } catch { checks.services.cron = 'not_initialized'; }
+    
+    try {
+      const { getAlertMonitorStatus } = await import('./services/alert-monitor.js');
+      checks.services.alerts = getAlertMonitorStatus?.() || 'unknown';
+    } catch { checks.services.alerts = 'not_initialized'; }
+    
+    return {
+      ...baseHealth,
+      checks,
+      activeHostId: getActiveHostId(),
+      latencyMs: Date.now() - started
+    };
   });
 
   // 生产环境静态托管前端 dist。

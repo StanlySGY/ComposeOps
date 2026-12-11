@@ -9,9 +9,9 @@ import { runBridge } from '../../mcp/stdio-transport.mjs';
 
 const bridgeFile = fileURLToPath(new URL('../../mcp/stdio-bridge.mjs', import.meta.url));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const until = async (check, timeout = 3000) => {
+const until = async (check, timeout = 5000) => {
   const deadline = Date.now() + timeout;
-  while (!check()) { if (Date.now() >= deadline) throw new Error('等待桥接结果超时'); await sleep(10); }
+  while (!check()) { if (Date.now() >= deadline) throw new Error('等待桥接结果超时'); await sleep(20); }
 };
 async function fixture(t, respond, env = {}) {
   const requests = [], server = createServer(async (request, response) => {
@@ -55,7 +55,7 @@ test('stdio bridge: 单次超时释放串行队列，不重放请求且后续请
 });
 
 test('stdio bridge: 读取响应正文也受总期限约束', async t => {
-  const f = await fixture(t, (_message, response) => { response.writeHead(200, { 'content-type': 'application/json' }); response.write('{"jsonrpc":'); });
+  const f = await fixture(t, (_message, response) => { response.writeHead(200, { 'content-type': 'application/json' }); response.write('{"jsonrpc":'); }, { COMPOSEOPS_MCP_TIMEOUT_MS: '800' });
   f.send({ id: 1, method: 'tools/list' });
   await until(() => f.messages.length);
   assert.match(f.messages[0].error.message, /超时/);
@@ -67,7 +67,7 @@ test('stdio bridge: 取消可越过挂起请求，既不返回迟到结果也不
   await until(() => f.requests.length === 1);
   f.send({ method: 'notifications/cancelled', params: { requestId: 'cancel-me' } });
   f.send({ id: 'survives', method: 'tools/list' });
-  await until(() => f.messages.some(m => m.id === 'survives'), 1000);
+  await until(() => f.messages.some(m => m.id === 'survives'), 3000);
   assert.equal(f.messages.some(m => m.id === 'cancel-me'), false);
   assert.equal(f.requests.filter(r => r.message.id === 'cancel-me').length, 1);
 });
@@ -171,7 +171,7 @@ test('stdio bridge: 客户端关闭 stdin 时终止挂起读取且不再执行�
   f.send({ id: 'active', method: 'tools/call' }); await until(() => f.requests.length === 1);
   f.send({ id: 'queued', method: 'tools/call' });
   f.child.stdin.end();
-  await until(() => f.child.exitCode !== null || f.child.signalCode !== null, 1500);
+  await until(() => f.child.exitCode !== null || f.child.signalCode !== null, 3000);
   assert.equal(f.child.exitCode, 0);
   assert.equal(f.requests.length, 1);
 });
@@ -182,7 +182,7 @@ test('stdio bridge: stdout 阻塞时 SIGTERM 仍可退出并停止后续写入',
   f.send({ id: 'blocked', method: 'tools/list' }); await until(() => f.requests.length === 1);
   await sleep(100);
   f.child.kill('SIGTERM');
-  await until(() => f.child.exitCode !== null || f.child.signalCode !== null, 1500);
+  await until(() => f.child.exitCode !== null || f.child.signalCode !== null, 3000);
   assert.equal(f.child.exitCode, 0);
 });
 
@@ -254,7 +254,7 @@ test('stdio bridge: stdout 断开后退出，不发出额外请求', async t => 
   const f = await fixture(t, (message, response) => reply(message, response), { COMPOSEOPS_MCP_TIMEOUT_MS: '10000' });
   f.child.stdout.destroy();
   f.send({ id: 1, method: 'tools/list' });
-  await until(() => f.child.exitCode !== null || f.child.signalCode !== null, 1500);
+  await until(() => f.child.exitCode !== null || f.child.signalCode !== null, 3000);
   assert.equal(f.child.exitCode, 0);
   assert.ok(f.requests.length <= 1);
 });

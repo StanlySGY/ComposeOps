@@ -54,20 +54,25 @@
           </div>
           <span class="login-lock-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-surface-700/70 bg-surface-950/70 text-surface-300"><ShieldCheck class="h-5 w-5" /></span>
         </div>
+        <div v-if="auth.connectionError" class="login-connection-error" role="alert">
+          <AlertTriangle class="h-4 w-4 shrink-0" />
+          <span>{{ auth.connectionError }}</span>
+          <button type="button" class="text-link ml-auto" @click="auth.check()">{{ tUi("重试连接") }}</button>
+        </div>
         <form class="space-y-5" :aria-busy="loading" @submit.prevent="submit">
-          <label v-if="!auth.setupRequired" class="block text-sm">{{ tUi("账号") }}<input v-model="username" class="input mt-1 w-full" autocomplete="username" required maxlength="40" :placeholder='tUi("admin 或管理员分配的账号")' /></label>
+          <label v-if="!auth.setupRequired" class="block text-sm">{{ tUi("账号") }}<input v-model="username" class="input mt-1 w-full" autocomplete="username" required maxlength="40" :disabled="loading" :placeholder='tUi("admin 或管理员分配的账号")' /></label>
           <div>
             <label for="admin-password" class="mb-1.5 block text-xs font-medium text-surface-300">{{ tUi("密码") }}</label>
-            <div class="password-field"><input id="admin-password" v-model="password" class="input w-full" :type="showPassword ? 'text' : 'password'" :autocomplete="auth.setupRequired ? 'new-password' : 'current-password'" :aria-invalid="!!error" :aria-describedby="error ? 'login-error' : capsLock ? 'caps-lock-hint' : undefined" required minlength="10" autofocus :placeholder="auth.setupRequired ? tUi(&quot;至少 10 个字符&quot;) : tUi(&quot;输入账号密码&quot;)" @keydown="updateCapsLock" @keyup="updateCapsLock" @blur="capsLock = false" /><button type="button" class="password-visibility" :aria-label="showPassword ? tUi(&quot;隐藏密码&quot;) : tUi(&quot;显示密码&quot;)" :aria-pressed="showPassword" @click="showPassword = !showPassword"><EyeOff v-if="showPassword" :size="17" /><Eye v-else :size="17" /></button></div>
+            <div class="password-field"><input id="admin-password" v-model="password" class="input w-full" :type="showPassword ? 'text' : 'password'" :autocomplete="auth.setupRequired ? 'new-password' : 'current-password'" :aria-invalid="!!error" :aria-describedby="error ? 'login-error' : capsLock ? 'caps-lock-hint' : undefined" required minlength="10" autofocus :disabled="loading" :placeholder="auth.setupRequired ? tUi(&quot;至少 10 个字符&quot;) : tUi(&quot;输入账号密码&quot;)" @keydown="updateCapsLock" @keyup="updateCapsLock" @blur="capsLock = false" /><button type="button" class="password-visibility" :aria-label="showPassword ? tUi(&quot;隐藏密码&quot;) : tUi(&quot;显示密码&quot;)" :aria-pressed="showPassword" @click="showPassword = !showPassword"><EyeOff v-if="showPassword" :size="17" /><Eye v-else :size="17" /></button></div>
             <p v-if="capsLock" id="caps-lock-hint" class="mt-2 flex items-center gap-1.5 text-xs text-status-warn" role="status"><ArrowUp :size="13" />{{ tUi("大写锁定已开启") }}</p>
           </div>
           <label v-if="auth.setupRequired" class="block">
             <span class="mb-1.5 block text-xs font-medium text-surface-300">{{ tUi("确认密码") }}</span>
-            <input v-model="confirm" class="input w-full" type="password" autocomplete="new-password" required minlength="10" :aria-label='tUi("再次输入管理员密码")' :placeholder='tUi("再次输入管理员密码")' />
+            <input v-model="confirm" class="input w-full" type="password" autocomplete="new-password" required minlength="10" :disabled="loading" :aria-label='tUi("再次输入管理员密码")' :placeholder='tUi("再次输入管理员密码")' />
           </label>
           <label v-if="auth.setupRequired" class="block">
             <span class="mb-1.5 block text-xs font-medium text-surface-300">{{ tUi("引导令牌") }} <span class="font-normal text-surface-400">{{ tUi("（如服务端已配置）") }}</span></span>
-            <input v-model="setupToken" class="input w-full" type="password" autocomplete="one-time-code" :aria-label='tUi("未配置时可留空")' :placeholder='tUi("未配置时可留空")' />
+            <input v-model="setupToken" class="input w-full" type="password" autocomplete="one-time-code" :disabled="loading" :aria-label='tUi("未配置时可留空")' :placeholder='tUi("未配置时可留空")' />
             <span class="mt-1.5 block text-[11px] leading-5 text-surface-400">{{ tUi("如需令牌，请从服务端配置或启动日志中获取。") }}</span>
           </label>
           <p id="login-error" v-if="error" class="rounded-lg border border-status-error/25 bg-status-error/15 px-3 py-2.5 text-sm text-status-error" role="alert" aria-live="polite">{{ tUi(error) }}</p>
@@ -89,7 +94,7 @@ import { msg as tUi } from '../i18n/index.js';
 import LanguageSelect from '../components/common/LanguageSelect.vue';
 
 import { ref } from 'vue';
-import { ArrowUp, Eye, EyeOff, LogIn, ShieldCheck, Activity, FileCode2, ScrollText } from 'lucide-vue-next';
+import { AlertTriangle, ArrowUp, Eye, EyeOff, LogIn, ShieldCheck, Activity, FileCode2, ScrollText } from 'lucide-vue-next';
 import { useAuthStore } from '../stores/auth.js';
 import BrandMark from '../components/common/BrandMark.vue';
 import clusterSmall from '../assets/login-control-plane-720.webp?no-inline';
@@ -176,6 +181,8 @@ async function submit() {
 @media (hover: hover) { .login-submit:hover:not(:disabled) > svg { transform: translateX(2px); } }
 .login-lock-icon { color: #93c5fd; }
 .login-loading-mark { width: 15px; height: 15px; }
+.login-connection-error { display: flex; align-items: center; gap: .5rem; margin-bottom: 1rem; padding: .65rem .85rem; border-radius: .65rem; border: 1px solid rgb(245 158 11 / .25); background: rgb(245 158 11 / .1); font-size: .78rem; color: rgb(251 191 36); line-height: 1.5; }
+.login-connection-error .text-link { font-size: .72rem; white-space: nowrap; }
 .password-field { position: relative; }.password-field input { padding-right: 48px; min-height: 46px; }.password-visibility { position: absolute; right: 3px; top: 3px; bottom: 3px; width: 40px; display: grid; place-items: center; border-radius: 7px; color: var(--color-surface-400); }.password-visibility:hover { color: var(--color-surface-100); background: var(--panel-raised); }
 
 @media (prefers-reduced-motion: reduce) {

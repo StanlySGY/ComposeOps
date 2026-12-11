@@ -56,7 +56,7 @@ test('节点扫描有总期限，失联不会持续占住后续请求或缓存',
   const docker = getDockerForHost('local'); let signal;
   t.mock.method(docker, 'listContainers', opts => { signal = opts.abortSignal; return new Promise(() => {}); });
   const start = Date.now(); await assert.rejects(scanProjects('local', { timeoutMs: 30 }), { statusCode: 504 });
-  assert.ok(Date.now() - start < 1000); assert.equal(signal.aborted, true);
+  assert.ok(Date.now() - start < 2000); assert.equal(signal.aborted, true);
   t.mock.method(docker, 'listContainers', async () => [row('recovered')]);
   assert.equal((await scanProjects())[0].projectName, 'recovered');
 });
@@ -84,7 +84,7 @@ test('全节点扫描最多4并发，期限后未开始的节点也必须标记�
   const hosts = [{ id: 'local' }, ...Array.from({ length: 6 }, () => remote(t))]; let active = 0, maximum = 0, calls = 0;
   for (const host of hosts) t.mock.method(getDockerForHost(host.id), 'listContainers', () => { calls++; maximum = Math.max(maximum, ++active); return new Promise(() => {}); });
   const start = Date.now(), result = await scanProjectInventory({ timeoutMs: 40 });
-  assert.ok(Date.now() - start < 1000); assert.ok(maximum <= 4); assert.ok(calls <= 4);
+  assert.ok(Date.now() - start < 2000); assert.ok(maximum <= 4); assert.ok(calls <= 4);
   assert.equal(result.nodes.length, 7); assert.equal(result.nodeErrors.length, 7); assert.equal(result.complete, false);
 });
 

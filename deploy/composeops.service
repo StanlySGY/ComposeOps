@@ -1,0 +1,45 @@
+[Unit]
+Description=ComposeOps Docker Compose Operations Panel
+Documentation=https://github.com/StanlySGY/ComposeOps
+After=network.target docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+User=sgy
+Group=sgy
+WorkingDirectory=/home/sgy/workspace/ComposeOps
+
+# Environment configuration
+Environment="NODE_ENV=production"
+Environment="SERVE_FRONTEND=1"
+Environment="PORT=3001"
+Environment="HOST=0.0.0.0"
+Environment="ENABLE_SHELL=1"
+Environment="DB_PATH=/var/lib/composeops/composeops.db"
+
+# Optional: Uncomment and configure if needed
+# Environment="COMPOSEOPS_DB_ENCRYPTION_KEY_FILE=/etc/composeops/db-key"
+# Environment="COMPOSEOPS_HTTP_PROXY=http://proxy:8080"
+# Environment="COMPOSEOPS_HTTPS_PROXY=http://proxy:8080"
+
+# Process management
+ExecStart=/usr/bin/node backend/src/index.js
+Restart=on-failure
+RestartSec=10s
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=composeops
+
+# Security hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/composeops /home/sgy/workspace/ComposeOps
+
+# Resource limits
+LimitNOFILE=65536
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target

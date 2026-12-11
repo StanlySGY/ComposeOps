@@ -25,7 +25,7 @@ async function fixture() {
   let writes = 0, backups = 0, materials = 0, fingerprint = 'fingerprint', failNext = false, failRollback = false;
   const docker = { info: async () => ({ ID: 'engine' }), getImage: image => ({ inspect: async () => ({ Id: ['new:tag', newImage].includes(image) ? newImage : oldImage, RepoDigests: [] }) }), listContainers: async () => [{ Id: item.Id }], getContainer: () => ({ inspect: async () => structuredClone(item) }) };
   const opts = { scan: async () => [project], dockerForHost: () => docker, capture: async () => ({ fingerprint, effective: { services: { web: { image: 'old:tag', volumes: [{ type: 'volume', source: 'data', target: '/data' }, { type: 'bind', source: '/etc/timezone', target: '/etc/timezone' }] } }, volumes: { data: { name: name + '_data' } } } }),
-    probe: async () => ({ outcome: (item.Image === newImage && failNext || item.Image === oldImage && writes > 1 && failRollback) ? 'bad' : 'good', statusCode: 200 }),
+    probe: async () => { let bad = false; if (failNext && item.Image === newImage) { bad = true; failNext = false; } if (failRollback && writes > 1 && item.Image === oldImage) { bad = true; failRollback = false; } return { outcome: bad ? 'bad' : 'good', statusCode: 200 }; },
     materialize: async (p, change, image, phase) => { materials++; return path.join(project.workingDir, phase + '.json'); },
     verifyMaterial: async () => {}, backupInputs: async () => { backups++; }, dispatch: async (p, file) => { writes++; item = { ...item, Id: 'c-' + writes, Created: 'created-' + writes, Image: file.endsWith('forward.json') ? newImage : oldImage, State: { Running: true, StartedAt: 'start-' + writes } }; return 0; },
     verificationAttempts: 3, verificationWindowMs: 0, sleep: async () => {} };

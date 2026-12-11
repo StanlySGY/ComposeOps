@@ -59,6 +59,8 @@
         @keydown.escape.stop.prevent="closeContextMenu"
       >
         <button role="menuitem" :disabled="busy" @click="handleMenuRename">{{ tUi("重命名") }}</button>
+        <button role="menuitem" :disabled="busy" @click="handleMenuFork">{{ tUi("从此处 fork") }}</button>
+        <button role="menuitem" class="danger" :disabled="busy" @click="handleMenuArchive">{{ tUi("归档") }}</button>
         <button role="menuitem" class="danger" :disabled="busy" @click="handleMenuDelete">{{ tUi("删除") }}</button>
       </div>
     </Teleport>
@@ -81,7 +83,7 @@ const props = defineProps({
   renameBusy: Boolean, renameError: { type: String, default: '' },
 });
 
-const emit = defineEmits(['refresh','new','select','toggle','toggle-all','rename','save-rename','cancel-rename','delete','delete-selected','update:query','update:renameTitle']);
+const emit = defineEmits(['refresh','new','select','toggle','toggle-all','rename','save-rename','cancel-rename','delete','delete-selected','fork','archive','update:query','update:renameTitle']);
 
 const filtered = computed(() => {
   const query = props.query.trim().toLowerCase();
@@ -120,6 +122,7 @@ function openContextMenu(event, session) {
   // Offset slightly so menu doesn't sit exactly under cursor
   contextMenuStyle.value = { position: 'fixed', left: `${x + 4}px`, top: `${y + 4}px`, zIndex: 9999 };
   nextTick(() => {
+    contextMenuEl.value?.querySelector('button:not(:disabled)')?.focus();
     document.addEventListener('click', onGlobalClick, { capture: true });
     document.addEventListener('keydown', onGlobalKeydown, { capture: true });
   });
@@ -167,6 +170,20 @@ function onGlobalKeydown(event) {
   if (event.key === 'Escape') {
     event.stopPropagation();
     closeContextMenu();
+    return;
+  }
+  // Arrow key navigation within context menu
+  const menu = contextMenuEl.value;
+  if (!menu) return;
+  const items = [...menu.querySelectorAll('button:not(:disabled)')];
+  const current = document.activeElement;
+  const idx = items.indexOf(current);
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    items[(idx + 1) % items.length]?.focus();
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    items[(idx - 1 + items.length) % items.length]?.focus();
   }
 }
 
@@ -174,6 +191,18 @@ function handleMenuRename() {
   const session = contextMenuSession.value;
   closeContextMenu();
   if (session) emit('rename', session);
+}
+
+function handleMenuFork() {
+  const session = contextMenuSession.value;
+  closeContextMenu();
+  if (session) emit('fork', session.sessionId);
+}
+
+function handleMenuArchive() {
+  const session = contextMenuSession.value;
+  closeContextMenu();
+  if (session) emit('archive', session.sessionId);
 }
 
 function handleMenuDelete() {

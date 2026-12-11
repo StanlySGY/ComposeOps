@@ -4,6 +4,45 @@ import { buildApp } from './app.js';
 import { startAlertMonitor } from './services/alert-monitor.js';
 
 try { process.loadEnvFile?.(); } catch { /* .env 不存在或不可读时用进程环境变量,属预期 */ }
+
+// 启动前环境检查：数据库路径、关键依赖
+import fs from 'node:fs';
+import path from 'node:path';
+
+const DB_PATH = process.env.DB_PATH || './data/composeops.db';
+const dbDir = path.dirname(DB_PATH);
+
+// 确保数据目录存在
+if (!fs.existsSync(dbDir)) {
+  try {
+    fs.mkdirSync(dbDir, { recursive: true });
+    console.log(`[startup] Created data directory: ${dbDir}`);
+  } catch (err) {
+    console.error(`[FATAL] Cannot create data directory ${dbDir}:`, err.message);
+    process.exit(1);
+  }
+}
+
+// 检查数据库文件可写性（如果已存在）
+if (fs.existsSync(DB_PATH)) {
+  try {
+    fs.accessSync(DB_PATH, fs.constants.W_OK);
+  } catch (err) {
+    console.error(`[FATAL] Database file ${DB_PATH} is not writable:`, err.message);
+    process.exit(1);
+  }
+} else {
+  console.log(`[startup] Database will be created at: ${DB_PATH}`);
+}
+
+// 检查端口可用性提示
+const PORT_CHECK = parseInt(process.env.PORT || process.env.APP_PORT || '3000', 10);
+console.log(`[startup] Configuration:`);
+console.log(`  - Port: ${PORT_CHECK}`);
+console.log(`  - Host: ${process.env.HOST || '0.0.0.0'}`);
+console.log(`  - DB Path: ${DB_PATH}`);
+console.log(`  - Serve Frontend: ${process.env.SERVE_FRONTEND || '0'}`);
+console.log(`  - Enable Shell: ${process.env.ENABLE_SHELL || '0'}`);
 import { startHealthAlerter } from './services/health-alerter.js';
 import { startCronScheduler } from './services/cron-scheduler.js';
 import { startInspectionScheduler } from './services/inspection.js';
