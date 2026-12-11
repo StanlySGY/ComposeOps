@@ -55,7 +55,7 @@ test('db-migrations: runMigrations 对空库应用全部迁移并更新 user_ver
   assert.ok(applied.includes(17));
   assert.ok(applied.includes(18));
   assert.ok(applied.includes(19));
-  assert.equal(db.pragma('user_version', { simple: true }), 40);
+  assert.equal(db.pragma('user_version', { simple: true }), 41);
   assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'volume_backups'").get());
   assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assets'").get());
   assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'event_records'").get());
@@ -131,7 +131,7 @@ test('db-migrations: v6 创建 inspections 表', () => {
   `);
   const applied = runMigrations(db);
   assert.ok(applied.includes(6));
-  assert.equal(db.pragma('user_version', { simple: true }), 40);
+  assert.equal(db.pragma('user_version', { simple: true }), 41);
   assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inspections'").get());
   // 验证 inspections 表列结构
   const cols = db.prepare('PRAGMA table_info(inspections)').all();

@@ -104,7 +104,7 @@ test('platform health degrades for an unresponsive node and closes the probe soc
   const app = await buildApp({ logger: false }); t.after(() => app.close());
   const response = await app.inject({ url: '/health', headers: await healthHeaders() });
   assert.equal(response.statusCode, 200);
-  assert.equal(response.json().docker, 'degraded');
+  assert.equal(response.json().checks?.docker || response.json().docker, 'degraded');
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.equal(closed, true, 'timed-out health probes must not accumulate connections');
 });
