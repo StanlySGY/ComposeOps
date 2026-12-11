@@ -1013,6 +1013,22 @@ const MIGRATIONS = [
       WHERE archive_dir IS NULL`).run(path.join(__dirname, '../../data/volume-backups'));
   } },
   { version: 40, name: '跨任务文件系统容量预留与核对回执', up: installStorageBudgetSchema },
+  { version: 41, name: '会话系统增强(软删除/多级摘要/Fork/情节记忆)', up(database) {
+    // --- ai_sessions: soft delete + multi-level summary + fork ---
+    addColumn(database, 'ai_sessions', 'archived_at', 'TEXT');
+    addColumn(database, 'ai_sessions', 'fact_archive', 'TEXT');
+    addColumn(database, 'ai_sessions', 'compact_history', 'TEXT');
+    addColumn(database, 'ai_sessions', 'parent_session_id', 'INTEGER');
+    addColumn(database, 'ai_sessions', 'fork_point_id', 'INTEGER');
+    database.exec('CREATE INDEX IF NOT EXISTS idx_ai_sessions_archived ON ai_sessions(archived_at)');
+    database.exec('CREATE INDEX IF NOT EXISTS idx_ai_sessions_parent ON ai_sessions(parent_session_id)');
+
+    // --- ai_memories: episodic memory columns ---
+    addColumn(database, 'ai_memories', 'event_type', "TEXT NOT NULL DEFAULT 'semantic'");
+    addColumn(database, 'ai_memories', 'occurred_at', 'TEXT');
+    addColumn(database, 'ai_memories', 'related_keys', 'TEXT');
+    database.exec("CREATE INDEX IF NOT EXISTS idx_ai_memories_event ON ai_memories(event_type)");
+  } },
 ];
 
 /** 幂等加列:列已存在时直接返回 false,不抛错。 */
@@ -1215,6 +1231,7 @@ export function listAiSessions(limit = 30, kind = '') {
     FROM ai_history h
     LEFT JOIN ai_sessions s ON s.session_id = h.session_id
     WHERE h.session_id <> 0
+      AND (s.archived_at IS NULL OR s.session_id IS NULL)
       AND (? = '' OR EXISTS (
         SELECT 1 FROM ai_history hk
         WHERE hk.session_id = h.session_id AND hk.context LIKE ?
@@ -1252,6 +1269,62 @@ export function getAiSessionSummary(sessionId) {
 
 export function setAiSessionSummary(sessionId, summary) {
   db.prepare('UPDATE ai_sessions SET compact_summary = ? WHERE session_id = ?').run(String(summary || '').slice(0, 20000), Number(sessionId));
+}
+
+/** Get the fact archive for a session (JSON array of previous compaction facts). */
+export function getAiSessionFactArchive(sessionId) {
+  const row = db.prepare('SELECT fact_archive FROM ai_sessions WHERE session_id = ?').get(Number(sessionId));
+  if (!row || !row.fact_archive) return [];
+  try { return JSON.parse(row.fact_archive); } catch { return []; }
+}
+
+/** Append facts to the archive and update compact_history. */
+export function appendAiSessionFacts(sessionId, facts, summaryText) {
+  const id = Number(sessionId);
+  const existing = getAiSessionFactArchive(id);
+  // Keep at most 20 fact entries to bound storage
+  const updated = [...existing, { ts: new Date().toISOString(), facts }].slice(-20);
+  // Also maintain compact_history as a JSON array of summaries
+  const row = db.prepare('SELECT compact_history FROM ai_sessions WHERE session_id = ?').get(id);
+  let history = [];
+  try { history = row && row.compact_history ? JSON.parse(row.compact_history) : []; } catch { /* */ }
+  history.push({ ts: new Date().toISOString(), summary: String(summaryText || '').slice(0, 2000) });
+  history = history.slice(-10); // keep at most 10 summary snapshots
+  db.prepare('UPDATE ai_sessions SET fact_archive = ?, compact_history = ? WHERE session_id = ?')
+    .run(JSON.stringify(updated), JSON.stringify(history), id);
+}
+
+/** Fork a session: create a new session inheriting summary+facts but not message rows. */
+export function forkAiSession(sessionId, forkPointId = null) {
+  const sourceId = Number(sessionId);
+  const source = db.prepare('SELECT * FROM ai_sessions WHERE session_id = ?').get(sourceId);
+  if (!source) throw Object.assign(new Error('源会话不存在'), { statusCode: 404 });
+
+  let newSessionId = Date.now();
+  while (db.prepare('SELECT 1 FROM ai_sessions WHERE session_id = ? UNION ALL SELECT 1 FROM ai_history WHERE session_id = ? LIMIT 1').get(newSessionId, newSessionId)) newSessionId += 1;
+
+  const forkPoint = forkPointId ? Number(forkPointId) : null;
+  db.prepare(`
+    INSERT INTO ai_sessions(session_id, title, compact_summary, compacted_before_id, fact_archive, compact_history, parent_session_id, fork_point_id)
+    VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    newSessionId,
+    (source.title || '') + ' (Fork)',
+    source.compact_summary || '',
+    forkPoint || source.compacted_before_id || 0,
+    source.fact_archive || null,
+    source.compact_history || null,
+    sourceId,
+    forkPoint
+  );
+  return { sessionId: newSessionId, parentSessionId: sourceId, forkPointId: forkPoint };
+}
+
+/** Get fork lineage for a session. */
+export function getAiSessionForkInfo(sessionId) {
+  const row = db.prepare('SELECT parent_session_id AS parentId, fork_point_id AS forkPointId FROM ai_sessions WHERE session_id = ?').get(Number(sessionId));
+  if (!row || !row.parentId) return null;
+  return { parentSessionId: row.parentId, forkPointId: row.forkPointId };
 }
 
 /** 读取发给模型的活跃区历史(分界点之后);渲染层请继续用 getAiHistory 取全量。 */
@@ -1300,29 +1373,54 @@ function assertNoRunningChat(sessionIds = null) {
 
 export function clearAiSession(sessionId) {
   assertNoRunningChat([Number(sessionId)]);
+  // Soft delete: archive the session instead of hard-deleting
+  const result = db.prepare("UPDATE ai_sessions SET archived_at = datetime('now') WHERE session_id = ? AND archived_at IS NULL").run(sessionId);
+  if (!result.changes) {
+    // Session might not exist in ai_sessions yet (no messages sent), try history-only cleanup
+    db.prepare('DELETE FROM ai_history WHERE session_id = ?').run(sessionId);
+    db.prepare('DELETE FROM ai_usage WHERE session_id = ?').run(toSessionId(sessionId));
+  }
+}
+
+/** Permanently delete an archived session and all its data. Admin-only operation. */
+export function purgeAiSession(sessionId) {
+  assertNoRunningChat([Number(sessionId)]);
   db.prepare('DELETE FROM ai_history WHERE session_id = ?').run(sessionId);
   db.prepare('DELETE FROM ai_usage WHERE session_id = ?').run(toSessionId(sessionId));
   db.prepare('DELETE FROM ai_sessions WHERE session_id = ?').run(sessionId);
+}
+
+/** List archived (soft-deleted) sessions. */
+export function listArchivedAiSessions(limit = 50) {
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
+  return db.prepare(`
+    SELECT s.session_id AS sessionId, s.title, s.archived_at AS archivedAt,
+           (SELECT COUNT(*) FROM ai_history h WHERE h.session_id = s.session_id) AS messageCount
+    FROM ai_sessions s
+    WHERE s.archived_at IS NOT NULL
+    ORDER BY s.archived_at DESC
+    LIMIT ?
+  `).all(safeLimit);
+}
+
+/** Restore a soft-deleted session. */
+export function restoreAiSession(sessionId) {
+  return db.prepare("UPDATE ai_sessions SET archived_at = NULL WHERE session_id = ? AND archived_at IS NOT NULL").run(Number(sessionId)).changes > 0;
 }
 
 export function clearAiSessions(sessionIds = []) {
   const ids = [...new Set(sessionIds.map((value) => Number(value)).filter((value) => Number.isSafeInteger(value) && value > 0))];
   if (!ids.length) return 0;
   assertNoRunningChat(ids);
-  const remove = db.transaction((values) => {
-    const deleteHistory = db.prepare('DELETE FROM ai_history WHERE session_id = ?');
-    const deleteUsage = db.prepare('DELETE FROM ai_usage WHERE session_id = ?');
-    const deleteSession = db.prepare('DELETE FROM ai_sessions WHERE session_id = ?');
-    let deleted = 0;
+  const archive = db.transaction((values) => {
+    const archiveSession = db.prepare("UPDATE ai_sessions SET archived_at = datetime('now') WHERE session_id = ? AND archived_at IS NULL");
+    let archived = 0;
     for (const id of values) {
-      const history = deleteHistory.run(id).changes;
-      deleteUsage.run(id);
-      const session = deleteSession.run(id).changes;
-      if (history || session) deleted += 1;
+      if (archiveSession.run(id).changes) archived += 1;
     }
-    return deleted;
+    return archived;
   });
-  return remove(ids);
+  return archive(ids);
 }
 
 /** 删除某会话中 id >= fromMessageId 的全部消息 —— 用于"编辑并重发"时让持久化历史与前端保持一致。 */
@@ -1353,6 +1451,7 @@ const VERACITY_WEIGHT = { stated: 1.0, unknown: 0.8, inferred: 0.7, tool: 0.5 };
 const RECALL_HALF_LIFE_HOURS = 72;
 const AI_MEMORY_SELECT = `SELECT id, scope, scope_id AS scopeId, memory_key AS memoryKey, value, source, confidence,
   importance, veracity, last_recalled_at AS lastRecalledAt, recall_count AS recallCount,
+  event_type AS eventType, occurred_at AS occurredAt, related_keys AS relatedKeys,
   created_at AS createdAt, updated_at AS updatedAt FROM ai_memories`;
 
 function aiMemoryTimestamp(value) {
@@ -1451,7 +1550,7 @@ export function sleepAiMemories({ decayDays = 30, pruneDays = 90, decayFactor = 
 
 const VERACITY_ENUM = ['stated', 'inferred', 'tool', 'unknown'];
 
-export function upsertAiMemory(memoryKey, value, source = 'conversation', confidence = 'medium', { importance, veracity } = {}) {
+export function upsertAiMemory(memoryKey, value, source = 'conversation', confidence = 'medium', { importance, veracity, eventType, occurredAt, relatedKeys } = {}) {
   const rawKey = String(memoryKey || '').trim().slice(0, 160);
   if (isSensitiveKey(rawKey) || String(redactSecretValue(rawKey)) !== rawKey) {
     throw Object.assign(new Error('长期记忆不能使用密钥字段名或包含已知密钥值的 key'), { statusCode: 400 });
@@ -1465,13 +1564,19 @@ export function upsertAiMemory(memoryKey, value, source = 'conversation', confid
     ? Math.min(Math.max(Number(importance), 0), 1)
     : 0.5;
   const veracityValue = VERACITY_ENUM.includes(String(veracity || '')) ? String(veracity) : 'stated';
+  const eventTypeValue = ['semantic', 'episodic', 'procedural'].includes(String(eventType || '')) ? String(eventType) : 'semantic';
+  const occurredAtValue = occurredAt ? String(occurredAt).slice(0, 32) : null;
+  const relatedKeysValue = relatedKeys ? JSON.stringify(Array.isArray(relatedKeys) ? relatedKeys.slice(0, 20) : [String(relatedKeys)]).slice(0, 2000) : null;
   db.prepare(`
-    INSERT INTO ai_memories(scope, scope_id, memory_key, value, source, confidence, importance, veracity, updated_at)
-    VALUES('global', '', ?, ?, ?, ?, ?, ?, datetime('now'))
+    INSERT INTO ai_memories(scope, scope_id, memory_key, value, source, confidence, importance, veracity, event_type, occurred_at, related_keys, updated_at)
+    VALUES('global', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     ON CONFLICT(scope, scope_id, memory_key) DO UPDATE SET
       value = excluded.value, source = excluded.source, confidence = excluded.confidence,
       importance = MAX(ai_memories.importance, excluded.importance),
-      veracity = excluded.veracity, updated_at = datetime('now')
+      veracity = excluded.veracity, event_type = excluded.event_type,
+      occurred_at = COALESCE(excluded.occurred_at, ai_memories.occurred_at),
+      related_keys = COALESCE(excluded.related_keys, ai_memories.related_keys),
+      updated_at = datetime('now')
   `).run(
     key,
     content,
@@ -1479,6 +1584,9 @@ export function upsertAiMemory(memoryKey, value, source = 'conversation', confid
     String(confidence || 'medium').slice(0, 32),
     importanceValue,
     veracityValue,
+    eventTypeValue,
+    occurredAtValue,
+    relatedKeysValue,
   );
   const saved = db.prepare(`${AI_MEMORY_SELECT} WHERE scope = 'global' AND scope_id = '' AND memory_key = ?`).get(key);
   return saved ? rankAiMemory(saved) : null;
@@ -1486,6 +1594,23 @@ export function upsertAiMemory(memoryKey, value, source = 'conversation', confid
 
 export function deleteAiMemory(memoryKey) {
   return db.prepare('DELETE FROM ai_memories WHERE memory_key = ?').run(String(memoryKey || '').trim()).changes > 0;
+}
+
+/** List episodic memories (event-type filtered, time-ordered). */
+export function listEpisodicMemories(limit = 50, eventType = null) {
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
+  let where = '';
+  const params = [];
+  if (eventType) {
+    where = 'WHERE event_type = ?';
+    params.push(String(eventType).slice(0, 32));
+  }
+  params.push(safeLimit);
+  const rows = db.prepare(`${AI_MEMORY_SELECT} ${where} ORDER BY COALESCE(occurred_at, created_at) DESC LIMIT ?`).all(...params);
+  return rows.map(row => ({
+    ...row,
+    relatedKeys: row.relatedKeys ? (() => { try { return JSON.parse(row.relatedKeys); } catch { return []; } })() : [],
+  }));
 }
 
 /** 创建 Agent 执行计划,返回 planId。 */

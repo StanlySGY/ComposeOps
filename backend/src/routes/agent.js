@@ -26,6 +26,12 @@ import {
   recordAgentFeedback,
   getAiSessionCompaction,
   getAiSessionSummary,
+  forkAiSession,
+  getAiSessionForkInfo,
+  purgeAiSession,
+  listArchivedAiSessions,
+  restoreAiSession,
+  listEpisodicMemories,
 } from '../lib/db.js';
 import { getAgent, listAgentRoles } from '../services/agent.js';
 import { idField, limitField, numericId } from '../lib/schemas.js';
@@ -506,4 +512,62 @@ function aiRateLimit(limit, windowMs = 60000) {
       summary: getAiSessionSummary(sessionId),
     };
   });
+
+  // POST /api/v1/ai/agent/sessions/:sessionId/fork — Fork a session
+  fastify.post('/agent/sessions/:sessionId/fork', {
+    schema: {
+      params: { type: 'object', required: ['sessionId'], properties: { sessionId: numericId } },
+      body: {
+        type: 'object', additionalProperties: false,
+        properties: { forkPointId: { type: 'integer', minimum: 1 } },
+      },
+    },
+  }, async (request, reply) => {
+    try {
+      const result = forkAiSession(request.params.sessionId, request.body?.forkPointId || null);
+      return { ok: true, ...result };
+    } catch (error) {
+      return reply.code(error.statusCode || 500).send({ error: 'fork_failed', message: error.message });
+    }
+  });
+
+  // GET /api/v1/ai/agent/sessions/:sessionId/fork-info — Get fork lineage
+  fastify.get('/agent/sessions/:sessionId/fork-info', {
+    schema: { params: { type: 'object', required: ['sessionId'], properties: { sessionId: numericId } } },
+  }, async (request) => {
+    return { forkInfo: getAiSessionForkInfo(Number(request.params.sessionId)) };
+  });
+
+  // GET /api/v1/ai/agent/sessions/archived — List archived sessions
+  fastify.get('/agent/sessions/archived', {
+    schema: { querystring: { type: 'object', properties: { limit: limitField(50) } } },
+  }, async (request) => {
+    return { sessions: listArchivedAiSessions(request.query?.limit) };
+  });
+
+  // POST /api/v1/ai/agent/sessions/:sessionId/restore — Restore archived session
+  fastify.post('/agent/sessions/:sessionId/restore', {
+    schema: { params: { type: 'object', required: ['sessionId'], properties: { sessionId: numericId } } },
+  }, async (request, reply) => {
+    const restored = restoreAiSession(Number(request.params.sessionId));
+    if (!restored) return reply.code(404).send({ error: 'not_found', message: '会话不存在或未归档' });
+    return { ok: true };
+  });
+
+  // DELETE /api/v1/ai/agent/sessions/:sessionId/purge — Permanently delete archived session
+  fastify.delete('/agent/sessions/:sessionId/purge', {
+    schema: { params: { type: 'object', required: ['sessionId'], properties: { sessionId: numericId } } },
+  }, async (request, reply) => {
+    try {
+      purgeAiSession(Number(request.params.sessionId));
+      return { ok: true };
+    } catch (error) {
+      return reply.code(error.statusCode || 500).send({ error: 'purge_failed', message: error.message });
+    }
+  });
+
+  // GET /api/v1/ai/agent/memories/episodic — List episodic memories
+  fastify.get('/agent/memories/episodic', {
+    schema: { querystring: { type: 'object', properties: { limit: limitField(50), eventType: { type: 'string', maxLength: 32 } } } },
+  }, async (request) => ({ memories: listEpisodicMemories(request.query?.limit, request.query?.eventType).map((row) => redactSecretValue(row)) }));
 }

@@ -8,7 +8,7 @@
  *    引擎每轮把摘要注入 system、模型只读分界后的活跃区历史(双视图既有约定)。
  */
 import { UNTRUSTED_GUARD, fenceUntrusted } from '../ai.js';
-import db, { getAiHistory, getAiSessionCompaction, setAiSessionCompaction, setAiSessionSummary } from '../../lib/db.js';
+import db, { getAiHistory, getAiSessionCompaction, setAiSessionCompaction, setAiSessionSummary, appendAiSessionFacts } from '../../lib/db.js';
 
 const FACT_LIMITS = {
   userTurns: 8,
@@ -188,6 +188,8 @@ export async function compactSessionHistory(sessionId, { keepRecent = 6, callMod
     }
     setAiSessionCompaction(sessionId, Math.max(newBoundary, boundary));
     setAiSessionSummary(sessionId, summary);
+    // Archive facts for multi-level summary support
+    appendAiSessionFacts(sessionId, facts, summary);
   })();
   return {
     summary,
