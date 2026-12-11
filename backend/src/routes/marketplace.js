@@ -11,7 +11,10 @@ import {
   updateCustomTemplate,
   deleteCustomTemplate,
   addFavorite,
-  removeFavorite
+  removeFavorite,
+  syncCommunityTemplates,
+  setCommunitySource,
+  getCommunitySourceConfig,
 } from '../services/marketplace.js';
 import { addOperation } from '../lib/db.js';
 
@@ -298,5 +301,91 @@ export default async function marketplaceRoutes(fastify) {
   }, async (req) => {
     const favorites = removeFavorite(req.params.templateId);
     return { favorites };
+  });
+
+  // ---- 社区模板源(管理员配置 + 显式同步)----
+  // 读取配置永不回显 token 明文,只告知是否已设置。
+  fastify.get('/community/source', {
+    schema: {
+      description: '获取社区源配置(不含凭据)',
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            url: { type: 'string' },
+            hasToken: { type: 'boolean' },
+            syncedAt: { type: 'string' },
+            cachedCount: { type: 'number' },
+          },
+        },
+      },
+    },
+  }, async () => getCommunitySourceConfig());
+
+  fastify.put('/community/source', {
+    schema: {
+      description: '配置社区模板源(传空 url 解除配置)',
+      body: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          url: { type: 'string', maxLength: 2000 },
+          // 省略表示保留原凭据;空串表示清除。
+          token: { type: ['string', 'null'], maxLength: 500 },
+        },
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            status: {
+              type: 'object',
+              properties: {
+                available: { type: 'boolean' },
+                configured: { type: 'boolean' },
+                syncedAt: { type: 'string' },
+                message: { type: 'string' },
+              },
+            },
+          },
+        },
+      },
+    },
+  }, async (req, reply) => {
+    try {
+      const body = req.body || {};
+      const status = setCommunitySource({ url: body.url, token: body.token ?? undefined });
+      addOperation({ action: 'marketplace.community.source', status: 'success', detail: body.url ? String(body.url).slice(0, 200) : '(已清除)' });
+      return { status };
+    } catch (error) {
+      return reply.code(error.statusCode || 400).send({ error: 'community_source_invalid', message: error.message });
+    }
+  });
+
+  fastify.post('/community/sync', {
+    schema: {
+      description: '从已配置的社区源同步模板',
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            synced: { type: 'number' },
+            skipped: { type: 'number' },
+            syncedAt: { type: 'string' },
+            warnings: { type: 'array', items: { type: 'string' } },
+            status: { type: 'object', additionalProperties: true },
+          },
+        },
+      },
+    },
+  }, async (req, reply) => {
+    try {
+      const result = await syncCommunityTemplates();
+      addOperation({ action: 'marketplace.community.sync', status: 'success', detail: `同步 ${result.synced} 个,跳过 ${result.skipped} 个` });
+      return result;
+    } catch (error) {
+      addOperation({ action: 'marketplace.community.sync', status: 'failed', detail: String(error.message || '').slice(0, 200) });
+      return reply.code(error.statusCode || 502).send({ error: 'community_sync_failed', message: error.message, code: error.code || undefined });
+    }
   });
 }

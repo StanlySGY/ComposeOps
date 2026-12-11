@@ -7,6 +7,7 @@
         <p class="market-intro-note">{{ tUi("浏览模板 · 按需配置 · 确认部署") }}</p>
 <div class="page-actions page-actions-market">
         <button @click="openAgentRecommend" class="btn-secondary"><Bot class="w-4 h-4" />{{ tUi("让 Agent 推荐") }}</button>
+        <button @click="openCommunityPanel" class="btn-secondary"><Globe class="w-4 h-4" />{{ tUi("社区源") }}</button>
         <button @click="openAiDiscover" class="btn-secondary" :disabled="aiDiscovering"><Sparkles class="w-4 h-4" :class="{ 'animate-pulse': aiDiscovering }" />{{ aiDiscovering ? tUi("AI 查找中...") : tUi("AI 找应用") }}</button>
         <button @click="openCreate" class="btn-primary" :disabled="savingTemplate">
           <span class="icon">+</span> {{ tUi("创建模板") }} <span v-if="hasCreateDraft" class="market-draft-dot" :aria-label='tUi("有未保存草稿")' />
@@ -21,6 +22,21 @@
     <p v-if="saveNotice" class="market-write-notice" :data-state="saveNotice.state" :role="saveNotice.state === 'error' ? 'alert' : 'status'"><LoaderCircle v-if="saveNotice.state === 'pending'" :size="15" class="animate-spin" /><span>{{ tUi(saveNotice.message) }}</span><button v-if="saveNotice.state !== 'pending'" class="icon-btn" :aria-label='tUi("关闭模板保存提示")' @click="saveNotice = null"><X :size="14" /></button></p>
 
     <p v-if="deleteNotice" class="market-write-notice" :data-state="deleteNotice.state" :role="deleteNotice.state === 'error' ? 'alert' : 'status'"><LoaderCircle v-if="deleteNotice.state === 'pending'" :size="15" class="animate-spin" /><span>{{ tUi(deleteNotice.message) }}</span><button v-if="deleteNotice.state !== 'pending'" class="icon-btn" :aria-label='tUi("关闭模板删除提示")' @click="deleteNotice = null"><X :size="14" /></button></p>
+
+    <section v-if="communityPanelOpen" class="market-community-panel card" :aria-label='tUi("社区模板源设置")'>
+      <header class="market-community-head">
+        <h2>{{ tUi("社区模板源") }}</h2>
+        <button class="icon-btn" :aria-label='tUi("关闭社区源设置")' @click="communityPanelOpen = false"><X class="h-4 w-4" /></button>
+      </header>
+      <p class="market-community-hint">{{ tUi("填入返回模板 JSON 数组的 HTTPS 地址；同步后模板缓存在本地，读取不再联网。") }}</p>
+      <label class="market-community-field"><span>{{ tUi("源地址") }}</span><input v-model="communityForm.url" type="url" :disabled="communitySyncing" maxlength="2000" :placeholder='tUi("https://example.com/templates.json")' /></label>
+      <label class="market-community-field"><span>{{ tUi("访问令牌（可选，留空保留已存令牌）") }}</span><input v-model="communityForm.token" type="password" :disabled="communitySyncing" maxlength="500" autocomplete="off" /></label>
+      <p v-if="communityNotice" class="market-community-notice" :data-state="communityNotice.state" :role="communityNotice.state === 'error' ? 'alert' : 'status'">{{ tUi(communityNotice.message) }}</p>
+      <div class="market-community-actions">
+        <button class="btn-secondary" :disabled="communitySyncing || communityLoading" @click="saveCommunitySource">{{ communitySyncing ? tUi("处理中…") : tUi("保存源地址") }}</button>
+        <button class="btn-primary" :disabled="communitySyncing || communityLoading" @click="runCommunitySync"><LoaderCircle v-if="communitySyncing" :size="15" class="animate-spin" />{{ tUi("同步社区源") }}</button>
+      </div>
+    </section>
 
     <section class="market-browser" :aria-label='tUi("查找应用模板")'>
       <div class="filter-bar">
@@ -312,6 +328,61 @@ async function loadStats() {
     console.error('Failed to load stats:', err);
   } finally {
     if (requestId === statsRequestId) statsLoading.value = false;
+  }
+}
+
+// 社区源同步:读取配置只在展开面板时发起,同步是显式按钮动作。
+const communityPanelOpen = ref(false);
+const communityLoading = ref(false);
+const communitySyncing = ref(false);
+const communityNotice = ref(null);
+const communityForm = ref({ url: '', token: '' });
+async function openCommunityPanel() {
+  communityPanelOpen.value = true;
+  if (communityLoading.value || communityForm.value.url) return;
+  communityLoading.value = true;
+  try {
+    const config = await api.getCommunitySource();
+    // token 永不回显,只把地址填回表单。
+    communityForm.value = { url: config?.url || '', token: '' };
+  } catch (err) {
+    communityNotice.value = { state: 'error', message: err?.message || '读取社区源配置失败' };
+  } finally {
+    communityLoading.value = false;
+  }
+}
+async function saveCommunitySource() {
+  communitySyncing.value = true;
+  communityNotice.value = null;
+  try {
+    const payload = { url: communityForm.value.url.trim() };
+    // 留空表示保留已存凭据,避免每次保存都要重填 token。
+    if (communityForm.value.token.trim()) payload.token = communityForm.value.token.trim();
+    await api.setCommunitySource(payload);
+    communityNotice.value = { state: 'ok', message: '社区源已保存' };
+    communityForm.value.token = '';
+  } catch (err) {
+    communityNotice.value = { state: 'error', message: err?.message || '保存社区源失败' };
+  } finally {
+    communitySyncing.value = false;
+  }
+}
+async function runCommunitySync() {
+  communitySyncing.value = true;
+  communityNotice.value = null;
+  try {
+    const result = await api.syncCommunitySource();
+    const skipped = Number(result?.skipped) || 0;
+    communityNotice.value = {
+      state: 'ok',
+      message: `已同步 ${result?.synced ?? 0} 个社区模板${skipped ? `,跳过 ${skipped} 个未通过校验的条目` : ''}`,
+    };
+    await loadStats();
+    await loadTemplates();
+  } catch (err) {
+    communityNotice.value = { state: 'error', message: err?.message || '同步社区源失败' };
+  } finally {
+    communitySyncing.value = false;
   }
 }
 
@@ -662,4 +733,14 @@ onBeforeUnmount(stopPendingReads);
   .btn-deploy:hover:not(:disabled) svg { transform: none; }
   .template-card:hover { transform: none; }
 }
+.market-community-panel { @apply mb-4 p-4; }
+.market-community-head { @apply mb-2 flex items-center justify-between; }
+.market-community-head h2 { @apply text-sm font-semibold text-surface-100; }
+.market-community-hint { @apply mb-3 text-xs leading-relaxed text-surface-400; }
+.market-community-field { @apply mb-3 flex flex-col gap-1 text-xs text-surface-300; }
+.market-community-field input { @apply rounded-md border border-surface-600 bg-surface-950 px-2 py-1.5 text-surface-100 outline-none focus:border-emerald-400/40; }
+.market-community-notice { @apply mb-3 text-xs; }
+.market-community-notice[data-state=error] { @apply text-amber-200; }
+.market-community-notice[data-state=ok] { @apply text-emerald-200; }
+.market-community-actions { @apply flex justify-end gap-2; }
 </style>

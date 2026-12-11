@@ -451,6 +451,9 @@ export const api = {
   createMarketplaceTemplate: (payload) => request('/marketplace/templates/custom', { method: 'POST', body: JSON.stringify(payload) }),
   updateMarketplaceTemplate: (id, payload) => request(`/marketplace/templates/custom/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteMarketplaceTemplate: (id) => request(`/marketplace/templates/custom/${id}`, { method: 'DELETE' }),
+  getCommunitySource: () => request('/marketplace/community/source', { readOnly: true }),
+  setCommunitySource: (payload) => request('/marketplace/community/source', { method: 'PUT', body: JSON.stringify(payload) }),
+  syncCommunitySource: () => request('/marketplace/community/sync', { method: 'POST' }),
   // CMDB 统一资产中心
   getCmdbAssets: (params = {}) => request(`/cmdb/assets?${new URLSearchParams(params)}`, { cacheable: true, fresh: true }),
   deleteCmdbAsset: (id) => request(`/cmdb/assets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
