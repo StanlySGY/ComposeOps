@@ -2121,12 +2121,30 @@ pre:hover .code-copy-btn, .code-copy-btn:focus-visible { opacity: 1; }
 .agent-composer.is-editing .agent-input { border-color:rgba(148,163,184,.28); background:#1d222a; box-shadow:0 0 0 3px rgba(148,163,184,.045),0 12px 34px rgba(0,0,0,.2); }
 .agent-composer.is-editing .agent-composer-foot .agent-edit-submit { background:#dbe1e8; color:#171b21; }
 .agent-composer.is-editing .agent-composer-foot .agent-edit-submit:hover:not(:disabled) { background:#fff; }
-.agent-message.user .agent-user-actions { display:flex; justify-content:flex-end; }
-.agent-page .agent-user-edit-btn { display:inline-flex; width:auto; min-width:58px; height:27px; min-height:27px; align-items:center; justify-content:center; gap:6px; padding:0 9px; border:1px solid transparent; border-radius:999px; color:#8993a1; background:transparent; font-size:10px; }
-.agent-page .agent-user-edit-btn::after { content:'修改'; }
-.agent-page .agent-user-edit-btn:hover:not(:disabled),.agent-page .agent-user-edit-btn:focus-visible { border-color:rgba(255,255,255,.10); color:#e5eaf0; background:rgba(255,255,255,.065); }
+/* 用户消息操作栏：与 assistant 统一风格，hover 渐显 */
+.agent-message.user .agent-user-msg-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-top: 5px;
+  opacity: 0;
+  transition: opacity .18s ease;
+}
+.agent-message.user:hover .agent-user-msg-actions,
+.agent-message.user:focus-within .agent-user-msg-actions { opacity: .72; }
+.agent-message.user .agent-user-msg-actions:hover { opacity: 1; }
+.agent-message.user .agent-user-msg-actions .agent-message-action-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--text-dim, #71717a);
+}
+.agent-message.user .agent-user-msg-actions .agent-message-action-btn:hover {
+  color: var(--cyan-strong, #22d3ee);
+  background: rgba(8, 145, 178, 0.18);
+}
 @keyframes agent-edit-in { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
-@media(max-width:760px) { .agent-edit-banner { align-items:flex-start; gap:9px; padding:10px; border-radius:13px; } .agent-edit-icon { width:30px; height:30px; flex-basis:30px; } .agent-edit-cancel { min-height:34px; padding:0 9px; } .agent-page .agent-user-edit-btn { min-width:64px; min-height:36px; } }
+@media(max-width:760px) { .agent-edit-banner { align-items:flex-start; gap:9px; padding:10px; border-radius:13px; } .agent-edit-icon { width:30px; height:30px; flex-basis:30px; } .agent-edit-cancel { min-height:34px; padding:0 9px; } }
 @media(prefers-reduced-motion:reduce) { .agent-edit-banner { animation:none; } }
 
 /* ===== 回复反馈(点赞 / 点踩) ===== */
