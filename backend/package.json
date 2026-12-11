@@ -13,7 +13,7 @@
     "lint:fix": "eslint . --fix"
   },
   "dependencies": {
-    "@fastify/static": "^10.1.12",
+    "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.3.8",
     "@modelcontextprotocol/client": "2.4.0",
     "ali-oss": "^6.23.0",
