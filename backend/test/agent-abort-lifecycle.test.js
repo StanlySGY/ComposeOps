@@ -38,7 +38,7 @@ function fixture(t) {
     assert.ok(String(url).startsWith('http://abort-model.test/'));
     return new Response('data: ' + JSON.stringify({ choices: [{ delta: { content: '完成' }, finish_reason: 'stop' }], usage: { total_tokens: 10 } }) + '\n\ndata: [DONE]\n\n');
   });
-  return { agent, docker, model, context: () => ({ sessionId: createAiSession(), role: 'executor', webSearchEnabled: false }) };
+  return { agent, docker, model, context: () => ({ sessionId: createAiSession(), role: 'executor', webSearchEnabled: false, enablePlanReview: false }) };
 }
 
 test('进入 Agent 时已经中断的信号不得发送模型请求', async t => {

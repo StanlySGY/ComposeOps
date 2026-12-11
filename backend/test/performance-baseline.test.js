@@ -209,7 +209,7 @@ test('真实 Tool Loop 收到停止后取消正在执行的性能基线，取消
     return new Response('data: ' + JSON.stringify({ choices: [{ delta, finish_reason: 'tool_calls' }], usage: { total_tokens: 50 } }) + '\n\ndata: [DONE]\n\n');
   });
   const controller = new AbortController(), events = [];
-  const pending = agent.executeWithLoop('记录性能基线', { sessionId: createAiSession(), role: 'executor', hostId: 'local', webSearchEnabled: false }, event => events.push(event), controller.signal);
+  const pending = agent.executeWithLoop('记录性能基线', { sessionId: createAiSession(), role: 'executor', hostId: 'local', webSearchEnabled: false, enablePlanReview: false }, event => events.push(event), controller.signal);
   await Promise.race([started.promise, pending.then(result => { throw new Error('未进入采样就结束：' + JSON.stringify({ success: result.success, content: result.finalContent, events: events.map(event => ({ type: event.type, tool: event.tool, content: event.content })) })); })]);
   controller.abort(new Error('停止本轮基线'));
   await pending;

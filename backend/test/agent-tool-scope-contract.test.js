@@ -185,7 +185,7 @@ test('真实 Tool Loop 的审批参数与执行范围一致，显式 all 不被�
   });
   t.after(async () => { for (const job of await listJobs()) if (job.name === 'loop-global-fixture') await deleteJob(job.id); });
   const events = [];
-  const result = await loop.executeWithLoop('创建定时任务，全局检查镜像更新', { sessionId: createAiSession(), role: 'executor', hostId: 'local', projectId: project.id, containerId: 'backup-app' }, event => {
+  const result = await loop.executeWithLoop('创建定时任务，全局检查镜像更新', { sessionId: createAiSession(), role: 'executor', hostId: 'local', projectId: project.id, containerId: 'backup-app', enablePlanReview: false }, event => {
     events.push(event);
     if (event.type === 'confirmation_required') setImmediate(() => loop.approveToolCall(event.executionId, event.toolCallId, true));
   });

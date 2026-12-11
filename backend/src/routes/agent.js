@@ -268,6 +268,7 @@ function aiRateLimit(limit, windowMs = 60000) {
           sessionId: numericId,
           role: { type: 'string', maxLength: 32 },
           webSearchEnabled: { type: 'boolean' },
+          enablePlanReview: { type: 'boolean' },
           protocol: { type: 'string', enum: ['native', 'ag-ui'] },
           durable: { type: 'boolean' },
           attachedLogs: { type: 'string', maxLength: 50000 },
@@ -303,7 +304,7 @@ function aiRateLimit(limit, windowMs = 60000) {
       },
     },
   }, async (request, reply) => {
-    const { message, projectId, containerId, sessionId, role, webSearchEnabled = true, attachedLogs = '', history = [], pageContext = {}, protocol = 'native', durable = false } = request.body || {};
+    const { message, projectId, containerId, sessionId, role, webSearchEnabled = true, enablePlanReview, attachedLogs = '', history = [], pageContext = {}, protocol = 'native', durable = false } = request.body || {};
     if (!message || !String(message).trim()) {
       return reply.code(400).send({ error: 'missing_message', message: '缺少 message' });
     }
@@ -344,7 +345,7 @@ function aiRateLimit(limit, windowMs = 60000) {
     // 审批门会话键:无 sessionId 的直连流每次生成独立键,防止"本会话不再询问"
     // 授权经由共享 default 桶泄漏到其他匿名流。
     const gateKey = sessionId != null && sessionId !== '' ? String(sessionId) : `stream-${randomUUID()}`;
-    const context = { projectId, containerId, sessionId, gateKey, role, authorizationAccountId: request.principal?.id || 'admin', initiator: request.principal?.id || 'admin', webSearchEnabled, attachedLogs, history, pageContext };
+    const context = { projectId, containerId, sessionId, gateKey, role, authorizationAccountId: request.principal?.id || 'admin', initiator: request.principal?.id || 'admin', webSearchEnabled, enablePlanReview, attachedLogs, history, pageContext };
 
     const unsubscribeAuth = onAuthRevoked(() => { if (!durableExecution && getPrincipal(request)?.role !== 'admin') abortController.abort(new Error('登录或管理员权限已撤销')); });
     // 客户端断开时中断执行

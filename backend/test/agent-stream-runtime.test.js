@@ -63,7 +63,7 @@ async function request(url, body, method = 'POST') {
 async function run(sessionId, onEvent = () => {}, extra = {}, signal = AbortSignal.timeout(10000)) {
   const response = await realFetch(`${base}/api/v1/ai/agent/execute-stream`, {
     method: 'POST', headers: { cookie, 'content-type': 'application/json' },
-    body: JSON.stringify({ sessionId, message: '受控测试', ...extra }), signal,
+    body: JSON.stringify({ sessionId, message: '受控测试', enablePlanReview: false, ...extra }), signal,
   });
   assert.equal(response.status, 200);
   const events = [];
@@ -86,7 +86,7 @@ async function run(sessionId, onEvent = () => {}, extra = {}, signal = AbortSign
 async function runAgUi(sessionId, onEvent = async () => {}, signal = AbortSignal.timeout(10000)) {
   const response = await realFetch(`${base}/api/v1/ai/agent/execute-stream`, {
     method: 'POST', headers: { cookie, 'content-type': 'application/json' },
-    body: JSON.stringify({ sessionId, message: 'AG-UI 受控测试', protocol: 'ag-ui' }), signal,
+    body: JSON.stringify({ sessionId, message: 'AG-UI 受控测试', protocol: 'ag-ui', enablePlanReview: false }), signal,
   });
   assert.equal(response.status, 200);
   const events = [];

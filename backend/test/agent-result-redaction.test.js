@@ -34,7 +34,7 @@ for (const durable of [false, true]) for (const exitCode of [0, 1, null]) {
         : stream({ content: '合成检查完成' }, 'stop'));
     });
     const sessionId = createAiSession();
-    const context = { sessionId, role: 'executor', projectId: 'synthetic', containerId: 'synthetic' };
+    const context = { sessionId, role: 'executor', projectId: 'synthetic', containerId: 'synthetic', enablePlanReview: false };
     const run = durable ? createRun('合成结果脱敏', context) : null;
     if (run) {
       context.durableRunId = run.id;
@@ -83,7 +83,7 @@ test('宏步骤的完整 thoughts 只留给执行动态，不随工具结果反�
       ? stream({ tool_calls: [{ index: 0, id: 'macro-result-call', type: 'function', function: { name: 'test.noop', arguments: '{}' } }] }, 'tool_calls')
       : stream({ content: '合成检查完成' }, 'stop'));
   });
-  await agent.executeWithLoop('执行合成测试', { sessionId: createAiSession(), role: 'executor', projectId: 'synthetic', containerId: 'synthetic' }, event => events.push(event));
+  await agent.executeWithLoop('执行合成测试', { sessionId: createAiSession(), role: 'executor', projectId: 'synthetic', containerId: 'synthetic', enablePlanReview: false }, event => events.push(event));
   assert.equal(requests.length, 2);
   const modelResult = requests[1].messages.find(message => message.role === 'tool')?.content;
   assert.ok(modelResult.includes('synthetic-evidence'));

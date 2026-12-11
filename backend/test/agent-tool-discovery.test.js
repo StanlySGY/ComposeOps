@@ -46,7 +46,7 @@ test('one shared engine isolates interleaved discovery and still gates discovere
   const delta=round===1?{tool_calls:[{index:0,id:'search',function:{name:'tool.search',arguments:JSON.stringify({query:own,limit:1})}}]}:round===2?{tool_calls:[{index:0,id:'write',function:{name:own,arguments:'{}'}}]}:{content:'完成'};
   return new Response('data: '+JSON.stringify({choices:[{delta,finish_reason:round===3?'stop':'tool_calls'}],usage:{total_tokens:100}})+'\n\ndata: [DONE]\n\n');
  });
- const run=label=>agent.executeWithLoop(label,{sessionId:createAiSession(),role:'executor',webSearchEnabled:false},event=>{
+ const run=label=>agent.executeWithLoop(label,{sessionId:createAiSession(),role:'executor',webSearchEnabled:false,enablePlanReview:false},event=>{
   if(event.type==='confirmation_required'){approvals++;assert.ok(event.tool.startsWith('test.'));setImmediate(()=>agent.approveToolCall(event.executionId,event.toolCallId,true));}
  });
  const result=await Promise.all([run('GOAL_A'),run('GOAL_B')]);
@@ -66,7 +66,7 @@ test('persistent deny of tool.search prevents schema loading', { timeout:10000 }
   const delta=calls++?{content:'策略拒绝'}:{tool_calls:[{index:0,id:'search',function:{name:'tool.search',arguments:'{"query":"test.noop"}'}}]};
   return new Response('data: '+JSON.stringify({choices:[{delta,finish_reason:calls===1?'tool_calls':'stop'}],usage:{total_tokens:100}})+'\n\ndata: [DONE]\n\n');
  });
- const events=[];await agent.executeWithLoop('GOAL_DENIED',{sessionId:createAiSession(),role:'executor',webSearchEnabled:false},e=>events.push(e));
+ const events=[];await agent.executeWithLoop('GOAL_DENIED',{sessionId:createAiSession(),role:'executor',webSearchEnabled:false,enablePlanReview:false},e=>events.push(e));
  assert.ok(events.some(e=>e.type==='tool_rejected'&&e.reason==='persistent_policy_denied'));
 });
 test('discovery respects disabled network and validator role catalogues', { timeout:10000 }, async t=>{
@@ -82,11 +82,11 @@ test('discovery respects disabled network and validator role catalogues', { time
   if(round===2)assert.deepEqual(JSON.parse(body.messages.findLast(m=>m.role==='tool').content).result.matches,[]);
   return new Response('data: '+JSON.stringify({choices:[{delta,finish_reason:round===1?'tool_calls':'stop'}],usage:{total_tokens:100}})+'\n\ndata: [DONE]\n\n');
  });
- assert.equal((await agent.executeWithLoop('GOAL_OFFLINE',{sessionId:createAiSession(),role:'executor',webSearchEnabled:false},()=>{})).success,true);
+ assert.equal((await agent.executeWithLoop('GOAL_OFFLINE',{sessionId:createAiSession(),role:'executor',webSearchEnabled:false,enablePlanReview:false},()=>{})).success,true);
  // The validator already receives its entire authorized catalogue; discovery must not widen it.
  t.mock.method(globalThis,'fetch',async(_url,init)=>{
   assert.deepEqual(JSON.parse(init.body).tools.map(t=>t.function.name).sort(),['compose.ps','web.open','web.search']);
   return new Response('data: '+JSON.stringify({choices:[{delta:{content:'只读检查完成'},finish_reason:'stop'}],usage:{total_tokens:100}})+'\n\ndata: [DONE]\n\n');
  });
- assert.equal((await agent.executeWithLoop('GOAL_READONLY',{sessionId:createAiSession(),role:'validator',webSearchEnabled:true},()=>{})).success,true);
+ assert.equal((await agent.executeWithLoop('GOAL_READONLY',{sessionId:createAiSession(),role:'validator',webSearchEnabled:true,enablePlanReview:false},()=>{})).success,true);
 });

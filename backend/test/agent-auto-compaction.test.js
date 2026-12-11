@@ -24,7 +24,7 @@ for (const [threshold, shouldCompact] of [['0', false], ['100', false], ['8', tr
     const sessionId = createAiSession();
     for (let i = 0; i < 64; i++) addAiMessage(i % 2 ? 'assistant' : 'user', '合成历史 ' + i, null, sessionId);
     const events = [];
-    const result = await agent.executeWithLoop('继续核对', { sessionId, role: 'executor' }, event => events.push(event));
+    const result = await agent.executeWithLoop('继续核对', { sessionId, role: 'executor', enablePlanReview: false }, event => events.push(event));
     assert.equal(result.success, true);
     assert.equal(getAiSessionCompaction(sessionId) > 0, shouldCompact);
     assert.equal(events.some(event => event.type === 'compaction'), shouldCompact);

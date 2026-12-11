@@ -34,7 +34,7 @@ test('agent: attachedLogs 以不可信定界块注入 Prompt 且不落入会话�
     const events = [];
     const result = await agent.executeWithLoop(
       '看一下这个报错',
-      { sessionId, attachedLogs: 'ERROR boom\nINFO started' },
+      { sessionId, attachedLogs: 'ERROR boom\nINFO started', enablePlanReview: false },
       (event) => events.push(event),
     );
     assert.equal(result.finalContent, '收到');
@@ -94,7 +94,7 @@ test('agent: Tool Loop 多轮 usage 累计并逐轮落库', async () => {
   globalThis.fetch = async () => new Response(responses[callCount++], { status: 200 });
   try {
     const events = [];
-    const result = await agent.executeWithLoop('执行一个只读测试', { sessionId }, (event) => events.push(event));
+    const result = await agent.executeWithLoop('执行一个只读测试', { sessionId, enablePlanReview: false }, (event) => events.push(event));
     const done = events.find((event) => event.type === 'done');
     assert.equal(result.finalContent, '完成');
     assert.deepEqual(done.usage, { prompt_tokens: 150, completion_tokens: 15, total_tokens: 165, rounds: 2 });

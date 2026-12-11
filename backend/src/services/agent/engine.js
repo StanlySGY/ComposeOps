@@ -636,7 +636,8 @@ export class OperationsAgent {
       // Phase 2: Plan confirmation step (opt-out via context.enablePlanReview === false)
       // Generates a structured plan artifact before execution begins. Non-blocking:
       // if plan generation fails, falls through to direct execution.
-      if (context.enablePlanReview !== false && context.sessionId) {
+      // Skip when abort already triggered — no model requests after cancellation.
+      if (context.enablePlanReview !== false && context.sessionId && !context.memberScope && !abortController.signal.aborted) {
         try {
           const planPrompt = `请为以下运维任务生成执行计划(JSON格式):
 目标: ${String(context.message || '').slice(0, 500)}
