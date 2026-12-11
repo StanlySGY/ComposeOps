@@ -13,7 +13,7 @@ import { getSetting, setSetting } from '../lib/db.js';
 import { getActivityDocker } from './docker-hosts.js';
 import { scanProjects } from './scanner.js';
 import { readContainerLogs } from '../lib/docker-exec.js';
-import { getAiConfig, callOpenAI, fenceUntrusted, newFenceNonce, UNTRUSTED_GUARD } from './ai.js';
+import { getAiConfig, fenceUntrusted, newFenceNonce, UNTRUSTED_GUARD } from './ai.js';
 import { harvestSecretValues, redactSecrets } from '../lib/secret-redactor.js';
 
 const DIAGNOSIS_COOLDOWN_MS = 10 * 60 * 1000;

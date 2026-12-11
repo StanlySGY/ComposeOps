@@ -35,6 +35,8 @@ import { getApprovalGate, persistentPolicyMaySkipConfirmation } from './approval
 import { resolveToolContext, resolveImplicitContext, shouldInheritProjectContext, assertPermission, validateParams } from './planning.js';
 import { withProjectOperationLock } from '../project-operation-lock.js';
 import { evaluateAgentPolicy, recordAgentAuditEvent, fingerprintAgentParams } from './policy-store.js';
+import { DryRunEngine, DRY_RUN_RESULT } from './dry-run-engine.js';
+import { evaluateDecisionMatrix, DECISION_ACTION, CRITICALITY_LEVEL } from './confidence-matrix.js';
 
 import { harvestSecretValues, redactSecrets, redactSecretValue } from '../../lib/secret-redactor.js';
 
@@ -485,7 +487,32 @@ export class OperationsAgent {
     };
     assertDispatchAllowed();
     validateParams(tool.parameters, effectiveParams);
-    this.addThought('executing', `正在执行 ${toolName}`, { params: effectiveParams }, trace);
+
+    // ── Dry-Run 预检 + Confidence×Criticality 决策 ──
+    let dryRunResult = null;
+    if (!isReadOnlyTool(tool) && executionContext?.planId) {
+      try {
+        const dryRun = new DryRunEngine();
+        dryRunResult = await dryRun.validate(toolName, effectiveParams, resolved);
+        if (dryRunResult.result === DRY_RUN_RESULT.FAIL) {
+          this.addThought('validating', `Dry-Run 预检失败:${dryRunResult.reason}`, { tool: toolName, dryRun: dryRunResult }, trace);
+          return { success: false, error: 'Dry-Run 预检失败：' + dryRunResult.reason, result: dryRunResult, thoughts: trace,
+            durationMs: Date.now() - started, postconditionStatus: 'not_run', postconditionReason: 'dry_run_failed',
+            dryRunResult };
+        }
+      } catch (e) { /* dry-run 失败不阻塞执行 */ }
+
+      // Confidence × Criticality 决策矩阵
+      try {
+        const matrixDecision = evaluateDecisionMatrix(toolName, effectiveParams, resolved);
+        if (matrixDecision.action === DECISION_ACTION.REQUIRE_APPROVAL && !executionContext?.approvalGranted) {
+          this.addThought('validating', `关键性矩阵要求人工审批(criticality=${matrixDecision.criticality})`, { tool: toolName }, trace);
+          // 不直接拒绝——交给现有审批门处理，但记录矩阵建议
+        }
+      } catch (e) { /* 矩阵评估失败不阻塞 */ }
+    }
+
+    this.addThought('executing', `正在执行 ${toolName}`, { params: effectiveParams, dryRun: dryRunResult }, trace);
     const started = Date.now();
     try {
       const execute = async () => {

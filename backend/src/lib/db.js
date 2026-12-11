@@ -1072,6 +1072,50 @@ const MIGRATIONS = [
       database.exec('CREATE INDEX IF NOT EXISTS idx_ai_memories_tool ON ai_memories(tool_name)');
     }
   } },
+  { version: 43, name: 'Desired State 对账与 Dry-Run 预检', up(database) {
+    // --- desired_states: 声明式期望状态注册表 ---
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS desired_states (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id TEXT NOT NULL,
+        service_name TEXT NOT NULL,
+        spec_json TEXT NOT NULL DEFAULT '{}',
+        enabled INTEGER NOT NULL DEFAULT 1,
+        last_reconciled_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(project_id, service_name)
+      );
+      CREATE INDEX IF NOT EXISTS idx_desired_states_project ON desired_states(project_id);
+      CREATE INDEX IF NOT EXISTS idx_desired_states_enabled ON desired_states(enabled) WHERE enabled = 1;
+    `);
+
+    // --- reconciliation_proposals: 漂移检测与修复提案 ---
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS reconciliation_proposals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id TEXT NOT NULL,
+        service_name TEXT NOT NULL,
+        drift_type TEXT NOT NULL,
+        detail_json TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'pending',
+        resolved_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_reconciliation_proposals_project ON reconciliation_proposals(project_id);
+      CREATE INDEX IF NOT EXISTS idx_reconciliation_proposals_status ON reconciliation_proposals(status) WHERE status = 'pending';
+    `);
+
+    // --- agent_executions: dry-run 结果列 ---
+    const hasExecTable = database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_executions'").get();
+    if (hasExecTable) {
+      addColumn(database, 'agent_executions', 'dry_run_result', 'TEXT');
+      addColumn(database, 'agent_executions', 'dry_run_detail', 'TEXT');
+      addColumn(database, 'agent_executions', 'confidence_score', 'REAL');
+      addColumn(database, 'agent_executions', 'criticality_level', 'TEXT');
+    }
+  } },
 ];
 
 /** 幂等加列:列已存在时直接返回 false,不抛错。 */
