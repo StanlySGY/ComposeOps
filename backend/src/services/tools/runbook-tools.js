@@ -111,3 +111,17 @@ export function registerRunbookTools(agent) {
     });
   return agent;
 }
+
+// Phase 3: Runbook executable steps with tool binding
+// When a runbook step has "tool" and "params" fields, it can be executed
+// via the agent's tool registry instead of just being displayed as text.
+export function isExecutableStep(step) {
+  return step && typeof step === 'object' && step.tool && typeof step.tool === 'string';
+}
+
+export function formatRunbookStep(step, index) {
+  if (isExecutableStep(step)) {
+    return `步骤 ${index + 1}: [可执行] ${step.description || step.tool}\n  工具: ${step.tool}\n  参数: ${JSON.stringify(step.params || {})}`;
+  }
+  return `步骤 ${index + 1}: ${typeof step === 'string' ? step : step.description || JSON.stringify(step)}`;
+}

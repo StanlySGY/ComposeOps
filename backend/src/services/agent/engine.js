@@ -23,6 +23,7 @@ import {
   getSetting,
   listAiMemories,
   recordAiUsage,
+  upsertAiMemory,
 } from '../../lib/db.js';
 import { registerAgentTools, assessRisk, RISK_LEVELS } from '../agent-tools.js';
 import { createAgentTrace } from './telemetry.js';
@@ -262,6 +263,20 @@ function accumulateUsage(total, usage) {
 function buildDoneUsage(total, lastUsage) {
   if (!total.rounds) return lastUsage || null;
   return { ...(lastUsage || {}), ...total };
+}
+
+
+/** Classify tool execution error into categories for episodic memory. */
+function classifyToolError(errorMsg) {
+  const text = String(errorMsg || '').toLowerCase();
+  if (/timeout|超时/i.test(text)) return 'timeout';
+  if (/permission|denied|forbidden|403/i.test(text)) return 'permission';
+  if (/not found|404|不存在/i.test(text)) return 'not_found';
+  if (/conflict|409|已存在/i.test(text)) return 'conflict';
+  if (/network|econnrefused|econnreset/i.test(text)) return 'network';
+  if (/disk|space|no space/i.test(text)) return 'disk';
+  if (/memory|oom/i.test(text)) return 'memory';
+  return 'unknown';
 }
 
 export class OperationsAgent {
@@ -590,6 +605,39 @@ export class OperationsAgent {
         workerId: role,
         routing: requestedRole === 'auto' ? 'automatic' : 'manual',
       });
+
+      // Phase 2: Plan confirmation step (opt-out via context.enablePlanReview === false)
+      // Generates a structured plan artifact before execution begins. Non-blocking:
+      // if plan generation fails, falls through to direct execution.
+      if (context.enablePlanReview !== false && context.sessionId) {
+        try {
+          const planPrompt = `请为以下运维任务生成执行计划(JSON格式):
+目标: ${String(context.message || '').slice(0, 500)}
+
+输出格式: {"goal":"...","steps":[{"action":"...","tool":"...","risk":"low|medium|high"}],"risks":["..."],"rollback":"..."}
+只输出 JSON,不要其他文字。如果任务过于简单(< 2步),输出 {"skip":true}。`;
+          
+          const planResult = await callOpenAI({
+            ...getAiConfig(),
+            messages: [
+              { role: 'system', content: '你是运维计划生成器。只输出合法 JSON。' },
+              { role: 'user', content: planPrompt },
+            ],
+            stream: false,
+          });
+          
+          const planText = String(planResult.content || '').trim();
+          const jsonMatch = planText.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            const plan = JSON.parse(jsonMatch[0]);
+            if (!plan.skip && plan.steps?.length > 0) {
+              publishTrace('plan_preview', `执行计划已生成(${plan.steps.length} 步)`, { plan });
+              onEvent({ type: 'plan_preview', plan });
+            }
+          }
+        } catch { /* Plan generation failure is non-blocking — fall through to execution */ }
+      }
+
       // 会话超阈值自动压缩:活跃区消息数超过设定值(agent.auto_compact_messages,0 关闭)
       // 时,先压缩再加载历史,避免长会话无节制膨胀顶爆上下文;手动压缩入口保留在会话菜单。
       // 必须在读取 storedMessages / compactSummary 之前完成,本轮即可享受压缩后的视图。
@@ -1158,6 +1206,21 @@ export class OperationsAgent {
                 decision: result.postconditionStatus || 'not_reported',
                 reason: result.postconditionReason || '', parametersHash,
               });
+
+              // Phase 3: Reflection loop — record episodic memory for mutation tools
+              if (MUTATION_TOOLS.has(toolName) && context.sessionId) {
+                try {
+                  const outcome = result.success ? 'success' : 'failure';
+                  const errorCategory = result.success ? null : classifyToolError(result.error);
+                  upsertAiMemory(
+                    `reflection:${toolName}:${execId}`,
+                    JSON.stringify({ toolName, outcome, params: parametersHash }),
+                    'reflection',
+                    'high',
+                    { importance: 0.6, veracity: 'certain', eventType: 'episodic', occurredAt: new Date().toISOString() }
+                  );
+                } catch { /* Reflection failure must not block execution */ }
+              }
 
               const modelSafeResult = compactModelToolResult(result);
 

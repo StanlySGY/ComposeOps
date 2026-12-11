@@ -313,6 +313,85 @@ const POSTCONDITIONS = {
       },
       errorMessage: '服务启动后未检测到运行中的容器，请检查配置和日志'
     }
+,
+  {
+    toolName: 'compose.stop',
+    check: async (params, result, context) => {
+      if (!result.success) return true; // stop failed = no postcondition to verify
+      const project = context.project || await findProject(context.projectId);
+      if (!project) return true;
+      const docker = getProjectDocker(project);
+      const containerId = params.containerId;
+      if (!containerId) return true;
+      try {
+        const info = await docker.getContainer(containerId).inspect();
+        return !info.State.Running;
+      } catch { return true; } // container gone = stopped
+    },
+    errorMessage: '容器停止后仍在运行，请检查日志'
+  },
+  {
+    toolName: 'compose.pull',
+    check: async (params, result, context) => {
+      if (!result.success) return true;
+      // Verify image exists locally after pull
+      const imageRef = params.image || params.service;
+      if (!imageRef) return true;
+      try {
+        const project = context.project || await findProject(context.projectId);
+        if (!project) return true;
+        const docker = getProjectDocker(project);
+        await docker.getImage(imageRef).inspect();
+        return true;
+      } catch { return false; }
+    },
+    errorMessage: '镜像拉取后未找到本地副本，请检查镜像名称和网络连接'
+  },
+  {
+    toolName: 'cron.create',
+    check: async (params, result, context) => {
+      if (!result.success) return true;
+      const { getCronJobs } = await import('../../lib/db.js');
+      const jobs = getCronJobs();
+      return jobs.some(j => j.id === result.result?.id || j.name === params.name);
+    },
+    errorMessage: '定时任务创建后未在列表中找到，请检查配置'
+  },
+  {
+    toolName: 'cron.edit',
+    check: async (params, result, context) => {
+      if (!result.success) return true;
+      const { getCronJobs } = await import('../../lib/db.js');
+      const jobs = getCronJobs();
+      const job = jobs.find(j => j.id === params.id);
+      return !!job;
+    },
+    errorMessage: '定时任务编辑后未找到对应记录，请检查 ID'
+  },
+  {
+    toolName: 'alert.create',
+    check: async (params, result, context) => {
+      if (!result.success) return true;
+      const { getAlertEvents } = await import('../../lib/db.js');
+      try {
+        const events = getAlertEvents({ limit: 5 });
+        return events.length > 0;
+      } catch { return true; }
+    },
+    errorMessage: '告警规则创建后查询失败，请检查配置'
+  },
+  {
+    toolName: 'backup.trigger',
+    check: async (params, result, context) => {
+      if (!result.success) return true;
+      const { getVolumeBackups } = await import('../../lib/db.js');
+      try {
+        const backups = getVolumeBackups({ limit: 3 });
+        return backups.length > 0;
+      } catch { return true; }
+    },
+    errorMessage: '备份触发后未找到记录，请检查存储配置'
+  }
   ]
 };
 

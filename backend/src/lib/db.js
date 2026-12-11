@@ -1035,6 +1035,43 @@ const MIGRATIONS = [
       database.exec("CREATE INDEX IF NOT EXISTS idx_ai_memories_event ON ai_memories(event_type)");
     }
   } },
+  { version: 42, name: '自主 Agent 架构(通知队列/会话来源/情节记忆增强)', up(database) {
+    // --- ai_sessions: source tracking for system-initiated sessions ---
+    const hasAiSessions = database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ai_sessions'").get();
+    if (hasAiSessions) {
+      addColumn(database, 'ai_sessions', 'source', "TEXT NOT NULL DEFAULT 'user'");
+      addColumn(database, 'ai_sessions', 'trigger_event_id', 'INTEGER');
+      addColumn(database, 'ai_sessions', 'trigger_type', 'TEXT');
+      database.exec('CREATE INDEX IF NOT EXISTS idx_ai_sessions_source ON ai_sessions(source)');
+    }
+
+    // --- agent_notifications: persistent notification queue for system-initiated messages ---
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS agent_notifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER,
+        type TEXT NOT NULL DEFAULT 'info',
+        title TEXT NOT NULL,
+        body TEXT NOT NULL DEFAULT '',
+        metadata TEXT NOT NULL DEFAULT '{}',
+        read_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        expires_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_agent_notifications_unread ON agent_notifications(read_at) WHERE read_at IS NULL;
+      CREATE INDEX IF NOT EXISTS idx_agent_notifications_session ON agent_notifications(session_id);
+    `);
+
+    // --- ai_memories: episodic learning columns ---
+    const hasAiMemories = database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ai_memories'").get();
+    if (hasAiMemories) {
+      addColumn(database, 'ai_memories', 'outcome', 'TEXT');
+      addColumn(database, 'ai_memories', 'tool_name', 'TEXT');
+      addColumn(database, 'ai_memories', 'error_category', 'TEXT');
+      database.exec('CREATE INDEX IF NOT EXISTS idx_ai_memories_outcome ON ai_memories(outcome)');
+      database.exec('CREATE INDEX IF NOT EXISTS idx_ai_memories_tool ON ai_memories(tool_name)');
+    }
+  } },
 ];
 
 /** 幂等加列:列已存在时直接返回 false,不抛错。 */
