@@ -1015,19 +1015,25 @@ const MIGRATIONS = [
   { version: 40, name: '跨任务文件系统容量预留与核对回执', up: installStorageBudgetSchema },
   { version: 41, name: '会话系统增强(软删除/多级摘要/Fork/情节记忆)', up(database) {
     // --- ai_sessions: soft delete + multi-level summary + fork ---
-    addColumn(database, 'ai_sessions', 'archived_at', 'TEXT');
-    addColumn(database, 'ai_sessions', 'fact_archive', 'TEXT');
-    addColumn(database, 'ai_sessions', 'compact_history', 'TEXT');
-    addColumn(database, 'ai_sessions', 'parent_session_id', 'INTEGER');
-    addColumn(database, 'ai_sessions', 'fork_point_id', 'INTEGER');
-    database.exec('CREATE INDEX IF NOT EXISTS idx_ai_sessions_archived ON ai_sessions(archived_at)');
-    database.exec('CREATE INDEX IF NOT EXISTS idx_ai_sessions_parent ON ai_sessions(parent_session_id)');
+    const hasAiSessions = database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ai_sessions'").get();
+    if (hasAiSessions) {
+      addColumn(database, 'ai_sessions', 'archived_at', 'TEXT');
+      addColumn(database, 'ai_sessions', 'fact_archive', 'TEXT');
+      addColumn(database, 'ai_sessions', 'compact_history', 'TEXT');
+      addColumn(database, 'ai_sessions', 'parent_session_id', 'INTEGER');
+      addColumn(database, 'ai_sessions', 'fork_point_id', 'INTEGER');
+      database.exec('CREATE INDEX IF NOT EXISTS idx_ai_sessions_archived ON ai_sessions(archived_at)');
+      database.exec('CREATE INDEX IF NOT EXISTS idx_ai_sessions_parent ON ai_sessions(parent_session_id)');
+    }
 
     // --- ai_memories: episodic memory columns ---
-    addColumn(database, 'ai_memories', 'event_type', "TEXT NOT NULL DEFAULT 'semantic'");
-    addColumn(database, 'ai_memories', 'occurred_at', 'TEXT');
-    addColumn(database, 'ai_memories', 'related_keys', 'TEXT');
-    database.exec("CREATE INDEX IF NOT EXISTS idx_ai_memories_event ON ai_memories(event_type)");
+    const hasAiMemories = database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ai_memories'").get();
+    if (hasAiMemories) {
+      addColumn(database, 'ai_memories', 'event_type', "TEXT NOT NULL DEFAULT 'semantic'");
+      addColumn(database, 'ai_memories', 'occurred_at', 'TEXT');
+      addColumn(database, 'ai_memories', 'related_keys', 'TEXT');
+      database.exec("CREATE INDEX IF NOT EXISTS idx_ai_memories_event ON ai_memories(event_type)");
+    }
   } },
 ];
 

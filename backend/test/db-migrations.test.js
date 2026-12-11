@@ -247,7 +247,7 @@ test('v39 pins legacy archives to the node override, global setting or previous 
       INSERT INTO settings VALUES ('backup.volume_dir','/global'),('backup.volume_dir.remote','/remote'),('backup.volume_dir.local','');
       INSERT INTO volume_backups(host) VALUES ('remote'),('other'),('local');
       PRAGMA user_version=38`);
-    assert.deepEqual(migrate(database), [39, 40]);
+    assert.deepEqual(migrate(database), [39, 40, 41]);
     const paths = database.prepare('SELECT archive_dir FROM volume_backups ORDER BY id').all().map(row => row.archive_dir);
     assert.deepEqual(paths.slice(0, 2), ['/remote', '/global']);
     assert.ok(paths[2].endsWith('/backend/data/volume-backups'));
