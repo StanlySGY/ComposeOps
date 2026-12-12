@@ -143,10 +143,40 @@ export class ReconciliationEngine {
         const svc = c.Labels?.['com.docker.compose.service'];
         if (!svc) continue;
         
-        if (!state[svc]) state[svc] = { replicas: 0, running: 0, images: new Set() };
+        if (!state[svc]) state[svc] = { replicas: 0, running: 0, images: new Set(), healthIssues: [], restartCount: 0, ports: [] };
         state[svc].replicas++;
         if (c.State === 'running') state[svc].running++;
         if (c.Image) state[svc].images.add(c.Image);
+
+        // Deep inspect for running containers: health status, restart count, port bindings
+        if (c.State === 'running' && c.Id) {
+          try {
+            const info = await docker.getContainer(c.Id).inspect();
+            
+            // Health check status
+            const health = info.State?.Health?.Status;
+            if (health && health !== 'healthy') {
+              state[svc].healthIssues.push(`${c.Names[0]}: ${health}`);
+            }
+            
+            // Restart count (indicates crash loop)
+            const restarts = info.RestartCount || 0;
+            state[svc].restartCount += restarts;
+            if (restarts > 5) {
+              state[svc].healthIssues.push(`${c.Names[0]}: 重启 ${restarts} 次（疑似崩溃循环）`);
+            }
+            
+            // Port bindings for drift detection
+            const portBindings = info.HostConfig?.PortBindings || info.NetworkSettings?.Ports || {};
+            for (const [containerPort, hostBindings] of Object.entries(portBindings)) {
+              if (Array.isArray(hostBindings)) {
+                for (const binding of hostBindings) {
+                  state[svc].ports.push(`${binding.HostPort}:${containerPort}`);
+                }
+              }
+            }
+          } catch { /* inspect failure is non-fatal */ }
+        }
       }
       
       // Convert Sets to arrays for serialization
@@ -187,6 +217,27 @@ export class ReconciliationEngine {
       issues.push('服务未运行');
     }
     
+    // 检查容器健康检查结果
+    if (actual.healthIssues?.length > 0) {
+      for (const hi of actual.healthIssues) {
+        issues.push(`健康异常: ${hi}`);
+      }
+    }
+    
+    // 检查崩溃循环（重启次数过多）
+    if (actual.restartCount > 10) {
+      issues.push(`疑似崩溃循环: 累计重启 ${actual.restartCount} 次`);
+    }
+    
+    // 检查端口漂移
+    if (spec.ports && actual.ports?.length > 0) {
+      const expectedPorts = Array.isArray(spec.ports) ? spec.ports : [spec.ports];
+      for (const ep of expectedPorts) {
+        const hasPort = actual.ports.some(ap => ap.includes(String(ep)));
+        if (!hasPort) issues.push(`端口 ${ep} 未在运行容器中绑定`);
+      }
+    }
+    
     if (issues.length === 0) {
       return { type: DRIFT_TYPE.HEALTHY, service: desired.service_name };
     }
@@ -215,10 +266,139 @@ export class ReconciliationEngine {
   /**
    * 应用自动修正
    */
-  static async applyFix(drift, _docker, _project) {
-    // v1: 仅记录修正意图，实际修复由后续版本实现
-    // 避免在 reconciliation loop 中直接执行危险操作
-    console.log(`[reconciliation] Auto-fix proposed for ${drift.service}: ${drift.type}`);
+  static async applyFix(drift, docker, project) {
+    const service = drift.service;
+    const spec = drift.desiredState?.spec || {};
+    
+    console.log(`[reconciliation] Applying auto-fix for ${service}: ${drift.type}`);
+    
+    try {
+      if (drift.type === DRIFT_TYPE.MISSING) {
+        // Service missing entirely — attempt to start it via compose
+        console.log(`[reconciliation] Service ${service} is missing, attempting restart`);
+        
+        // Use dockerode to find and start stopped containers for this service
+        const containers = await docker.listContainers({
+          all: true,
+          filters: {
+            label: [
+              `com.docker.compose.project=${project.projectName}`,
+              `com.docker.compose.service=${service}`
+            ]
+          }
+        });
+        
+        const stoppedContainers = containers.filter(c => c.State !== 'running');
+        if (stoppedContainers.length > 0) {
+          for (const c of stoppedContainers) {
+            try {
+              await docker.getContainer(c.Id).start();
+              console.log(`[reconciliation] Started container ${c.Names[0]}`);
+            } catch (startErr) {
+              console.error(`[reconciliation] Failed to start ${c.Names[0]}:`, startErr.message);
+            }
+          }
+        } else {
+          // No containers exist at all — cannot auto-fix without compose config
+          console.warn(`[reconciliation] No containers found for ${service}, manual intervention required`);
+          this.saveProposal(project.projectId || drift.projectId, {
+            ...drift,
+            detail: '服务容器不存在，需要手动执行 compose up',
+          });
+        }
+        
+      } else if (drift.type === DRIFT_TYPE.DIFFERENT) {
+        const issues = drift.issues || [];
+        
+        // Handle replica deficit — scale up
+        const replicaIssue = issues.find(i => i.includes('副本不足'));
+        if (replicaIssue && spec.replicas) {
+          console.log(`[reconciliation] Scaling ${service} to ${spec.replicas} replicas`);
+          
+          // Count current running containers
+          const containers = await docker.listContainers({
+            filters: {
+              label: [
+                `com.docker.compose.project=${project.projectName}`,
+                `com.docker.compose.service=${service}`
+              ]
+            }
+          });
+          const running = containers.filter(c => c.State === 'running');
+          const deficit = spec.replicas - running.length;
+          
+          if (deficit > 0) {
+            // Start stopped containers to fill the gap
+            const stopped = containers.filter(c => c.State !== 'running').slice(0, deficit);
+            for (const c of stopped) {
+              try {
+                await docker.getContainer(c.Id).start();
+                console.log(`[reconciliation] Started ${c.Names[0]} to fill replica gap`);
+              } catch (startErr) {
+                console.error(`[reconciliation] Failed to scale up ${service}:`, startErr.message);
+              }
+            }
+          }
+        }
+        
+        // Handle image mismatch — log warning, do NOT auto-pull (too dangerous)
+        const imageIssue = issues.find(i => i.includes('镜像不匹配'));
+        if (imageIssue) {
+          console.warn(`[reconciliation] Image drift detected for ${service}, proposing manual update`);
+          this.saveProposal(project.projectId || drift.projectId, {
+            ...drift,
+            detail: `镜像版本不一致，建议执行 compose pull && compose up -d ${service}`,
+          });
+        }
+        
+        // Handle health issues — restart unhealthy containers
+        const healthIssue = issues.find(i => i.includes('健康异常'));
+        if (healthIssue) {
+          console.log(`[reconciliation] Health issue detected for ${service}, attempting container restart`);
+          
+          const containers = await docker.listContainers({
+            filters: {
+              label: [
+                `com.docker.compose.project=${project.projectName}`,
+                `com.docker.compose.service=${service}`
+              ]
+            }
+          });
+          
+          for (const c of containers) {
+            if (c.State === 'running') {
+              try {
+                const info = await docker.getContainer(c.Id).inspect();
+                const health = info.State?.Health?.Status;
+                if (health && health !== 'healthy') {
+                  await docker.getContainer(c.Id).restart({ t: 10 }); // 10s grace period
+                  console.log(`[reconciliation] Restarted unhealthy container ${c.Names[0]}`);
+                }
+              } catch { /* restart failure is non-fatal */ }
+            }
+          }
+        }
+      }
+      
+      // Record the fix attempt in audit trail
+      this.recordFixAttempt(project.projectId || drift.projectId, service, drift.type, 'applied');
+      
+    } catch (err) {
+      console.error(`[reconciliation] applyFix failed for ${service}:`, err.message);
+      this.recordFixAttempt(project.projectId || drift.projectId, service, drift.type, 'failed', err.message);
+    }
+  }
+  
+  /**
+   * Record fix attempt for audit trail
+   */
+  static recordFixAttempt(projectId, service, driftType, status, error) {
+    try {
+      db.prepare(`
+        INSERT INTO reconciliation_proposals (project_id, service_name, drift_type, detail, status, created_at)
+        VALUES (?, ?, ?, ?, ?, datetime('now'))
+      `).run(projectId, service, driftType, error || `Auto-fix ${status}`, status === 'applied' ? 'resolved' : 'pending');
+    } catch { /* table may not exist */ }
   }
   
   /**
@@ -244,6 +424,39 @@ export class ReconciliationEngine {
     } catch { /* ignore */ }
   }
   
+  /**
+   * 获取项目漂移摘要（供前端仪表盘使用）
+   */
+  static getDriftSummary(projectId) {
+    try {
+      const desiredStates = this.getDesiredStates(projectId);
+      if (desiredStates.length === 0) return { total: 0, healthy: 0, drifted: 0, lastReconciled: null };
+      
+      // Count pending proposals as proxy for current drift
+      const proposals = db.prepare(
+        "SELECT COUNT(*) as cnt FROM reconciliation_proposals WHERE project_id = ? AND status = 'pending'"
+      ).get(projectId);
+      
+      const resolved = db.prepare(
+        "SELECT COUNT(*) as cnt FROM reconciliation_proposals WHERE project_id = ? AND status = 'resolved'"
+      ).get(projectId);
+      
+      const lastReconciled = db.prepare(
+        "SELECT MAX(reconciled_at) as ts FROM desired_states WHERE project_id = ?"
+      ).get(projectId)?.ts || null;
+      
+      return {
+        total: desiredStates.length,
+        healthy: Math.max(0, desiredStates.length - (proposals?.cnt || 0)),
+        drifted: proposals?.cnt || 0,
+        resolved: resolved?.cnt || 0,
+        lastReconciled,
+      };
+    } catch {
+      return { total: 0, healthy: 0, drifted: 0, lastReconciled: null };
+    }
+  }
+
   /**
    * 获取待审批的修正建议
    */
