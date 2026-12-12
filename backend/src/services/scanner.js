@@ -10,6 +10,7 @@ const COMPOSE_PROJECT_LABEL = 'com.docker.compose.project';
 const COMPOSE_WORKDIR_LABEL = 'com.docker.compose.project.working_dir';
 const COMPOSE_CONFIG_LABEL = 'com.docker.compose.project.config_files';
 import { projectGroupMetadata } from './project-groups.js';
+import { batchUpsertFromScanner, updateDependenciesFromCompose } from './service-metadata.js';
 const OWNER_LABEL = 'myops.owner';
 const UNCATEGORIZED = 'Uncategorized';
 
@@ -310,6 +311,37 @@ async function scanProjectsUncached(activeDocker, host, signal) {
     else if (!project.workingDirReachable) project.mountState = 'directory_unreachable';
     else project.mountState = 'compose_files_unreachable';
   }
+  // Phase 1: 业务语义层 — 自动为新发现的 service 创建 metadata 条目
+  try { batchUpsertFromScanner([...projects.values()]); } catch { /* non-blocking */ }
+  // Phase 1: 解析 compose depends_on 填充 auto_discovered_deps
+  try {
+    const dependsOnMap = {};
+    for (const project of projects.values()) {
+      if (!project.id) continue;
+      // 从容器网络模式推断简单依赖：host 网络的容器可能依赖 bridge 网络的服务
+      const hostModeServices = project.containers.filter(c => c.networkMode === 'host').map(c => c.service).filter(Boolean);
+      const bridgeServices = project.containers.filter(c => c.networkMode !== 'host' && c.state === 'running').map(c => c.service).filter(Boolean);
+      if (hostModeServices.length > 0 && bridgeServices.length > 0) {
+        for (const hSvc of hostModeServices) {
+          if (!dependsOnMap[hSvc]) dependsOnMap[hSvc] = [];
+          for (const bSvc of bridgeServices) {
+            if (bSvc !== hSvc && !dependsOnMap[hSvc].includes(bSvc)) {
+              dependsOnMap[hSvc].push(bSvc);
+            }
+          }
+        }
+      }
+    }
+    if (Object.keys(dependsOnMap).length > 0) {
+      // 按 project 分组更新（这里简化处理，实际可能需要更精确的 project 映射）
+      for (const project of projects.values()) {
+        if (project.id && Object.keys(dependsOnMap).some(svc => project.containers.some(c => c.service === svc))) {
+          updateDependenciesFromCompose(project.id, dependsOnMap);
+        }
+      }
+    }
+  } catch { /* non-blocking */ }
+
   return [...projects.values()];
 }
 

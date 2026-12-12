@@ -451,6 +451,9 @@ function nodeGlyph(node) {
 function cardBorderColor(node) {
   if (props.selectedKey === node.key) return 'var(--ok)';
   if (hoverKey.value === node.key) return 'rgba(var(--ui-ink-rgb), 0.28)';
+  // Importance-based border overlay
+  if (node.importance === 'critical') return 'rgba(239,68,68,0.7)';
+  if (node.importance === 'high') return 'rgba(249,115,22,0.7)';
   return 'rgba(var(--ui-ink-rgb), 0.1)';
 }
 

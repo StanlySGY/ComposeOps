@@ -24,6 +24,8 @@ import { registerSkillTools } from './tools/skill-tools.js';
 import { registerDatabaseTools } from './tools/database-tools.js';
 import { registerUiTools } from './tools/ui-tools.js';
 import { registerRunbookTools } from './tools/runbook-tools.js';
+import { registerServiceMetadataTools } from './tools/service-metadata-tools.js';
+import { registerKnowledgeTools } from './tools/knowledge-tools.js';
 import { MACRO_TOOLS } from './agent-tool-categories.js';
 
 /**
@@ -198,5 +200,7 @@ export function registerAgentTools(agent) {
   registerDatabaseTools(agent);
   registerUiTools(agent);
   registerRunbookTools(agent);
+  registerServiceMetadataTools(agent);
+  registerKnowledgeTools(agent);
   return agent;
 }

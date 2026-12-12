@@ -241,6 +241,7 @@ export const api = {
   closeBatchReceipt: async (data) => normalizeBackgroundJob(await request('/jobs/receipts/close', { method: 'POST', body: JSON.stringify(data) })),
   closeSourceDeploymentReceipt: async (projectId, data) => normalizeBackgroundJob(await request(`/projects/${encodeURIComponent(projectId)}/source-deploy/receipt/close`, { method: 'POST', body: JSON.stringify(data) })),
   saveProjectPreference: (id, payload) => request(`/projects/${id}/preferences`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  getServiceMetadata: (projectId) => request(`/projects/${projectId}/services/metadata`),
   reviewDeployment: (projectId) => request(`/projects/${projectId}/deployment-review`, { readOnly: true, method: 'POST' }),
   getComposeFile: (projectId, fileIndex = 0, force = false, signal) => request(`/projects/${projectId}/compose?fileIndex=${fileIndex}`, { force, signal }),
   saveComposeFile: (projectId, fileIndex, content, expectedContent) =>

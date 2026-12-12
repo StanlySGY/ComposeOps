@@ -100,6 +100,7 @@
               <button role="tab" :aria-selected="inspectorTab==='dryrun'" :class="{active: inspectorTab==='dryrun'}" @click="inspectorTab='dryrun'">{{ tUi("预检") }}</button>
               <button role="tab" :aria-selected="inspectorTab==='recon'" :class="{active: inspectorTab==='recon'}" @click="inspectorTab='recon'">{{ tUi("对账") }}</button>
               <button role="tab" :aria-selected="inspectorTab==='tools'" :class="{active: inspectorTab==='tools'}" @click="inspectorTab='tools'">{{ tUi("工具库") }}</button>
+      <button role="tab" :aria-selected="inspectorTab==='context'" :class="{active: inspectorTab==='context'}" @click="inspectorTab='context'">{{ tUi("服务上下文") }}</button>
             </div>
             <div v-show="inspectorTab==='dryrun'" class="agent-inspector-tab-panel">
               <AgentDryRunPanel ref="dryRunPanelRef" :project-id="projectId || null" />
@@ -123,6 +124,9 @@
           <button class="rich-zoom-close" :title='tUi("关闭(Esc)")' :aria-label='tUi("关闭放大预览")' @click="closeZoom">×</button>
           <div class="rich-zoom-content" v-html="zoomContent"></div>
         </div>
+    <div v-show="inspectorTab==='context'" class="agent-inspector-tab-panel">
+      <ServiceContextPanel :project-id="currentProjectId" />
+    </div>
       </div>
     </teleport>
   </div>
@@ -154,6 +158,7 @@ import ConfirmDialog from '../components/common/ConfirmDialog.vue';
 import LogContextPicker from '../components/agent/LogContextPicker.vue';
 import AgentThinking from '../components/agent/AgentThinking.vue';
 import AgentDryRunPanel from '../components/agent/AgentDryRunPanel.vue';
+import ServiceContextPanel from '../components/agent/ServiceContextPanel.vue';
 import AgentReconciliationPanel from '../components/agent/AgentReconciliationPanel.vue';
 import AgentToolMetadataBrowser from '../components/agent/AgentToolMetadataBrowser.vue';
 

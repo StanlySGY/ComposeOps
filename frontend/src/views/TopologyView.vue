@@ -240,6 +240,7 @@ const graphNodes = computed(() =>
     fullLabel: svc.name,
     sub: svc.ports.length ? `端口 ${svc.ports[0]}` : svcStateLabel(svc),
     state: svcState(svc),
+      importance: svc.importance || 'normal',
   }))
 );
 

@@ -1116,6 +1116,49 @@ const MIGRATIONS = [
       addColumn(database, 'agent_executions', 'criticality_level', 'TEXT');
     }
   } },
+  { version: 44, name: '业务语义层: service_metadata 表', up(database) {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS service_metadata (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id TEXT NOT NULL,
+        service_name TEXT NOT NULL,
+        host_id TEXT DEFAULT '',
+        importance TEXT NOT NULL DEFAULT 'normal' CHECK(importance IN ('critical','high','normal','low')),
+        business_desc TEXT NOT NULL DEFAULT '',
+        owner TEXT NOT NULL DEFAULT '',
+        tags TEXT NOT NULL DEFAULT '[]',
+        auto_discovered_deps TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now')),
+        UNIQUE(project_id, service_name, host_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_svc_meta_project ON service_metadata(project_id);
+      CREATE INDEX IF NOT EXISTS idx_svc_meta_importance ON service_metadata(importance);
+    `);
+  } },
+  { version: 45, name: '程序性记忆: operational_knowledge 表', up(database) {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS operational_knowledge (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        pattern_key TEXT NOT NULL UNIQUE,
+        problem_type TEXT NOT NULL,
+        symptom_keywords TEXT NOT NULL DEFAULT '[]',
+        diagnosis_steps TEXT NOT NULL DEFAULT '[]',
+        fix_actions TEXT NOT NULL DEFAULT '[]',
+        verification_method TEXT NOT NULL DEFAULT '',
+        success_count INTEGER NOT NULL DEFAULT 0,
+        failure_count INTEGER NOT NULL DEFAULT 0,
+        avg_resolution_ms INTEGER,
+        source_session_ids TEXT NOT NULL DEFAULT '[]',
+        scope TEXT NOT NULL DEFAULT 'global',
+        scope_id TEXT DEFAULT '',
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_opk_pattern ON operational_knowledge(pattern_key);
+      CREATE INDEX IF NOT EXISTS idx_opk_type ON operational_knowledge(problem_type);
+    `);
+  } },
 ];
 
 /** 幂等加列:列已存在时直接返回 false,不抛错。 */

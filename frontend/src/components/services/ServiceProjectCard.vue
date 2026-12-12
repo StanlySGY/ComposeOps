@@ -587,4 +587,20 @@ a.container-action:hover { border-color: var(--line-subtle); background: var(--p
   .container-action-scope { font-size: 8px; }
   .project-detail-footer { flex-direction: column; gap: 8px; }
 }
+
+.importance-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 12px;
+  margin-left: 4px;
+  cursor: help;
+}
+.importance-critical { background: rgba(239,68,68,0.2); }
+.importance-high { background: rgba(249,115,22,0.2); }
+.importance-normal { background: rgba(34,197,94,0.2); }
+.importance-low { background: rgba(156,163,175,0.2); }
 </style>
