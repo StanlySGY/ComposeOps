@@ -10,7 +10,7 @@ const COMPOSE_PROJECT_LABEL = 'com.docker.compose.project';
 const COMPOSE_WORKDIR_LABEL = 'com.docker.compose.project.working_dir';
 const COMPOSE_CONFIG_LABEL = 'com.docker.compose.project.config_files';
 import { projectGroupMetadata } from './project-groups.js';
-import { batchUpsertFromScanner, updateDependenciesFromCompose } from './service-metadata.js';
+import { batchUpsertFromScanner, updateDependenciesFromCompose, batchLearnFromScan } from './service-metadata.js';
 const OWNER_LABEL = 'myops.owner';
 const UNCATEGORIZED = 'Uncategorized';
 
@@ -312,7 +312,9 @@ async function scanProjectsUncached(activeDocker, host, signal) {
     else project.mountState = 'compose_files_unreachable';
   }
   // Phase 1: 业务语义层 — 自动为新发现的 service 创建 metadata 条目
+  // Phase 1-3: AI学习闭环 — 自动为新发现的 service 创建 metadata + 从观察中学习
   try { batchUpsertFromScanner([...projects.values()]); } catch { /* non-blocking */ }
+  try { batchLearnFromScan([...projects.values()]); } catch { /* non-blocking */ }
   // Phase 1: 解析 compose depends_on 填充 auto_discovered_deps
   try {
     const dependsOnMap = {};

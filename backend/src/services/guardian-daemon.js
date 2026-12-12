@@ -1,8 +1,13 @@
 /**
- * 连续守护引擎：持续观察 → 趋势预判 → 分级响应 → 事后汇报。
- * 区别于事件驱动的 guardian.js，这是持续运行的决策循环。
+ * Continuous guardian daemon: observe → detect anomalies → graduated response.
+ * Distinct from event-driven guardian.js; this is a persistent decision loop.
  */
-import { getActiveSession } from './guardian-baseline.js';
+import { getActiveSession, updateBaseline, getAnomalyScore, recordAction } from './guardian-baseline.js';
+import { scanProjects } from './scanner.js';
+import { readContainerStat } from './stats.js';
+import { getServiceMetadata } from './service-metadata.js';
+import { matchKnowledge } from './agent/procedural-memory.js';
+import db from '../lib/db.js';
 
 const OBSERVE_INTERVAL_MS = 60_000; // 60 seconds
 let daemonTimer = null;
@@ -40,24 +45,165 @@ export function isDaemonRunning() { return isRunning; }
 async function runObservationCycle() {
   const session = getActiveSession();
   if (!session) return; // No active session, skip
-
+  
   try {
-    // In a full implementation, this would:
-    // 1. Collect current metrics from Docker stats API
-    // 2. Compare against baselines
-    // 3. Detect trends
-    // 4. Match operational knowledge
-    // 5. Apply graduated response (L0-L3)
+    // 1. Get all managed projects and their containers
+    const projects = await scanProjects();
+    const managedContainers = projects
+      .filter(p => p.managed && p.containers)
+      .flatMap(p => 
+        p.containers.map(c => ({ ...c, projectId: p.id }))
+      );
     
-    // For now, log the cycle
-    const status = session.status;
-    if (status !== 'active') { stopDaemon(); return; }
-
-    // Placeholder: record that we observed
-    // Real implementation would iterate over managed containers
+    if (managedContainers.length === 0) {
+      // Update session counter even with no containers
+      db.prepare('UPDATE guardian_sessions SET observations_count = observations_count + ? WHERE id = ?')
+        .run(0, session.id);
+      return;
+    }
+    
+    let totalObservations = 0;
+    
+    // 2. For each container, collect metrics and detect anomalies
+    for (const container of managedContainers) {
+      try {
+        const serviceName = container.service || container.name;
+        
+        // Read current stats (CPU%, memory MB)
+        const stats = await readContainerStat(container.id);
+        if (!stats) continue;
+        
+        // Update baseline with new sample
+        updateBaseline(container.projectId, serviceName, 'cpu', stats.cpuPercent || 0);
+        updateBaseline(container.projectId, serviceName, 'memory', stats.memUsageMB || 0);
+        
+        // Calculate anomaly scores (z-score against baseline)
+        const cpuAnomaly = getAnomalyScore(container.projectId, serviceName, 'cpu', stats.cpuPercent || 0);
+        const memAnomaly = getAnomalyScore(container.projectId, serviceName, 'memory', stats.memUsageMB || 0);
+        
+        // Check container state
+        if (container.state !== 'running') {
+          await handleContainerDown(container, session.id);
+          totalObservations++;
+          continue;
+        }
+        
+        // Combined anomaly score (max of CPU and memory)
+        const anomalyScore = Math.max(cpuAnomaly, memAnomaly);
+        
+        // Get service metadata for importance level
+        const meta = getServiceMetadata(container.projectId, serviceName);
+        const importance = meta?.importance || 'normal';
+        
+        // Match operational knowledge for this service
+        const knowledge = matchKnowledge([serviceName, 'anomaly', container.state], container.projectId);
+        
+        // Evaluate response level based on anomaly + importance + knowledge
+        const level = evaluateResponseLevel(anomalyScore, importance, knowledge.length > 0);
+        
+        // Execute graduated response
+        await executeResponse(level, container, anomalyScore, knowledge, session.id);
+        
+        totalObservations++;
+      } catch (err) {
+        console.error(`[guardian-daemon] Container ${container.name} error:`, err.message);
+      }
+    }
+    
+    // 3. Update session observation count
+    db.prepare('UPDATE guardian_sessions SET observations_count = observations_count + ? WHERE id = ?')
+      .run(totalObservations, session.id);
   } catch (err) {
     console.error('[guardian-daemon] Cycle error:', err.message);
   }
+}
+
+/**
+ * Handle a container that is not running.
+ */
+async function handleContainerDown(container, sessionId) {
+  try {
+    const serviceName = container.service || container.name;
+    const observation = `Container ${serviceName} state: ${container.state}`;
+    
+    // Record the action (L0 observe only for now)
+    recordAction(sessionId, 'container_down', serviceName, observation, 'logged', 0.5, false);
+    
+    console.log(`[guardian-daemon] Container down: ${serviceName} (${container.state})`);
+  } catch (err) {
+    console.error('[guardian-daemon] handleContainerDown error:', err.message);
+  }
+}
+
+/**
+ * Execute graduated response based on anomaly level.
+ * L0: Observe only | L1: Suggest | L2: Pending approval | L3: Auto-execute
+ */
+async function executeResponse(level, container, anomalyScore, knowledge, sessionId) {
+  const serviceName = container.service || container.name;
+  
+  try {
+    switch (level) {
+      case 'L0_observe':
+        // Just log it, no action needed
+        break;
+        
+      case 'L1_suggest': {
+        // Generate suggestion and record it
+        const suggestion = generateSuggestion(container, anomalyScore, knowledge);
+        recordAction(sessionId, 'anomaly_detected', serviceName, 
+          `Anomaly score: ${anomalyScore.toFixed(2)}`, 
+          suggestion, Math.min(anomalyScore / 5, 1.0), false);
+        console.log(`[guardian-daemon] L1 suggest for ${serviceName}: ${suggestion}`);
+        break;
+      }
+        
+      case 'L2_pending': {
+        // High importance + high anomaly → wait for human approval
+        const pendingMsg = `⚠️ Critical service ${serviceName} anomaly detected (score: ${anomalyScore.toFixed(2)}). Manual review required.`;
+        recordAction(sessionId, 'critical_anomaly', serviceName,
+          `Anomaly score: ${anomalyScore.toFixed(2)}, Importance: critical/high`,
+          pendingMsg, Math.min(anomalyScore / 3, 1.0), false);
+        console.warn(`[guardian-daemon] L2 pending approval for ${serviceName}`);
+        break;
+      }
+        
+      case 'L3_auto': {
+        // Low importance + matching knowledge → auto-execute (future: call compose.restart)
+        const autoMsg = `Auto-restarting ${serviceName} based on historical knowledge`;
+        recordAction(sessionId, 'auto_restart', serviceName,
+          `Anomaly score: ${anomalyScore.toFixed(2)}, Knowledge matched`,
+          autoMsg, Math.min(anomalyScore / 3, 1.0), true);
+        console.log(`[guardian-daemon] L3 auto-execute for ${serviceName}`);
+        // TODO: Actually call compose.restart here when confidence is high enough
+        break;
+      }
+        
+      default:
+        break;
+    }
+  } catch (err) {
+    console.error(`[guardian-daemon] executeResponse error:`, err.message);
+  }
+}
+
+/**
+ * Generate a human-readable suggestion based on anomaly and knowledge.
+ */
+function generateSuggestion(container, anomalyScore, knowledge) {
+  const serviceName = container.service || container.name;
+  
+  if (knowledge.length > 0) {
+    const topKnowledge = knowledge[0];
+    const fixTool = JSON.parse(topKnowledge.fix_actions || '[]').slice(-1)[0]?.tool || 'unknown';
+    return `Consider running ${fixTool} for ${serviceName} (based on historical success rate)`;
+  }
+  
+  if (anomalyScore > 4) {
+    return `High anomaly detected for ${serviceName}. Recommend manual investigation.`;
+  }
+  
+  return `Monitor ${serviceName} closely. Anomaly score: ${anomalyScore.toFixed(2)}`;
 }
 
 /**

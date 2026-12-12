@@ -42,7 +42,7 @@ import { ReconciliationEngine } from './reconciliation-engine.js';
 
 import { harvestSecretValues, redactSecrets, redactSecretValue } from '../../lib/secret-redactor.js';
 import { listServiceMetadata, getDependencyGraph } from '../service-metadata.js';
-import { extractKnowledge, matchKnowledge } from './procedural-memory.js';
+import { extractKnowledge, matchKnowledge, recordOperationSequence } from './procedural-memory.js';
 import { LOOP_SYSTEM_PROMPT } from './system-prompt.js';
 import { AGENT_ROLES, resolveAgentRole, roleAllowed } from './role-router.js';
 import { selectAgentTools } from './intent-filter.js';
@@ -1125,6 +1125,8 @@ export class OperationsAgent {
                 emitDataEvent({ ...change, type: 'data_changed' });
               }
               // 程序性记忆：从工具执行中提取运维知识
+              // Phase 1-3: AI学习闭环 — 记录操作序列 + 提取知识 + 更新置信度
+              try { recordOperationSequence({ toolName, params: effectiveParams, result, success: result.success, sessionId: context.sessionId, projectId: effectiveParams.projectId || context.projectId }); } catch { /* non-blocking */ }
               try { extractKnowledge({ toolName, params: effectiveParams, result, success: result.success, sessionId: context.sessionId, projectId: effectiveParams.projectId || context.projectId }); } catch { /* non-blocking */ }
               publishTrace('tool_executed', `${toolName} 执行完成`, { success: result.success });
 

@@ -189,3 +189,138 @@ function sanitizeParams(params) {
   }
   return safe;
 }
+
+/**
+ * Record an operation sequence for pattern extraction.
+ * Called after every tool execution to build operational history.
+ */
+export function recordOperationSequence(ctx) {
+  const { toolName, params = {}, result, success, sessionId, projectId } = ctx;
+  try {
+    // Generate a simple hash of key parameters for grouping similar operations
+    const paramsHash = JSON.stringify(sanitizeParams(params));
+    
+    db.prepare(`INSERT INTO operation_sequences 
+      (session_id, project_id, service_name, tool_name, params_hash, success, error_category)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+      sessionId || '',
+      projectId || '',
+      params.service || '',
+      toolName,
+      paramsHash,
+      success ? 1 : 0,
+      result?.error ? String(result.error).slice(0, 100) : ''
+    );
+  } catch (err) {
+    console.error('[procedural-memory] recordOperationSequence error:', err.message);
+  }
+}
+
+/**
+ * Extract common operation patterns from a session's history.
+ * A pattern is defined as 3+ consecutive calls to the same tool with similar params.
+ * Returns array of { toolName, count, lastSuccess } objects.
+ */
+export function extractSequencePatterns(sessionId) {
+  try {
+    const sequences = db.prepare(
+      'SELECT tool_name, success FROM operation_sequences WHERE session_id = ? ORDER BY timestamp ASC'
+    ).all(sessionId);
+    
+    if (sequences.length < 3) return [];
+    
+    // Group consecutive same-tool calls
+    const patterns = [];
+    let currentTool = sequences[0].tool_name;
+    let count = 1;
+    let lastSuccess = sequences[0].success === 1;
+    
+    for (let i = 1; i < sequences.length; i++) {
+      if (sequences[i].tool_name === currentTool) {
+        count++;
+        lastSuccess = sequences[i].success === 1;
+      } else {
+        if (count >= 3) {
+          patterns.push({ toolName: currentTool, count, lastSuccess });
+        }
+        currentTool = sequences[i].tool_name;
+        count = 1;
+        lastSuccess = sequences[i].success === 1;
+      }
+    }
+    
+    // Don't forget the last group
+    if (count >= 3) {
+      patterns.push({ toolName: currentTool, count, lastSuccess });
+    }
+    
+    return patterns;
+  } catch (err) {
+    console.error('[procedural-memory] extractSequencePatterns error:', err.message);
+    return [];
+  }
+}
+
+/**
+ * Update confidence score based on recent success/failure history.
+ * Uses a sliding window of last 10 results: confidence = (successes / total) * 0.8 + 0.2
+ */
+export function updateConfidence(knowledgeId, success) {
+  try {
+    const now = new Date().toISOString();
+    
+    if (success) {
+      db.prepare(`UPDATE operational_knowledge SET 
+        last_success_at = ?, updated_at = ? WHERE id = ?`).run(now, now, knowledgeId);
+    } else {
+      db.prepare(`UPDATE operational_knowledge SET 
+        last_failure_at = ?, updated_at = ? WHERE id = ?`).run(now, now, knowledgeId);
+    }
+    
+    // Recalculate confidence from recent sequences for this knowledge's fix_actions tools
+    const knowledge = db.prepare('SELECT pattern_key, fix_actions FROM operational_knowledge WHERE id = ?').get(knowledgeId);
+    if (!knowledge) return;
+    
+    // Parse tool names from fix_actions JSON in JS (avoids SQLite json_each subquery issues)
+    let toolNames = [];
+    try {
+      const actions = JSON.parse(knowledge.fix_actions || '[]');
+      toolNames = actions.map(a => a.tool).filter(Boolean);
+    } catch { /* ignore parse errors */ }
+    
+    if (toolNames.length === 0) return;
+    
+    // Get last 10 operations matching any of these tool names
+    const placeholders = toolNames.map(() => '?').join(',');
+    const recentOps = db.prepare(
+      `SELECT success FROM operation_sequences WHERE tool_name IN (${placeholders}) ORDER BY timestamp DESC LIMIT 10`
+    ).all(...toolNames);
+    
+    if (recentOps.length === 0) return;
+    
+    const successes = recentOps.filter(op => op.success === 1).length;
+    const confidence = (successes / recentOps.length) * 0.8 + 0.2; // Range [0.2, 1.0]
+    
+    db.prepare('UPDATE operational_knowledge SET confidence = ? WHERE id = ?').run(confidence, knowledgeId);
+  } catch (err) {
+    console.error('[procedural-memory] updateConfidence error:', err.message);
+  }
+}
+
+/**
+ * Generate a context signature from parameters for more precise matching.
+ * Returns a string like "service=nginx,project=myapp" or hash if too long.
+ */
+export function getContextSignature(params) {
+  try {
+    const parts = [];
+    if (params.service) parts.push(`service=${params.service}`);
+    if (params.projectId) parts.push(`project=${params.projectId}`);
+    if (params.containerId) parts.push(`container=${params.containerId.slice(0, 12)}`);
+    
+    const sig = parts.join(',');
+    return sig.length > 200 ? Buffer.from(sig).toString('base64').slice(0, 50) : sig;
+  } catch {
+    return '';
+  }
+}

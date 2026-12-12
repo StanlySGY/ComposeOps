@@ -185,3 +185,137 @@ export function updateDependenciesFromCompose(projectId, dependsOnMap) {
       .run(JSON.stringify(newDeps), new Date().toISOString(), meta.id);
   }
 }
+
+/**
+ * Learn from container observation and update service metadata.
+ * Called by guardian-daemon or scanner to auto-adjust importance/tags based on runtime behavior.
+ */
+export function learnFromObservation(projectId, serviceName, observation) {
+  try {
+    const meta = getServiceMetadata(projectId, serviceName);
+    if (!meta) return; // Service not yet in metadata table
+    
+    let updated = false;
+    const updates = {};
+    
+    // Frequent restarts → increase importance
+    if (observation.restartCount && observation.restartCount >= 5) {
+      const currentImportance = meta.importance || 'normal';
+      const priorityOrder = ['low', 'normal', 'high', 'critical'];
+      const currentIndex = priorityOrder.indexOf(currentImportance);
+      if (currentIndex < priorityOrder.length - 1) {
+        updates.importance = priorityOrder[currentIndex + 1];
+        updated = true;
+      }
+    }
+    
+    // Long-term unhealthy → add 'unstable' tag
+    if (observation.healthStatus === 'unhealthy' && observation.durationMinutes > 30) {
+      const tags = JSON.parse(meta.tags || '[]');
+      if (!tags.includes('unstable')) {
+        tags.push('unstable');
+        updates.tags = JSON.stringify(tags);
+        updated = true;
+      }
+    }
+    
+    // OOM killed → suggest memory limit increase (stored as tag for now)
+    if (observation.oomKilled && observation.oomCount >= 2) {
+      const tags = JSON.parse(meta.tags || '[]');
+      if (!tags.includes('memory_pressure')) {
+        tags.push('memory_pressure');
+        updates.tags = JSON.stringify(tags);
+        updated = true;
+      }
+    }
+    
+    // High Agent operation frequency → mark as active
+    if (observation.agentOperationCount && observation.agentOperationCount >= 10) {
+      const tags = JSON.parse(meta.tags || '[]');
+      if (!tags.includes('frequently_managed')) {
+        tags.push('frequently_managed');
+        updated = true;
+      }
+    }
+    
+    if (updated) {
+      db.prepare(`UPDATE service_metadata SET 
+        importance = COALESCE(?, importance),
+        tags = COALESCE(?, tags),
+        updated_at = datetime('now')
+        WHERE id = ?`).run(updates.importance || null, updates.tags || null, meta.id);
+    }
+  } catch (err) {
+    console.error('[service-metadata] learnFromObservation error:', err.message);
+  }
+}
+
+/**
+ * Batch learn from scanner results. Called after batchUpsertFromScanner.
+ * For each container, infer basic observations and update metadata.
+ */
+export function batchLearnFromScan(projects) {
+  let learned = 0;
+  for (const project of projects) {
+    if (!project.id || !project.containers) continue;
+    
+    for (const container of project.containers) {
+      const svcName = container.service || '';
+      if (!svcName) continue;
+      
+      // Infer simple observations from scanner data
+      const observation = {};
+      
+      // Check restart count from Docker inspect (if available)
+      if (container.restartCount !== undefined) {
+        observation.restartCount = container.restartCount;
+      }
+      
+      // Health status
+      if (container.health) {
+        observation.healthStatus = container.health;
+      }
+      
+      // Only learn if we have meaningful data
+      if (Object.keys(observation).length > 0) {
+        learnFromObservation(project.id, svcName, observation);
+        learned++;
+      }
+    }
+  }
+  return { scanned: projects.length, learned };
+}
+
+/**
+ * Get operational statistics for a service (restart count, error rate, etc.).
+ * Returns aggregated data from operation_sequences table.
+ */
+export function getOperationalStats(projectId, serviceName) {
+  try {
+    const stats = db.prepare(`
+      SELECT 
+        COUNT(*) as totalOperations,
+        SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as successfulOps,
+        SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) as failedOps,
+        MAX(timestamp) as lastOperationAt
+      FROM operation_sequences
+      WHERE project_id = ? AND service_name = ?
+    `).get(projectId, serviceName);
+    
+    if (!stats || stats.totalOperations === 0) {
+      return { totalOperations: 0, successRate: 0, lastOperationAt: null };
+    }
+    
+    const successRate = stats.successfulOps / stats.totalOperations;
+    return {
+      totalOperations: stats.totalOperations,
+      successfulOps: stats.successfulOps,
+      failedOps: stats.failedOps,
+      successRate: Math.round(successRate * 100) / 100, // Round to 2 decimals
+      lastOperationAt: stats.lastOperationAt,
+    };
+  } catch (err) {
+    console.error('[service-metadata] getOperationalStats error:', err.message);
+    return { totalOperations: 0, successRate: 0, lastOperationAt: null };
+  }
+}

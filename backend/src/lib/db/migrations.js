@@ -1020,6 +1020,31 @@ const MIGRATIONS = [
       );
     `);
   } },
+  { version: 47, name: 'AI学习闭环: 知识质量反馈 + 操作序列记录', up(database) {
+    // operational_knowledge 新增置信度相关列
+    addColumn(database, 'operational_knowledge', 'confidence', 'REAL DEFAULT 0.5');
+    addColumn(database, 'operational_knowledge', 'last_success_at', 'TEXT');
+    addColumn(database, 'operational_knowledge', 'last_failure_at', 'TEXT');
+    addColumn(database, 'operational_knowledge', 'context_signature', "TEXT DEFAULT ''");
+    addColumn(database, 'operational_knowledge', 'sequence_pattern', "TEXT DEFAULT '[]'");
+    
+    // 新表：操作序列记录（用于模式提取）
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS operation_sequences (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL,
+        project_id TEXT DEFAULT '',
+        service_name TEXT DEFAULT '',
+        tool_name TEXT NOT NULL,
+        params_hash TEXT NOT NULL DEFAULT '',
+        success INTEGER NOT NULL,
+        error_category TEXT DEFAULT '',
+        timestamp TEXT DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_opseq_session ON operation_sequences(session_id);
+      CREATE INDEX IF NOT EXISTS idx_opseq_tool ON operation_sequences(tool_name);
+    `);
+  } },
 ];
 
 /** 幂等加列:列已存在时直接返回 false,不抛错。 */
