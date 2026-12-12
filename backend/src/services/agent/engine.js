@@ -41,7 +41,7 @@ import { ModelRouter } from './model-router.js';
 import { ReconciliationEngine } from './reconciliation-engine.js';
 
 import { harvestSecretValues, redactSecrets, redactSecretValue } from '../../lib/secret-redactor.js';
-import { listServiceMetadata, getDependencyGraph } from '../service-metadata.js';
+import { listServiceMetadata, getDependencyGraph, getOperationalStats } from '../service-metadata.js';
 import { extractKnowledge, matchKnowledge, recordOperationSequence } from './procedural-memory.js';
 import { LOOP_SYSTEM_PROMPT } from './system-prompt.js';
 import { AGENT_ROLES, resolveAgentRole, roleAllowed } from './role-router.js';
@@ -544,6 +544,20 @@ export class OperationsAgent {
             let hint = `\n<service-context>\n当前项目服务清单:\n${lines.join('\n')}`;
             if (criticalServices.length > 0) {
               hint += `\n注意: critical/high 服务操作前必须确认影响范围。`;
+            }
+            // Inject operational stats for each service
+            const statsLines = [];
+            for (const m of svcMetas.slice(0, 8)) {
+              try {
+                const os = getOperationalStats(context.projectId, m.service_name);
+                if (os.totalOperations > 0) {
+                  const rate = Math.round(os.successRate * 100);
+                  statsLines.push(`- ${m.service_name}: ${os.totalOperations}次操作, 成功率${rate}%`);
+                }
+              } catch { /* skip individual service stats failure */ }
+            }
+            if (statsLines.length > 0) {
+              hint += `\n运营统计(近期):\n${statsLines.join('\n')}`;
             }
             hint += `\n</service-context>`;
             serviceContextHint = hint;

@@ -75,6 +75,8 @@ export function extractKnowledge(ctx) {
         JSON.stringify(sessionId ? [sessionId] : [])
       );
     }
+    // Update confidence based on this operation's result
+    try { const row = db.prepare('SELECT id FROM operational_knowledge WHERE pattern_key = ?').get(patternKey); if (row) updateConfidence(row.id, success); } catch { /* non-blocking */ }
   } catch (err) {
     console.error('[procedural-memory] extractKnowledge error:', err.message);
   }
@@ -101,10 +103,13 @@ export function matchKnowledge(symptoms = [], projectId = '') {
         let scopeBonus = 0;
         if (k.scope === 'global') scopeBonus = 0.1;
         else if (k.scope === 'project' && k.scope_id === projectId) scopeBonus = 0.2;
-        return { ...k, _matchCount: matchCount, _successRate: successRate + scopeBonus };
+        const confidenceWeight = k.confidence != null ? k.confidence : 0.5;
+        // Combined score: match count * 0.3 + success rate * 0.4 + confidence * 0.2 + scope bonus
+        const combinedScore = (matchCount > 0 ? 0.3 : 0) + successRate * 0.4 + confidenceWeight * 0.2 + scopeBonus;
+        return { ...k, _matchCount: matchCount, _successRate: successRate, _confidence: confidenceWeight, _combinedScore: combinedScore };
       })
-      .filter(k => k._matchCount > 0 || k._successRate > 0.7)
-      .sort((a, b) => b._successRate - a._successRate || b._matchCount - a._matchCount)
+      .filter(k => k._matchCount > 0 || k._combinedScore > 0.5)
+      .sort((a, b) => b._combinedScore - a._combinedScore || b._matchCount - a._matchCount)
       .slice(0, 5);
   } catch (err) {
     console.error('[procedural-memory] matchKnowledge error:', err.message);
