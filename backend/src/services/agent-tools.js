@@ -26,6 +26,7 @@ import { registerUiTools } from './tools/ui-tools.js';
 import { registerRunbookTools } from './tools/runbook-tools.js';
 import { registerServiceMetadataTools } from './tools/service-metadata-tools.js';
 import { registerKnowledgeTools } from './tools/knowledge-tools.js';
+import { registerGuardianTools } from './tools/guardian-tools.js';
 import { MACRO_TOOLS } from './agent-tool-categories.js';
 
 /**
@@ -201,6 +202,7 @@ export function registerAgentTools(agent) {
   registerUiTools(agent);
   registerRunbookTools(agent);
   registerServiceMetadataTools(agent);
-  registerKnowledgeTools(agent);
+  registerKnowledgeTools(agent)
+    registerGuardianTools(agent);
   return agent;
 }

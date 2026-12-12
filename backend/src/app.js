@@ -48,6 +48,7 @@ import platformMonitorRoutes from './routes/platform-monitor.js';
 import telemetryRoutes from './routes/telemetry.js';
 import serviceMetadataRoutes from './routes/service-metadata.js';
 import knowledgeRoutes from './routes/knowledge.js';
+import guardianRoutes from './routes/guardian.js';
 import { stopPlatformMonitor } from './services/sre-platform.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -187,6 +188,7 @@ export async function buildApp({ logger = { level: process.env.LOG_LEVEL || 'inf
       await api.register(sreRoutes, { prefix: '/sre' });
       await api.register(serviceMetadataRoutes, {});
       await api.register(knowledgeRoutes, {});
+      await api.register(guardianRoutes, {});
       await api.register(stateHistoryRoutes, { prefix: '/state' });
     },
     { prefix: '/api/v1' }

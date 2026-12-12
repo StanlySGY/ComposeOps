@@ -168,7 +168,7 @@ test('db-migrations: 已应用版本跳过,重放返回空数组', () => {
   db.exec('CREATE TABLE event_records(id INTEGER PRIMARY KEY, source TEXT, status TEXT, created_at TEXT)');
   db.pragma('user_version = 9');
   const applied = runMigrations(db);
-  assert.deepEqual(applied, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]);
+  assert.deepEqual(applied, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46]);
   assert.ok(db.pragma('user_version', { simple: true }) >= 42);
   // v10 未越界:compacted_before_id 只在 v10 加过一次
   assert.ok(db.prepare('PRAGMA table_info(ai_sessions)').all().filter((c) => c.name === 'compacted_before_id').length === 1);
@@ -215,7 +215,7 @@ test('v33→34 保留既有项目权限、备注和运行意图，删组仅解�
     database.pragma('foreign_keys = ON');
     database.exec("CREATE TABLE project_preferences(project_id TEXT PRIMARY KEY, managed INTEGER, mount_enabled INTEGER, favorite INTEGER, note TEXT, operational_intent TEXT); INSERT INTO project_preferences VALUES('existing',1,1,1,'备注','maintenance'); PRAGMA user_version=33");
     database.exec('CREATE TABLE event_records(id INTEGER PRIMARY KEY, source TEXT, status TEXT, created_at TEXT)');
-    assert.deepEqual(runMigrations(database), [34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]);
+    assert.deepEqual(runMigrations(database), [34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46]);
     const before = database.prepare('SELECT * FROM project_preferences').get();
     assert.equal(before.managed, 1); assert.equal(before.mount_enabled, 1); assert.equal(before.favorite, 1);
     assert.equal(before.note, '备注'); assert.equal(before.operational_intent, 'maintenance');
@@ -232,7 +232,7 @@ test('v37→38 adds review metadata without rewriting or removing historical evi
   try {
     database.exec("CREATE TABLE event_records(id INTEGER PRIMARY KEY, source TEXT, status TEXT, created_at TEXT); INSERT INTO event_records VALUES(1,'legacy','open','2026-11-17'); PRAGMA user_version=37");
     const before=database.prepare('SELECT * FROM event_records').all();
-    assert.deepEqual(runMigrations(database),[38,39,40,41,42,43,44,45]);
+    assert.deepEqual(runMigrations(database),[38,39,40,41,42,43,44,45,46]);
     assert.deepEqual(database.prepare('SELECT * FROM event_records').all(),before);
     for(const table of ['event_dispositions','event_disposition_history','task_review_notes']) assert.ok(database.prepare("SELECT 1 FROM sqlite_master WHERE name=? AND type='table'").get(table));
     assert.deepEqual(runMigrations(database),[]);
@@ -247,7 +247,7 @@ test('v39 pins legacy archives to the node override, global setting or previous 
       INSERT INTO settings VALUES ('backup.volume_dir','/global'),('backup.volume_dir.remote','/remote'),('backup.volume_dir.local','');
       INSERT INTO volume_backups(host) VALUES ('remote'),('other'),('local');
       PRAGMA user_version=38`);
-    assert.deepEqual(migrate(database), [39, 40, 41, 42, 43, 44, 45]);
+    assert.deepEqual(migrate(database), [39, 40, 41, 42, 43, 44, 45, 46]);
     const paths = database.prepare('SELECT archive_dir FROM volume_backups ORDER BY id').all().map(row => row.archive_dir);
     assert.deepEqual(paths.slice(0, 2), ['/remote', '/global']);
     assert.ok(paths[2].endsWith('/backend/data/volume-backups'));

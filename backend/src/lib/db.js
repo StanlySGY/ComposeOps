@@ -1159,6 +1159,45 @@ const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS idx_opk_type ON operational_knowledge(problem_type);
     `);
   } },
+  { version: 46, name: '连续守护模式: guardian_sessions + baseline_profiles + guardian_actions', up(database) {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS guardian_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        started_at TEXT NOT NULL DEFAULT (datetime('now')),
+        ended_at TEXT,
+        mode TEXT NOT NULL DEFAULT 'observe' CHECK(mode IN ('observe','suggest','auto_low_risk')),
+        observations_count INTEGER NOT NULL DEFAULT 0,
+        actions_taken INTEGER NOT NULL DEFAULT 0,
+        alerts_generated INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'active'
+      );
+      CREATE TABLE IF NOT EXISTS baseline_profiles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id TEXT NOT NULL,
+        service_name TEXT NOT NULL,
+        metric TEXT NOT NULL,
+        window_hours INTEGER NOT NULL DEFAULT 24,
+        mean_value REAL,
+        std_value REAL,
+        p95_value REAL,
+        sample_count INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT DEFAULT (datetime('now')),
+        UNIQUE(project_id, service_name, metric)
+      );
+      CREATE TABLE IF NOT EXISTS guardian_actions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL REFERENCES guardian_sessions(id),
+        timestamp TEXT NOT NULL DEFAULT (datetime('now')),
+        trigger_type TEXT NOT NULL,
+        service_name TEXT NOT NULL DEFAULT '',
+        observation TEXT NOT NULL DEFAULT '',
+        action TEXT NOT NULL DEFAULT '',
+        confidence REAL,
+        auto_executed INTEGER NOT NULL DEFAULT 0,
+        user_feedback TEXT
+      );
+    `);
+  } },
 ];
 
 /** 幂等加列:列已存在时直接返回 false,不抛错。 */

@@ -90,7 +90,7 @@ SVG 视觉契约(必须遵守,界面是深色主题):
 - 连接线用 #303641 到 #4b5563 的描边;结构横向分层,单图节点不超过 8 个,信息多时拆成多个小图或改用表格。
 - 禁止在 SVG 内使用 <style> 标签或 class+CSS 的方式定义样式(渲染端会剥除导致不可见):所有颜色必须直接写在元素的 fill/stroke 属性上;文字一律 fill="#d4d4d8",标题可用 #f4f4f5,绝不要用 black/white/lightgray。`;
 
-const PRODUCT_READ_TOOLS = ['service.context', 'knowledge.search', 'storage.analyze', 'service.discover', 'service.inspect', 'service.logs', 'service.operations', 'host.list', 'host.ping', 'project.discover', 'group.list', 'sre.context', 'sre.business.candidates', 'sre.business.list', 'sre.operation'];
+const PRODUCT_READ_TOOLS = ['service.context', 'knowledge.search', 'guardian.status', 'guardian.baseline', 'storage.analyze', 'service.discover', 'service.inspect', 'service.logs', 'service.operations', 'host.list', 'host.ping', 'project.discover', 'group.list', 'sre.context', 'sre.business.candidates', 'sre.business.list', 'sre.operation'];
 
 
 /** 多角色 Agent:不同角色限定不同 system prompt 与可调用工具。 */
