@@ -2,8 +2,7 @@
  * 连续守护引擎：持续观察 → 趋势预判 → 分级响应 → 事后汇报。
  * 区别于事件驱动的 guardian.js，这是持续运行的决策循环。
  */
-import { getActiveSession, updateBaseline, getAnomalyScore, detectTrend, recordAction } from './guardian-baseline.js';
-import { matchKnowledge } from './agent/procedural-memory.js';
+import { getActiveSession } from './guardian-baseline.js';
 
 const OBSERVE_INTERVAL_MS = 60_000; // 60 seconds
 let daemonTimer = null;

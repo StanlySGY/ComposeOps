@@ -1,5 +1,5 @@
 /** Agent 工具：程序性记忆 — 运维知识搜索/记录/反馈。 */
-import { matchKnowledge, listKnowledge, createKnowledge, recordFeedback, deleteKnowledge } from '../agent/procedural-memory.js';
+import { matchKnowledge, createKnowledge, recordFeedback } from '../agent/procedural-memory.js';
 
 export function registerKnowledgeTools(agent) {
   agent
