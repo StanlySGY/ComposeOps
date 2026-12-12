@@ -650,6 +650,19 @@ export const metricsApi = {
   
   applyRetentionPolicy: () => 
     request('/metrics/retention-policy', { method: 'POST' }),
+
+  // Phase 2: 程序性记忆 API
+  listKnowledge: (limit = 50) => request(`/knowledge?limit=${limit}`),
+  createKnowledge: (data) => request('/knowledge', { method: 'POST', body: JSON.stringify(data) }),
+  knowledgeFeedback: (id, accepted) => request(`/knowledge/${id}/feedback`, { method: 'POST', body: JSON.stringify({ accepted }) }),
+  deleteKnowledge: (id) => request(`/knowledge/${id}`, { method: 'DELETE' }),
+
+  // Phase 3: 连续守护模式 API
+  guardianStart: (mode = 'observe') => request('/guardian/start', { method: 'POST', body: JSON.stringify({ mode }) }),
+  guardianStatus: () => request('/guardian/status'),
+  guardianActions: (limit = 50) => request(`/guardian/actions?limit=${limit}`),
+  guardianFeedback: (actionId, feedback) => request(`/guardian/actions/${actionId}/feedback`, { method: 'POST', body: JSON.stringify({ feedback }) }),
+  guardianConfig: (config) => request('/guardian/config', { method: 'PUT', body: JSON.stringify(config) }),
 };
 
 if (typeof window !== 'undefined') window.addEventListener(DATA_CHANGED_EVENT, () => invalidateSwr('/'));
