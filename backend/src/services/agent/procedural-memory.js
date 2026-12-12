@@ -1,0 +1,191 @@
+/**
+ * 程序性记忆：从工具执行中提取可复用的运维知识。
+ * 经验跨节点、跨项目可复用。
+ */
+import db from '../../lib/db.js';
+
+// problem_type 映射表：tool name → problem category
+const TOOL_PROBLEM_MAP = {
+  'compose.restart': 'service_restart',
+  'compose.up': 'service_start',
+  'compose.stop': 'service_stop',
+  'compose.pull': 'image_update',
+  'container.restart': 'container_restart',
+  'container.start': 'container_start',
+  'container.stop': 'container_stop',
+  'container.remove': 'container_cleanup',
+  'host.disk_clean': 'disk_full',
+  'host.memory_check': 'memory_pressure',
+  'service.logs': 'diagnostic_read',
+  'diagnostic.probe': 'diagnostic_probe',
+};
+
+/**
+ * 从工具执行上下文提取运维知识。
+ * @param {object} ctx - { toolName, params, result, success, sessionId, projectId }
+ */
+export function extractKnowledge(ctx) {
+  const { toolName, params = {}, result, success, sessionId, projectId } = ctx;
+  const problemType = TOOL_PROBLEM_MAP[toolName] || 'general_mutation';
+  const primaryTool = toolName.split('.')[1] || toolName;
+  const patternKey = `${problemType}_${primaryTool}`;
+
+  // Build symptom keywords from params
+  const keywords = [];
+  if (params.service) keywords.push(params.service);
+  if (params.containerId) keywords.push('container');
+  if (params.projectId) keywords.push('project');
+  if (result && result.error) keywords.push(result.error.slice(0, 50));
+
+  // Build diagnosis/fix steps from tool call
+  const fixStep = { tool: toolName, params: sanitizeParams(params), timestamp: Date.now() };
+  const diagnosisStep = { tool: toolName, phase: 'action', timestamp: Date.now() };
+
+  try {
+    const existing = db.prepare('SELECT * FROM operational_knowledge WHERE pattern_key = ?').get(patternKey);
+    if (existing) {
+      const diagSteps = JSON.parse(existing.diagnosis_steps || '[]');
+      const fixSteps = JSON.parse(existing.fix_actions || '[]');
+      // Deduplicate: only add if last step differs
+      const lastFix = fixSteps[fixSteps.length - 1];
+      if (!lastFix || lastFix.tool !== fixStep.tool || JSON.stringify(lastFix.params) !== JSON.stringify(fixStep.params)) {
+        fixSteps.push(fixStep);
+        diagSteps.push(diagnosisStep);
+      }
+      const newSuccess = success ? existing.success_count + 1 : existing.success_count;
+      const newFailure = success ? existing.failure_count : existing.failure_count + 1;
+      db.prepare(`UPDATE operational_knowledge SET 
+        diagnosis_steps = ?, fix_actions = ?, symptom_keywords = ?,
+        success_count = ?, failure_count = ?, updated_at = datetime('now')
+        WHERE id = ?`).run(
+        JSON.stringify(diagSteps.slice(-20)),
+        JSON.stringify(fixSteps.slice(-20)),
+        JSON.stringify(keywords),
+        newSuccess, newFailure, existing.id
+      );
+    } else {
+      db.prepare(`INSERT INTO operational_knowledge 
+        (pattern_key, problem_type, symptom_keywords, diagnosis_steps, fix_actions, 
+         success_count, failure_count, scope, scope_id, source_session_ids)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        patternKey, problemType, JSON.stringify(keywords),
+        JSON.stringify([diagnosisStep]), JSON.stringify([fixStep]),
+        success ? 1 : 0, success ? 0 : 1,
+        projectId ? 'project' : 'global', projectId || '',
+        JSON.stringify(sessionId ? [sessionId] : [])
+      );
+    }
+  } catch (err) {
+    console.error('[procedural-memory] extractKnowledge error:', err.message);
+  }
+}
+
+/**
+ * 按症状匹配运维知识。
+ * @param {string[]} symptoms - keywords to match
+ * @param {string} projectId - optional project scope filter
+ * @returns {object[]} matched knowledge entries sorted by success rate
+ */
+export function matchKnowledge(symptoms = [], projectId = '') {
+  try {
+    const all = db.prepare('SELECT * FROM operational_knowledge ORDER BY updated_at DESC LIMIT 100').all();
+    const symptomSet = new Set(symptoms.map(s => s.toLowerCase()));
+    
+    return all
+      .map(k => {
+        const kw = JSON.parse(k.symptom_keywords || '[]');
+        const matchCount = kw.filter(w => symptomSet.has(w.toLowerCase())).length;
+        const total = k.success_count + k.failure_count;
+        const successRate = total > 0 ? k.success_count / total : 0.5;
+        // Scope priority: global > project > host
+        let scopeBonus = 0;
+        if (k.scope === 'global') scopeBonus = 0.1;
+        else if (k.scope === 'project' && k.scope_id === projectId) scopeBonus = 0.2;
+        return { ...k, _matchCount: matchCount, _successRate: successRate + scopeBonus };
+      })
+      .filter(k => k._matchCount > 0 || k._successRate > 0.7)
+      .sort((a, b) => b._successRate - a._successRate || b._matchCount - a._matchCount)
+      .slice(0, 5);
+  } catch (err) {
+    console.error('[procedural-memory] matchKnowledge error:', err.message);
+    return [];
+  }
+}
+
+/**
+ * Record user feedback on a knowledge entry.
+ */
+export function recordFeedback(knowledgeId, accepted) {
+  try {
+    if (accepted) {
+      db.prepare("UPDATE operational_knowledge SET success_count = success_count + 1, updated_at = datetime('now') WHERE id = ?").run(knowledgeId);
+    } else {
+      db.prepare("UPDATE operational_knowledge SET failure_count = failure_count + 1, updated_at = datetime('now') WHERE id = ?").run(knowledgeId);
+    }
+  } catch (err) {
+    console.error('[procedural-memory] recordFeedback error:', err.message);
+  }
+}
+
+/**
+ * List all knowledge entries for UI display.
+ */
+export function listKnowledge(limit = 50) {
+  try {
+    return db.prepare('SELECT * FROM operational_knowledge ORDER BY updated_at DESC LIMIT ?').all(limit);
+  } catch { return []; }
+}
+
+/**
+ * Manually record a knowledge entry.
+ */
+export function createKnowledge(data) {
+  const { patternKey, problemType, symptomKeywords = [], diagnosisSteps = [], fixActions = [], verificationMethod = '', scope = 'global', scopeId = '' } = data;
+  try {
+    db.prepare(`INSERT OR REPLACE INTO operational_knowledge 
+      (pattern_key, problem_type, symptom_keywords, diagnosis_steps, fix_actions, verification_method, scope, scope_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      patternKey, problemType, JSON.stringify(symptomKeywords),
+      JSON.stringify(diagnosisSteps), JSON.stringify(fixActions),
+      verificationMethod, scope, scopeId
+    );
+    return true;
+  } catch (err) {
+    console.error('[procedural-memory] createKnowledge error:', err.message);
+    return false;
+  }
+}
+
+/**
+ * Delete a knowledge entry.
+ */
+export function deleteKnowledge(id) {
+  try {
+    db.prepare('DELETE FROM operational_knowledge WHERE id = ?').run(id);
+    return true;
+  } catch { return false; }
+}
+
+/**
+ * Decay low-success-rate entries (called by cron).
+ */
+export function decayKnowledge() {
+  try {
+    // Reduce success_count for entries not updated in 30 days
+    db.prepare(`UPDATE operational_knowledge SET 
+      success_count = MAX(0, CAST(success_count * 0.9 AS INTEGER)),
+      updated_at = datetime('now')
+      WHERE updated_at < datetime('now', '-30 days') AND success_count > 1`).run();
+  } catch (err) {
+    console.error('[procedural-memory] decayKnowledge error:', err.message);
+  }
+}
+
+function sanitizeParams(params) {
+  const safe = {};
+  for (const [k, v] of Object.entries(params)) {
+    if (typeof v === 'string' && v.length < 200) safe[k] = v;
+    else if (typeof v === 'number' || typeof v === 'boolean') safe[k] = v;
+  }
+  return safe;
+}
