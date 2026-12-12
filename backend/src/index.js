@@ -3,6 +3,7 @@ import { recoverAgentRuns } from './services/agent/run-store.js';
 import { buildApp } from './app.js';
 import { startAlertMonitor } from './services/alert-monitor.js';
 
+import { logConfigDiagnostics } from './lib/config-schema.js';
 try { process.loadEnvFile?.(); } catch { /* .env 不存在或不可读时用进程环境变量,属预期 */ }
 
 // 启动前环境检查：数据库路径、关键依赖
@@ -35,14 +36,8 @@ if (fs.existsSync(DB_PATH)) {
   console.log(`[startup] Database will be created at: ${DB_PATH}`);
 }
 
-// 检查端口可用性提示
-const PORT_CHECK = parseInt(process.env.PORT || process.env.APP_PORT || '3000', 10);
-console.log(`[startup] Configuration:`);
-console.log(`  - Port: ${PORT_CHECK}`);
-console.log(`  - Host: ${process.env.HOST || '0.0.0.0'}`);
-console.log(`  - DB Path: ${DB_PATH}`);
-console.log(`  - Serve Frontend: ${process.env.SERVE_FRONTEND || '0'}`);
-console.log(`  - Enable Shell: ${process.env.ENABLE_SHELL || '0'}`);
+// 配置 schema 验证与诊断
+logConfigDiagnostics(console);
 import { startHealthAlerter } from './services/health-alerter.js';
 import { startCronScheduler } from './services/cron-scheduler.js';
 import { startInspectionScheduler } from './services/inspection.js';
@@ -134,6 +129,8 @@ const start = async () => {
     startDataMaintenance(); // 周期清理 ai_history / operation_history / agent_plans / compose_backups / container_state_events
     // 状态历史常驻记录:事件流原本只在浏览器订阅时运行,无订阅者时宕机历史不会累积。
     startStateRecorder();
+    // Guardian Daemon — 连续守护模式(v46)
+    if (process.env.DISABLE_BACKGROUND_JOBS !== '1') { import('./services/guardian-daemon.js').then(m => m.startDaemon()).catch(e => fastify.log.warn({ err: e.message }, '[guardian-daemon] 启动失败')); }
     stopCostWarmup = startCostWarmup();
     fastify.log.info(`OpsDash backend listening on http://${HOST}:${PORT}`);
   } catch (err) {

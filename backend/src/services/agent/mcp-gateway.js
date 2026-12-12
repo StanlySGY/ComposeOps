@@ -1,4 +1,8 @@
 // mcp-gateway.js — MCP 安全网关:拦截器链 + 动态工具发现 + 密钥扫描
+/**
+ * @experimental — 此模块尚未集成到生产运行时，仅由测试覆盖。
+ * 未来版本可能通过路由或引擎自动接入。
+ */
 import { redactSecretValue } from '../../lib/secret-redactor.js';
 import { randomBytes } from 'node:crypto';
 

@@ -1,4 +1,8 @@
 // agent-orchestrator.js — 多 Agent 协作编排:角色注册 + handoff + 并行调查 + 汇总
+/**
+ * @experimental — 此模块尚未集成到生产运行时，仅由测试覆盖。
+ * 未来版本可能通过路由或引擎自动接入。
+ */
 import { randomBytes } from 'node:crypto';
 
 /** Built-in specialized agent roles */

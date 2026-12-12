@@ -1,4 +1,8 @@
 // predictor.js — 预测性自愈引擎:趋势分析 + 爆炸半径 + 事件知识图谱 + 闭环验证
+/**
+ * @experimental — 此模块尚未集成到生产运行时，仅由测试覆盖。
+ * 未来版本可能通过路由或引擎自动接入。
+ */
 import { getProjectDocker } from '../docker-hosts.js';
 import { findProject } from '../scanner.js';
 
