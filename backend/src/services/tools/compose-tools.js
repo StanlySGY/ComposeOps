@@ -370,6 +370,9 @@ export function registerComposeTools(agent) {
           description: { type: 'string', minLength: 10, maxLength: 2000, description: '项目描述：服务名称、镜像、端口、依赖关系、环境变量等' },
           services: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, image: { type: 'string' }, ports: { type: 'array', items: { type: 'string' } }, environment: { type: 'object' }, depends_on: { type: 'array', items: { type: 'string' } }, volumes: { type: 'array', items: { type: 'string' } } } }, description: '结构化服务定义（可选，与 description 二选一或同时提供）' },
           version: { type: 'string', description: 'Compose 版本提示（如 3.8），默认省略使用最新规范' },
+          agentic: { type: 'boolean', description: '启用 Agentic Compose 模式：生成包含 models/tools 段的 AI Agent 应用配置' },
+          models: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, image: { type: 'string' }, gpu: { type: 'boolean' } } }, description: 'AI 模型定义（Agentic 模式）：name, image(如 ai/llama3.2), gpu' },
+          tools: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, image: { type: 'string' }, env: { type: 'object' } } }, description: 'MCP 工具定义（Agentic 模式）：name, image(如 mcp/brave-search), env' },
         },
         required: ['description'],
       },
@@ -384,13 +387,61 @@ export function registerComposeTools(agent) {
           .join('\n')
           : '';
 
+        // Agentic Compose mode: generate models/tools sections
+        const isAgentic = params.agentic === true;
+        let agenticPreview = null;
+        if (isAgentic) {
+          const modelLines = Array.isArray(params.models) && params.models.length
+            ? params.models.map(m => [
+                '  ' + m.name + ':',
+                '    image: ' + (m.image || 'ai/llama3.2'),
+                m.gpu ? '    deploy:\n      resources:\n        reservations:\n          devices:\n            - capabilities: [gpu]' : '',
+              ].filter(Boolean).join('\n'))
+            .join('\n')
+            : '  # 在此定义 AI 模型\n  llama:\n    image: ai/llama3.2';
+
+          const toolLines = Array.isArray(params.tools) && params.tools.length
+            ? params.tools.map(t => [
+                '  ' + t.name + ':',
+                '    image: ' + (t.image || 'mcp/' + t.name),
+                t.env ? '    environment:\n' + Object.entries(t.env).map(([k,v]) => '      ' + k + ': "' + v + '"').join('\n') : '',
+              ].filter(Boolean).join('\n'))
+            .join('\n')
+            : '  # 在此定义 MCP 工具\n  brave-search:\n    image: mcp/brave-search';
+
+          agenticPreview = {
+            modelsSection: 'models:\n' + modelLines,
+            toolsSection: 'tools:\n' + toolLines,
+            fullExample: [
+              '# Agentic Compose — AI Agent 应用配置',
+              '# 包含模型、工具和应用的完整声明式定义',
+              'services:',
+              svcSummary || '  # 在此定义 Agent 应用服务',
+              '',
+              'models:',
+              modelLines,
+              '',
+              'tools:',
+              toolLines,
+            ].join('\n'),
+          };
+        }
+
         return {
           draft: true,
           description: params.description,
           services: params.services || null,
           servicePreview: svcSummary || undefined,
-          hint: '请根据以上描述生成完整的 docker-compose.yml 内容，包含合理的端口映射、卷挂载、健康检查和重启策略。生成后通过 config.edit 工具写入项目。',
-          note: '此工具仅生成配置草稿，不会自动修改任何文件。确认内容正确后使用 config.edit 保存。',
+          agentic: isAgentic || undefined,
+          models: isAgentic ? (params.models || []) : undefined,
+          tools: isAgentic ? (params.tools || []) : undefined,
+          agenticPreview: agenticPreview || undefined,
+          hint: isAgentic
+            ? '请根据以上描述生成完整的 Agentic Compose 文件，包含 services/models/tools 三段。模型使用 Docker Model Runner 兼容镜像(ai/*)，工具使用 MCP Gateway 兼容镜像(mcp/*)。生成后通过 config.edit 工具写入项目。'
+            : '请根据以上描述生成完整的 docker-compose.yml 内容，包含合理的端口映射、卷挂载、健康检查和重启策略。生成后通过 config.edit 工具写入项目。',
+          note: isAgentic
+            ? 'Agentic Compose 模式：生成的配置包含 AI 模型和 MCP 工具定义，需要 Docker Desktop 4.39+ 或兼容的 Compose 实现。'
+            : '此工具仅生成配置草稿，不会自动修改任何文件。确认内容正确后使用 config.edit 保存。',
         };
       },
     })
