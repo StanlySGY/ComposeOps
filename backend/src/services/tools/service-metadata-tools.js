@@ -15,6 +15,7 @@ export function registerServiceMetadataTools(agent) {
           projectId: { type: 'string', description: '项目 ID' },
           serviceName: { type: 'string', description: '可选：指定服务名以获取影响分析' },
         },
+        required: ['projectId'],
       },
       execute: async (params) => {
         const projectId = params.projectId;

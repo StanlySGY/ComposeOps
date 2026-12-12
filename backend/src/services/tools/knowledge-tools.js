@@ -9,7 +9,8 @@ export function registerKnowledgeTools(agent) {
       requiredPermission: 'readonly',
       confirmationRequired: false,
       riskLevel: 'low',
-      handler: async ({ query = '', projectId = '' }) => {
+      execute: async (params) => {
+        const { query = '', projectId = '' } = params;
         const keywords = typeof query === 'string' ? query.split(/\s+/) : [];
         const results = matchKnowledge(keywords, projectId);
         return { success: true, result: JSON.stringify(results.map(k => ({
@@ -26,7 +27,8 @@ export function registerKnowledgeTools(agent) {
       requiredPermission: 'admin',
       confirmationRequired: true,
       riskLevel: 'medium',
-      handler: async ({ patternKey, problemType, symptomKeywords = [], diagnosisSteps = [], fixActions = [], verificationMethod = '' }) => {
+      execute: async (params) => {
+        const { patternKey, problemType, symptomKeywords = [], diagnosisSteps = [], fixActions = [], verificationMethod = '' } = params;
         if (!patternKey || !problemType) return { success: false, error: '缺少 patternKey 或 problemType' };
         const ok = createKnowledge({ patternKey, problemType, symptomKeywords, diagnosisSteps, fixActions, verificationMethod });
         return { success: ok, result: ok ? `知识条目 ${patternKey} 已记录` : '记录失败' };
@@ -38,7 +40,8 @@ export function registerKnowledgeTools(agent) {
       requiredPermission: 'admin',
       confirmationRequired: false,
       riskLevel: 'low',
-      handler: async ({ knowledgeId, accepted }) => {
+      execute: async (params) => {
+        const { knowledgeId, accepted } = params;
         recordFeedback(Number(knowledgeId), Boolean(accepted));
         return { success: true, result: `知识 ${knowledgeId} 反馈已记录: ${accepted ? '有效' : '无效'}` };
       },

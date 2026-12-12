@@ -9,7 +9,7 @@ export function registerGuardianTools(agent) {
       requiredPermission: 'readonly',
       confirmationRequired: false,
       riskLevel: 'low',
-      handler: async () => {
+      execute: async () => {
         const status = getGuardianStatus();
         return { success: true, result: JSON.stringify(status, null, 2) };
       },
@@ -20,7 +20,8 @@ export function registerGuardianTools(agent) {
       requiredPermission: 'readonly',
       confirmationRequired: false,
       riskLevel: 'low',
-      handler: async ({ projectId = '' }) => {
+      execute: async (params) => {
+        const { projectId = '' } = params;
         const baselines = listBaselines(projectId);
         return { success: true, result: JSON.stringify(baselines.map(b => ({
           project: b.project_id, service: b.service_name, metric: b.metric,

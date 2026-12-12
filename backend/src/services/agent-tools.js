@@ -154,6 +154,13 @@ export const RISK_LEVELS = {
   'runbook.create': 'medium',
   'runbook.list': 'low',
   'runbook.use': 'high',
+  // Phase 1-3: Business semantics, procedural memory, guardian tools
+  'service.context': 'low',
+  'knowledge.search': 'low',
+  'knowledge.record': 'medium',
+  'knowledge.feedback': 'low',
+  'guardian.status': 'low',
+  'guardian.baseline': 'low',
 };
 
 /**
