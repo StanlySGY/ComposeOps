@@ -512,9 +512,8 @@ export class OperationsAgent {
       // Phase 1: 业务语义层 — 注入服务重要性上下文
       let knowledgeHint = '';
       try {
-        const userMsg = messages.filter(m => m.role === 'user').pop();
-        if (userMsg && typeof userMsg.content === 'string' && userMsg.content.length > 20) {
-          const kMatches = matchKnowledge(userMsg.content.split(/\s+/).slice(0, 10), context.projectId || '');
+        if (userMessage && typeof userMessage === 'string' && userMessage.length > 20) {
+          const kMatches = matchKnowledge(userMessage.split(/\s+/).slice(0, 10), context.projectId || '');
           if (kMatches.length > 0) {
             const lines = kMatches.slice(0, 3).map((k, i) => {
               const _total = k.success_count + k.failure_count;
