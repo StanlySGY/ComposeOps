@@ -94,6 +94,23 @@
                 </div>
               </section>
             </div>
+          </section>
+          <section class="card agent-inspector-card">
+            <div class="agent-inspector-tabs" role="tablist">
+              <button role="tab" :aria-selected="inspectorTab==='dryrun'" :class="{active: inspectorTab==='dryrun'}" @click="inspectorTab='dryrun'">{{ tUi("预检") }}</button>
+              <button role="tab" :aria-selected="inspectorTab==='recon'" :class="{active: inspectorTab==='recon'}" @click="inspectorTab='recon'">{{ tUi("对账") }}</button>
+              <button role="tab" :aria-selected="inspectorTab==='tools'" :class="{active: inspectorTab==='tools'}" @click="inspectorTab='tools'">{{ tUi("工具库") }}</button>
+            </div>
+            <div v-show="inspectorTab==='dryrun'" class="agent-inspector-tab-panel">
+              <AgentDryRunPanel ref="dryRunPanelRef" :project-id="projectId || null" />
+            </div>
+            <div v-show="inspectorTab==='recon'" class="agent-inspector-tab-panel">
+              <AgentReconciliationPanel v-if="projectId" ref="reconPanelRef" :project-id="projectId" />
+              <p v-else class="agent-inspector-hint">{{ tUi("选择项目后可查看状态对账") }}</p>
+            </div>
+            <div v-show="inspectorTab==='tools'" class="agent-inspector-tab-panel">
+              <AgentToolMetadataBrowser ref="toolMetaPanelRef" />
+            </div>
           </section><section class="card agent-inspector-card"><div class="agent-inspector-title"><span>{{ tUi("长期记忆") }}</span><button class="text-xs text-cyan-400 hover:text-cyan-300" :disabled="memoriesLoading" @click="loadMemories">{{ memoriesLoading ? tUi("读取中…") : tUi("刷新") }}</button></div><p v-if="memoriesError" class="agent-history-error" role="alert">{{ memoriesError }}</p><p v-else-if="!memoriesLoading && !memories.length" class="flex items-start gap-2"><Brain class="mt-0.5 h-3.5 w-3.5 shrink-0" /><span>{{ tUi("还没有保存的长期记忆。只有你明确要求“记住”时才会保存。") }}</span></p><div v-for="memory in memories.slice(0, 5)" :key="memory.memoryKey" class="agent-memory"><strong>{{ memory.memoryKey }}</strong><span>{{ memory.value }}</span><small class="agent-memory-meta">{{ tUi("重要度 {0}% · {1}", [Math.round((memory.importance ?? 0.5) * 100), memory.veracity || 'stated']) }}<template v-if="memory.recallCount"> {{ tUi("· 已召回 {0} 次", [memory.recallCount]) }}</template></small></div></section></aside>
     </div>
     <ConfirmDialog :show="deleteDialog.show" :title='tUi("删除会话")' :message="tUi(&quot;删除“{0}”及全部消息？&quot;, [tUi(deleteDialog.title)])" :busy="sessionMutationBusy" tone="danger" :confirm-text='tUi("删除会话")' @confirm="confirmDeleteSession" @cancel="deleteDialog.show = false"><p class="text-xs text-surface-400">{{ tUi("消息与用量记录将移除；已执行的系统操作不会撤销。") }}</p><p v-if="sessionMutationError" class="alert-error" role="alert">{{ sessionMutationError }}</p></ConfirmDialog>
@@ -136,6 +153,9 @@ import { useToastStore } from '../stores/toast.js';
 import ConfirmDialog from '../components/common/ConfirmDialog.vue';
 import LogContextPicker from '../components/agent/LogContextPicker.vue';
 import AgentThinking from '../components/agent/AgentThinking.vue';
+import AgentDryRunPanel from '../components/agent/AgentDryRunPanel.vue';
+import AgentReconciliationPanel from '../components/agent/AgentReconciliationPanel.vue';
+import AgentToolMetadataBrowser from '../components/agent/AgentToolMetadataBrowser.vue';
 
 const toast = useToastStore();
 const route = useRoute();
@@ -162,6 +182,10 @@ const attachedLogs = ref('');
 const attachedCount = ref(0);
 const showLogPicker = ref(false);
 const showQuickPrompts = ref(false);
+const inspectorTab = ref('activity');
+const dryRunPanelRef = ref(null);
+const reconPanelRef = ref(null);
+const toolMetaPanelRef = ref(null);
 const headMenuOpen = ref(false);
 const headMenuTrigger = ref(null), headMenuRef = ref(null);
 function closeHeadMenu(restoreFocus = true) { headMenuOpen.value = false; if (restoreFocus) void nextTick(() => headMenuTrigger.value?.focus()); }
@@ -1272,4 +1296,12 @@ usePullRefresh(() => {
   .agent-page .agent-edit-copy small { white-space:normal; line-height:1.35; }
   .agent-page .agent-edit-cancel { min-height:32px; padding:0 8px; }
 }
+
+.agent-inspector-tabs { display: flex; gap: 0; border-bottom: 1px solid rgba(69,76,91,.55); margin-bottom: 8px; }
+.agent-inspector-tabs button { padding: 4px 10px; font-size: 11px; color: #71717a; border: none; background: none; cursor: pointer; border-bottom: 2px solid transparent; transition: color .15s, border-color .15s; }
+.agent-inspector-tabs button.active { color: #67e8f9; border-bottom-color: #0891b2; }
+.agent-inspector-tabs button:hover:not(.active) { color: #a1a1aa; }
+.agent-inspector-tab-panel { max-height: 320px; overflow-y: auto; }
+.agent-inspector-hint { color: #71717a; font-size: 11px; padding: 8px 0; text-align: center; }
+
 </style>

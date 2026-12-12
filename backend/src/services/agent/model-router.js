@@ -8,7 +8,7 @@
  */
 
 import { callOpenAI } from '../ai.js';
-import { recordAgentAuditEvent } from '../../lib/db.js';
+import { recordAgentAuditEvent } from './policy-store.js';
 
 /** 模型路由 Profile 定义 */
 const MODEL_PROFILES = {

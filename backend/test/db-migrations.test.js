@@ -254,3 +254,69 @@ test('v39 pins legacy archives to the node override, global setting or previous 
     assert.deepEqual(migrate(database), []);
   } finally { database.close(); }
 });
+
+test('db-migrations: v42 schema — agent_notifications 表存在且含正确列', () => {
+  const db = new Database(':memory:');
+  try {
+    db.exec(`CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE ai_sessions(id INTEGER PRIMARY KEY, title TEXT);
+      CREATE TABLE ai_memories(id INTEGER PRIMARY KEY, content TEXT);
+      PRAGMA user_version=41`);
+    runMigrations(db);
+    
+    // agent_notifications 表应存在
+    const tbl = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_notifications'").get();
+    assert.ok(tbl, 'agent_notifications 表应存在');
+    
+    // 检查关键列
+    const cols = db.prepare('PRAGMA table_info(agent_notifications)').all().map(c => c.name);
+    assert.ok(cols.includes('session_id'));
+    assert.ok(cols.includes('type'));
+    assert.ok(cols.includes('title'));
+    assert.ok(cols.includes('body'));
+    assert.ok(cols.includes('read_at'));
+    
+    // ai_sessions 应有 source 列
+    const sessionCols = db.prepare('PRAGMA table_info(ai_sessions)').all().map(c => c.name);
+    assert.ok(sessionCols.includes('source'));
+    assert.ok(sessionCols.includes('trigger_event_id'));
+    
+    // ai_memories 应有 outcome 列
+    const memCols = db.prepare('PRAGMA table_info(ai_memories)').all().map(c => c.name);
+    assert.ok(memCols.includes('outcome'));
+    assert.ok(memCols.includes('tool_name'));
+  } finally { db.close(); }
+});
+
+test('db-migrations: v43 schema — desired_states + reconciliation_proposals 表存在', () => {
+  const db = new Database(':memory:');
+  try {
+    db.exec(`CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE agent_executions(id INTEGER PRIMARY KEY);
+      PRAGMA user_version=42`);
+    runMigrations(db);
+    
+    // desired_states 表
+    const ds = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='desired_states'").get();
+    assert.ok(ds, 'desired_states 表应存在');
+    const dsCols = db.prepare('PRAGMA table_info(desired_states)').all().map(c => c.name);
+    assert.ok(dsCols.includes('project_id'));
+    assert.ok(dsCols.includes('service_name'));
+    assert.ok(dsCols.includes('spec_json'));
+    assert.ok(dsCols.includes('enabled'));
+    
+    // reconciliation_proposals 表
+    const rp = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reconciliation_proposals'").get();
+    assert.ok(rp, 'reconciliation_proposals 表应存在');
+    const rpCols = db.prepare('PRAGMA table_info(reconciliation_proposals)').all().map(c => c.name);
+    assert.ok(rpCols.includes('project_id'));
+    assert.ok(rpCols.includes('drift_type'));
+    assert.ok(rpCols.includes('status'));
+    
+    // agent_executions 应有 dry-run 列
+    const execCols = db.prepare('PRAGMA table_info(agent_executions)').all().map(c => c.name);
+    assert.ok(execCols.includes('dry_run_result'));
+    assert.ok(execCols.includes('confidence_score'));
+    assert.ok(execCols.includes('criticality_level'));
+  } finally { db.close(); }
+});

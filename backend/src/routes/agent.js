@@ -54,6 +54,10 @@ import {
 import { randomUUID } from 'node:crypto';
 import { createBoundedSseWriter } from '../lib/bounded-sse-writer.js';
 import { listBackgroundTasks, waitForTaskOutput, stopBackgroundTask } from '../services/agent/background-tasks.js';
+import { ToolMetadataRegistry } from '../services/agent/tool-metadata.js';
+import { ReconciliationEngine } from '../services/agent/reconciliation-engine.js';
+import { ModelRouter } from '../services/agent/model-router.js';
+import { getDecisionMatrixConfig } from '../services/agent/confidence-matrix.js';
 
 export default async function agentRoutes(fastify) {
   fastify.get('/agent/budget', async () => ({ limits: readAgentBudget() }));
@@ -571,4 +575,90 @@ function aiRateLimit(limit, windowMs = 60000) {
   fastify.get('/agent/memories/episodic', {
     schema: { querystring: { type: 'object', properties: { limit: limitField(50), eventType: { type: 'string', maxLength: 32 } } } },
   }, async (request) => ({ memories: listEpisodicMemories(request.query?.limit, request.query?.eventType).map((row) => redactSecretValue(row)) }));
+
+  // ── Tool Metadata API ──
+  // GET /api/v1/ai/agent/tools/metadata — List all tools with metadata
+  fastify.get('/agent/tools/metadata', async () => ({
+    tools: ToolMetadataRegistry.getAll(),
+    grouped: ToolMetadataRegistry.getGrouped(),
+  }));
+
+  // GET /api/v1/ai/agent/tools/metadata/:toolName — Get metadata for specific tool
+  fastify.get('/agent/tools/metadata/:toolName', {
+    schema: { params: { type: 'object', properties: { toolName: { type: 'string', maxLength: 128 } }, required: ['toolName'] } },
+  }, async (request, reply) => {
+    const meta = ToolMetadataRegistry.get(request.params.toolName);
+    if (!meta) return reply.code(404).send({ error: 'not_found', message: 'Tool metadata not found' });
+    return { tool: request.params.toolName, ...meta };
+  });
+
+  // ── Reconciliation API ──
+  // GET /api/v1/ai/agent/reconciliation/desired-states/:projectId — List desired states
+  fastify.get('/agent/reconciliation/desired-states/:projectId', {
+    schema: { params: { type: 'object', properties: { projectId: numericId }, required: ['projectId'] } },
+  }, async (request) => ({
+    desiredStates: ReconciliationEngine.getDesiredStates(request.params.projectId),
+  }));
+
+  // POST /api/v1/ai/agent/reconciliation/desired-states — Save desired state
+  fastify.post('/agent/reconciliation/desired-states', async (request, reply) => {
+    const { projectId, serviceName, spec } = request.body || {};
+    if (!projectId || !serviceName || !spec) {
+      return reply.code(400).send({ error: 'bad_request', message: 'projectId, serviceName, and spec are required' });
+    }
+    ReconciliationEngine.saveDesiredState(projectId, serviceName, spec);
+    return { ok: true };
+  });
+
+  // DELETE /api/v1/ai/agent/reconciliation/desired-states/:projectId/:serviceName — Remove desired state
+  fastify.delete('/agent/reconciliation/desired-states/:projectId/:serviceName', {
+    schema: { params: { type: 'object', properties: { projectId: numericId, serviceName: { type: 'string', maxLength: 128 } }, required: ['projectId', 'serviceName'] } },
+  }, async (request) => {
+    ReconciliationEngine.removeDesiredState(request.params.projectId, request.params.serviceName);
+    return { ok: true };
+  });
+
+  // GET /api/v1/ai/agent/reconciliation/proposals/:projectId — List pending proposals
+  fastify.get('/agent/reconciliation/proposals/:projectId', {
+    schema: { params: { type: 'object', properties: { projectId: numericId }, required: ['projectId'] } },
+  }, async (request) => ({
+    proposals: ReconciliationEngine.getPendingProposals(request.params.projectId),
+  }));
+
+  // POST /api/v1/ai/agent/reconciliation/run/:projectId — Trigger reconciliation
+  fastify.post('/agent/reconciliation/run/:projectId', {
+    schema: { params: { type: 'object', properties: { projectId: numericId }, required: ['projectId'] } },
+  }, async (request, reply) => {
+    try {
+      const result = await ReconciliationEngine.reconcile(request.params.projectId, { autoFix: false });
+      return { ok: true, ...result };
+    } catch (error) {
+      return reply.code(500).send({ error: 'reconciliation_failed', message: error.message });
+    }
+  });
+
+  // ── Model Router API ──
+  // GET /api/v1/ai/agent/model-router/profiles — List routing profiles
+  fastify.get('/agent/model-router/profiles', async () => ({
+    profiles: ModelRouter.getProfiles(),
+  }));
+
+  // GET /api/v1/ai/agent/model-router/telemetry — Get cost telemetry
+  fastify.get('/agent/model-router/telemetry', async () => ({
+    telemetry: ModelRouter.getCostTelemetry(),
+  }));
+
+  // POST /api/v1/ai/agent/model-router/reset/:profileName — Reset circuit breaker
+  fastify.post('/agent/model-router/reset/:profileName', {
+    schema: { params: { type: 'object', properties: { profileName: { type: 'string', maxLength: 64 } }, required: ['profileName'] } },
+  }, async (request) => {
+    ModelRouter.resetCircuit(request.params.profileName);
+    return { ok: true };
+  });
+
+  // ── Decision Matrix Config API ──
+  // GET /api/v1/ai/agent/decision-matrix/config — Get matrix configuration
+  fastify.get('/agent/decision-matrix/config', async () => ({
+    config: getDecisionMatrixConfig(),
+  }));
 }

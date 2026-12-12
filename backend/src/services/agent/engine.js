@@ -8,7 +8,7 @@ import { isReadOnlyTool } from './tool-capabilities.js';
 import { getActiveHostId, withDockerHostScope } from '../docker-hosts.js';
 import { MUTATION_TOOLS } from '../../lib/mutation-tools.js';
 import { emitEvent as emitDataEvent } from '../events.js';
-import { getAiConfig, callOpenAI, UNTRUSTED_GUARD, fenceUntrusted } from '../ai.js';
+import { getAiConfig, UNTRUSTED_GUARD, fenceUntrusted } from '../ai.js';
 import { buildRuntimeSnapshot } from '../runtime-context.js';
 import {
   createAgentPlan,
@@ -37,6 +37,8 @@ import { withProjectOperationLock } from '../project-operation-lock.js';
 import { evaluateAgentPolicy, recordAgentAuditEvent, fingerprintAgentParams } from './policy-store.js';
 import { DryRunEngine, DRY_RUN_RESULT } from './dry-run-engine.js';
 import { evaluateDecisionMatrix, DECISION_ACTION } from './confidence-matrix.js';
+import { ModelRouter } from './model-router.js';
+import { ReconciliationEngine } from './reconciliation-engine.js';
 
 import { harvestSecretValues, redactSecrets, redactSecretValue } from '../../lib/secret-redactor.js';
 
@@ -490,6 +492,7 @@ export class OperationsAgent {
 
     // ── Dry-Run 预检 + Confidence×Criticality 决策 ──
     let dryRunResult = null;
+    let matrixDecision;
     if (!isReadOnlyTool(tool) && executionContext?.planId) {
       try {
         const dryRun = new DryRunEngine();
@@ -500,14 +503,25 @@ export class OperationsAgent {
             durationMs: Date.now() - started, postconditionStatus: 'not_run', postconditionReason: 'dry_run_failed',
             dryRunResult };
         }
+        if (dryRunResult.result === DRY_RUN_RESULT.WARN) {
+          this.addThought('validating', `Dry-Run 警告:${dryRunResult.reason}`, { tool: toolName, dryRun: dryRunResult }, trace);
+          // WARN 不阻塞执行，但记录警告供前端展示和用户参考
+        }
       } catch (e) { /* dry-run 失败不阻塞执行 */ }
 
       // Confidence × Criticality 决策矩阵
       try {
-        const matrixDecision = evaluateDecisionMatrix(toolName, effectiveParams, resolved);
+        matrixDecision = evaluateDecisionMatrix(toolName, effectiveParams, resolved);
         if (matrixDecision.action === DECISION_ACTION.REQUIRE_APPROVAL && !executionContext?.approvalGranted) {
-          this.addThought('validating', `关键性矩阵要求人工审批(criticality=${matrixDecision.criticality})`, { tool: toolName }, trace);
-          // 不直接拒绝——交给现有审批门处理，但记录矩阵建议
+          this.addThought('validating', `关键性矩阵要求人工审批(criticality=${matrixDecision.criticality}, confidence=${matrixDecision.confidenceTier})`, { tool: toolName, matrixDecision }, trace);
+          // 高关键性操作强制走审批门——设置标志让后续审批流程必须确认
+          executionContext._forceApproval = true;
+        } else if (matrixDecision.action === DECISION_ACTION.SUGGEST_ONLY) {
+          this.addThought('validating', `关键性矩阵建议仅提示(criticality=${matrixDecision.criticality})`, { tool: toolName }, trace);
+          // SUGGEST_ONLY: 低关键性+低置信度，仅记录建议不执行
+          return { success: false, error: '矩阵评估建议仅提供参考，未自动执行', result: { suggestion: matrixDecision.reason }, thoughts: trace,
+            durationMs: Date.now() - started, postconditionStatus: 'not_run', postconditionReason: 'matrix_suggest_only',
+            matrixDecision };
         }
       } catch (e) { /* 矩阵评估失败不阻塞 */ }
     }
@@ -544,6 +558,16 @@ export class OperationsAgent {
           durationMs: Date.now() - started, postconditionStatus: postcondition.status || 'failed', postconditionReason: postcondition.reason };
       }
       
+      // ── Reconciliation Hook: 写操作成功后触发 drift detection ──
+      if (!isReadOnlyTool(tool) && resolved?.projectId) {
+        try {
+          const reconResult = await ReconciliationEngine.reconcile(resolved.projectId, { autoFix: false });
+          if (reconResult.drifts.length > 0) {
+            this.addThought('validating', `Reconciliation 检测到 ${reconResult.drifts.length} 个漂移`, { projectId: resolved.projectId, drifts: reconResult.drifts }, trace);
+          }
+        } catch (e) { /* reconciliation 失败不阻塞主流程 */ }
+      }
+
       return { success: true, result, thoughts: trace, durationMs: Date.now() - started,
         postconditionStatus: result?.verification?.status || (result?.background ? 'pending' : postcondition.status || 'passed'),
         postconditionReason: result?.verification?.reason || postcondition.reason || '' };
@@ -645,7 +669,7 @@ export class OperationsAgent {
 输出格式: {"goal":"...","steps":[{"action":"...","tool":"...","risk":"low|medium|high"}],"risks":["..."],"rollback":"..."}
 只输出 JSON,不要其他文字。如果任务过于简单(< 2步),输出 {"skip":true}。`;
           
-          const planResult = await callOpenAI({
+          const planResult = await ModelRouter.route('plan_generation', {
             ...getAiConfig(),
             messages: [
               { role: 'system', content: '你是运维计划生成器。只输出合法 JSON。' },
@@ -847,7 +871,7 @@ export class OperationsAgent {
             'composeops.loop.iteration': loopCount,
           });
           if (discovery) tools = discovery.schemas();
-          const response = await callOpenAI({
+          const response = await ModelRouter.route('investigation', {
             ...cfg,
             messages: budget.fit(callMessages, tools),
             tools,
@@ -1408,3 +1432,10 @@ export function getAgent() {
 
 // RISK_LEVELS 的单一事实来源在 agent-tools.js;这里 re-export 兼容既有导入点。
 export { RISK_LEVELS };
+
+// Re-export new agent modules for API routes and testing
+export { ModelRouter } from './model-router.js';
+export { ReconciliationEngine, DRIFT_TYPE, RECONCILE_ACTION } from './reconciliation-engine.js';
+export { ToolMetadataRegistry } from './tool-metadata.js';
+export { evaluateDecisionMatrix, DECISION_ACTION, CRITICALITY_LEVEL, getToolCriticality, getDecisionMatrixConfig } from './confidence-matrix.js';
+export { DryRunEngine, DRY_RUN_RESULT } from './dry-run-engine.js';
