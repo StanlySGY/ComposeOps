@@ -102,6 +102,7 @@
               <button role="tab" :aria-selected="inspectorTab==='tools'" :class="{active: inspectorTab==='tools'}" @click="inspectorTab='tools'">{{ tUi("工具库") }}</button>
       <button role="tab" :aria-selected="inspectorTab==='context'" :class="{active: inspectorTab==='context'}" @click="inspectorTab='context'">{{ tUi("服务上下文") }}</button>
       <button role="tab" :aria-selected="inspectorTab==='knowledge'" :class="{active: inspectorTab==='knowledge'}" @click="inspectorTab='knowledge'">{{ tUi("知识库") }}</button>
+      <button role="tab" :aria-selected="inspectorTab==='guardian'" :class="{active: inspectorTab==='guardian'}" @click="inspectorTab='guardian'">{{ tUi("AI 值班") }}</button>
             </div>
             <div v-show="inspectorTab==='dryrun'" class="agent-inspector-tab-panel">
               <AgentDryRunPanel ref="dryRunPanelRef" :project-id="projectId || null" />
@@ -130,6 +131,9 @@
     </div>
     <div v-show="inspectorTab==='knowledge'" class="agent-inspector-tab-panel">
       <KnowledgePanel />
+    </div>
+    <div v-show="inspectorTab==='guardian'" class="agent-inspector-tab-panel">
+      <GuardianPanel />
     </div>
       </div>
     </teleport>
@@ -166,6 +170,7 @@ import ServiceContextPanel from '../components/agent/ServiceContextPanel.vue';
 import AgentReconciliationPanel from '../components/agent/AgentReconciliationPanel.vue';
 import AgentToolMetadataBrowser from '../components/agent/AgentToolMetadataBrowser.vue';
 import KnowledgePanel from '../components/agent/KnowledgePanel.vue';
+import GuardianPanel from '../components/agent/GuardianPanel.vue';
 
 const toast = useToastStore();
 const route = useRoute();

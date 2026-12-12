@@ -7053,5 +7053,17 @@
   "工具库": "Tool library",
   "服务上下文": "Service context",
   "知识库": "Knowledge base",
-  "选择项目后可查看状态对账": "Select a project to view state reconciliation"
+  "选择项目后可查看状态对账": "Select a project to view state reconciliation",
+  "启动观察": "Start observing",
+  "停止守护": "Stop guardian",
+  "动作": "Actions",
+  "建议模式": "Suggest mode",
+  "自动低风险": "Auto low-risk",
+  "最近动作": "Recent actions",
+  "暂无守护动作记录": "No guardian actions yet",
+  "模式匹配": "Pattern match",
+  "基线概况": "Baseline overview",
+  "自动执行中": "Auto-executing",
+  "观察中": "Observing",
+  "AI 值班": "AI Guardian"
 }
