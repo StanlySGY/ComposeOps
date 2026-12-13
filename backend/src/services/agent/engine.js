@@ -39,6 +39,8 @@ import { DryRunEngine, DRY_RUN_RESULT } from './dry-run-engine.js';
 import { evaluateDecisionMatrix, DECISION_ACTION } from './confidence-matrix.js';
 import { ModelRouter } from './model-router.js';
 import { ReconciliationEngine } from './reconciliation-engine.js';
+import { createCheckpoint, rollbackToCheckpoint, discardCheckpoint } from './rollback-manager.js';
+import { createEventPerception, formatEventsForPrompt } from './event-perception.js';
 
 import { harvestSecretValues, redactSecrets, redactSecretValue } from '../../lib/secret-redactor.js';
 import { listServiceMetadata, getDependencyGraph, getOperationalStats } from '../service-metadata.js';
@@ -158,7 +160,16 @@ export class OperationsAgent {
       this.addThought('planning', `宏工具 ${toolName} 展开为 ${expanded.length} 步`, { steps: expanded }, trace);
       // 递归执行宏的每一步。宏整体已在主循环过一次审批门,步骤级审批由宏确认
       // 覆盖(用户确认的是"停止→回滚→重启"这个组合动作);但审计与死循环检测
-      // 必须逐步进行,否则宏内一次失败的清理在事后无法追溯。
+      // Phase 3.3: Create checkpoint before macro execution for rollback support
+      const macroPlanId = executionContext?.planId || `macro_${Date.now()}`;
+      let macroCheckpoint = null;
+      try {
+        const containers = _context.containerId ? [{ containerId: _context.containerId, name: _context.serviceName || '' }] : [];
+        if (containers.length > 0) {
+          macroCheckpoint = createCheckpoint(macroPlanId, containers);
+        }
+      } catch { /* checkpoint failure is non-blocking */ }
+
       const results = [];
       for (const step of expanded) {
         signal?.throwIfAborted();
@@ -217,7 +228,21 @@ export class OperationsAgent {
         results.push(stepResult);
         if (!stepResult.success) break; // 宏中任一步失败即停止
       }
+
       const allSuccess = results.every(r => r.success);
+
+      // Phase 3.3: Rollback on macro failure or discard checkpoint on success
+      if (macroCheckpoint) {
+        try {
+          if (!allSuccess) {
+            await rollbackToCheckpoint(macroPlanId, {}); // default opts; no getCurrentState/restoreAction provided
+            this.addThought('validating', `宏执行失败，已触发回滚`, { macro: toolName }, trace);
+          } else {
+            await discardCheckpoint(macroPlanId);
+          }
+        } catch { /* rollback failure is non-blocking, logged elsewhere */ }
+      }
+
       return {
         success: allSuccess, isMacro: true, steps: results, thoughts: trace,
         durationMs: results.reduce((sum, r) => sum + (r.durationMs || 0), 0),
@@ -423,6 +448,8 @@ export class OperationsAgent {
     else signal?.addEventListener('abort', onExternalAbort, { once: true });
 
     try {
+      // Phase 1.1: Docker 事件感知 — 订阅实时容器事件供 Tool Loop drain 注入
+      const eventPerception = createEventPerception({ sessionId: context.sessionId || 'unknown' });
       const publishTrace = (phase, content, metadata = {}) => {
         const thought = this.addThought(phase, content, metadata, trace);
         onEvent({ type: 'trace', trace: thought });
@@ -698,7 +725,10 @@ export class OperationsAgent {
               onEvent({ type: 'task_notice', content: taskNotice });
             }
           }
-          const systemWithNudge = silentNudge ? `${messages[0].content}${silentNudge}` : messages[0].content;
+          // Phase 1.1: Drain Docker events for agent perception (same pattern as background tasks)
+          const perceptionEvents = eventPerception.drainEvents();
+          const perceptionHint = formatEventsForPrompt(perceptionEvents);
+          const systemWithNudge = [silentNudge, perceptionHint].filter(Boolean).length ? `${messages[0].content}${silentNudge || ''}${perceptionHint || ''}` : messages[0].content;
           // 逐条浅拷贝:后台任务通知会改写最后一条 user 消息的 content,
           // 若直接引用原对象,每次 drain 都会把 <background-task-update> 前置到
           // 同一条持久化消息上,并随 resultJson 进入审计。
@@ -1219,12 +1249,19 @@ export class OperationsAgent {
               const existing = matchKnowledge([p.toolName], context.projectId || '');
               if (existing.length > 0 && p.lastSuccess) {
                 publishTrace('sequence_pattern', `检测到重复模式: ${p.toolName} ×${p.count} (最近${p.lastSuccess ? '成功' : '失败'})`, { toolName: p.toolName, count: p.count });
+                // Phase 2.3: Cross-reference with memory system — reinforce successful patterns
+                try {
+                  const memKey = `auto:${p.toolName}`;
+                  upsertAiMemory({ key: memKey, content: `Pattern reinforced: ${p.toolName} ×${p.count}, last success`, importance: 0.1, veracity: 'confirmed' });
+                } catch { /* non-blocking */ }
               }
             }
           }
         } catch { /* non-blocking: pattern extraction failure must not affect execution */ }
       }
       // 清理本次执行的 AbortController;执行审计上下文是局部变量,无需写回单例。
+      // Phase 1.1: Clean up Docker event perception subscription
+      try { eventPerception.cleanup(); } catch { /* non-blocking */ }
       this.activeExecutions.delete(planId);
     }
   }

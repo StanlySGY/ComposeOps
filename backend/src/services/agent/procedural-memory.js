@@ -4,6 +4,34 @@
  */
 import db from '../../lib/db.js';
 
+/**
+ * Phase 2.1: Semantic error classification for pattern matching.
+ * Regex-based classification of common operational errors.
+ */
+const ERROR_CLASSIFIERS = [
+  { category: 'port_conflict', patterns: [/address already in use/i, /port.*(?:bind|allocat)/i, /EADDRINUSE/i] },
+  { category: 'oom', patterns: [/out of memory/i, /OOM/i, /cannot allocate memory/i, /memory limit/i, /exit code.*137/i] },
+  { category: 'permission_denied', patterns: [/permission denied/i, /EACCES/i, /operation not permitted/i, /unauthorized/i, /access denied/i] },
+  { category: 'image_not_found', patterns: [/manifest.*not found/i, /pull access denied/i, /repository does not exist/i, /image not found/i, /not found.*image/i] },
+  { category: 'timeout', patterns: [/timeout/i, /timed?\s*out/i, /deadline exceeded/i, /context deadline/i] },
+  { category: 'config_invalid', patterns: [/invalid.*config/i, /configuration error/i, /yaml.*(?:error|invalid)/i, /parse error/i, /bad format/i] },
+  { category: 'network_unreachable', patterns: [/network.*unreachable/i, /no route to host/i, /connection refused/i, /ECONNREFUSED/i, /DNS.*fail/i] },
+];
+
+/**
+ * Classify an error message into a semantic category.
+ * @param {string} errorMsg - Error message text
+ * @returns {string} Category: port_conflict|oom|permission_denied|image_not_found|timeout|config_invalid|network_unreachable|unknown
+ */
+export function classifyError(errorMsg) {
+  if (!errorMsg || typeof errorMsg !== 'string') return 'unknown';
+  for (const { category, patterns } of ERROR_CLASSIFIERS) {
+    for (const pattern of patterns) {
+      if (pattern.test(errorMsg)) return category;
+    }
+  }
+  return 'unknown';
+}
 // problem_type 映射表：tool name → problem category
 const TOOL_PROBLEM_MAP = {
   'compose.restart': 'service_restart',
@@ -28,7 +56,9 @@ export function extractKnowledge(ctx) {
   const { toolName, params = {}, result, success, sessionId, projectId } = ctx;
   const problemType = TOOL_PROBLEM_MAP[toolName] || 'general_mutation';
   const primaryTool = toolName.split('.')[1] || toolName;
-  const patternKey = `${problemType}_${primaryTool}`;
+  // Phase 2.1: Include error category in pattern key for semantic matching
+  const errorCategory = result?.error ? classifyError(result.error) : 'success';
+  const patternKey = `${problemType}_${primaryTool}_${errorCategory}`;
 
   // Build symptom keywords from params
   const keywords = [];
@@ -81,9 +111,10 @@ export function extractKnowledge(ctx) {
     console.error('[procedural-memory] extractKnowledge error:', err.message);
   }
 }
-
 /**
  * 按症状匹配运维知识。
+ * Phase 2.1: Added errorCategory matching weight (exact +0.3, fuzzy +0.1).
+ * Phase 2.3: Cross-reference with ai_memories for confidence bonus (+0.15).
  * @param {string[]} symptoms - keywords to match
  * @param {string} projectId - optional project scope filter
  * @returns {object[]} matched knowledge entries sorted by success rate
@@ -92,6 +123,13 @@ export function matchKnowledge(symptoms = [], projectId = '') {
   try {
     const all = db.prepare('SELECT * FROM operational_knowledge ORDER BY updated_at DESC LIMIT 100').all();
     const symptomSet = new Set(symptoms.map(s => s.toLowerCase()));
+    
+    // Phase 2.3: Cross-reference ai_memories for confidence bonus
+    let memoryKeys = new Set();
+    try {
+      const memories = db.prepare('SELECT memory_key FROM ai_memories LIMIT 500').all();
+      memoryKeys = new Set(memories.map(m => m.memory_key));
+    } catch { /* ai_memories table may not exist in all contexts */ }
     
     return all
       .map(k => {
@@ -104,8 +142,25 @@ export function matchKnowledge(symptoms = [], projectId = '') {
         if (k.scope === 'global') scopeBonus = 0.1;
         else if (k.scope === 'project' && k.scope_id === projectId) scopeBonus = 0.2;
         const confidenceWeight = k.confidence != null ? k.confidence : 0.5;
-        // Combined score: match count * 0.3 + success rate * 0.4 + confidence * 0.2 + scope bonus
-        const combinedScore = (matchCount > 0 ? 0.3 : 0) + successRate * 0.4 + confidenceWeight * 0.2 + scopeBonus;
+        
+        // Phase 2.1: Error category matching from pattern_key suffix
+        let errorCategoryBonus = 0;
+        const pkParts = (k.pattern_key || '').split('_');
+        const lastPart = pkParts[pkParts.length - 1]?.toLowerCase() || '';
+        for (const symptom of symptoms) {
+          const sLower = symptom.toLowerCase();
+          if (lastPart === sLower) { errorCategoryBonus = Math.max(errorCategoryBonus, 0.3); break; } // exact hit
+          if (sLower.includes(lastPart) || lastPart.includes(sLower)) { errorCategoryBonus = Math.max(errorCategoryBonus, 0.1); } // fuzzy
+        }
+        
+        // Phase 2.3: Memory cross-reference bonus
+        let memoryBonus = 0;
+        if (memoryKeys.has(k.pattern_key) || memoryKeys.has(`auto:${k.problem_type}`)) {
+          memoryBonus = 0.15;
+        }
+        
+        // Combined score: match count * 0.3 + success rate * 0.4 + confidence * 0.2 + scope bonus + errorCategory + memory
+        const combinedScore = (matchCount > 0 ? 0.3 : 0) + successRate * 0.4 + confidenceWeight * 0.2 + scopeBonus + errorCategoryBonus + memoryBonus;
         return { ...k, _matchCount: matchCount, _successRate: successRate, _confidence: confidenceWeight, _combinedScore: combinedScore };
       })
       .filter(k => k._matchCount > 0 || k._combinedScore > 0.5)

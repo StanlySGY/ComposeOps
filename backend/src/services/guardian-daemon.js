@@ -6,12 +6,18 @@ import { getActiveSession, updateBaseline, getAnomalyScore, recordAction } from 
 import { scanProjects } from './scanner.js';
 import { readContainerStat } from './stats.js';
 import { getServiceMetadata } from './service-metadata.js';
-import { matchKnowledge } from './agent/procedural-memory.js';
+import { matchKnowledge, decayKnowledge } from './agent/procedural-memory.js';
+import { subscribeContainerEvents } from './container-events.js';
+import { metricsMonitor } from './agent/metrics-monitor.js';
+import { ReconciliationEngine } from './agent/reconciliation-engine.js';
+import { emitEvent } from './events.js';
 import db from '../lib/db.js';
-
-const OBSERVE_INTERVAL_MS = 60_000; // 60 seconds
+const OBSERVE_INTERVAL_MS = 60_000; // 60 seconds (fallback polling)
 let daemonTimer = null;
 let isRunning = false;
+let eventUnsubscribe = null;
+let cycleCount = 0;
+let lastDecayTime = 0; // Track hourly decayKnowledge invocation
 
 /**
  * Start the guardian daemon loop.
@@ -21,6 +27,24 @@ export function startDaemon() {
   isRunning = true;
   console.log('[guardian-daemon] Started continuous observation loop');
   daemonTimer = setInterval(runObservationCycle, OBSERVE_INTERVAL_MS);
+
+  // Phase 1.2: Subscribe to Docker events for immediate response (don't wait for next poll)
+  try {
+    eventUnsubscribe = subscribeContainerEvents((event) => {
+      if (!isRunning) return;
+      const action = event.action || event.Action || '';
+      // React immediately to die/oom/unhealthy events
+      if (['die', 'oom', 'unhealthy'].includes(action) || String(action).startsWith('health_status')) {
+        const containerName = event.containerName || event.Actor?.attributes?.name || event.containerId || 'unknown';
+        console.log(`[guardian-daemon] Event-driven response: ${action} for ${containerName}`);
+        // Trigger immediate observation cycle for this container's project
+        runObservationCycle().catch(err => console.error('[guardian-daemon] Event-triggered cycle error:', err.message));
+      }
+    });
+  } catch (err) {
+    console.warn('[guardian-daemon] Docker event subscription failed (polling fallback active):', err.message);
+  }
+
   // Run first cycle immediately
   runObservationCycle();
 }
@@ -30,6 +54,8 @@ export function startDaemon() {
  */
 export function stopDaemon() {
   if (daemonTimer) { clearInterval(daemonTimer); daemonTimer = null; }
+  // Phase 1.2: Unsubscribe from Docker events
+  if (eventUnsubscribe) { eventUnsubscribe(); eventUnsubscribe = null; }
   isRunning = false;
   console.log('[guardian-daemon] Stopped');
 }
@@ -40,7 +66,7 @@ export function stopDaemon() {
 export function isDaemonRunning() { return isRunning; }
 
 /**
- * Main observation cycle — runs every 60 seconds.
+ * Main observation cycle — runs every 60 seconds (fallback) or on Docker events.
  */
 async function runObservationCycle() {
   const session = getActiveSession();
@@ -59,6 +85,7 @@ async function runObservationCycle() {
       // Update session counter even with no containers
       db.prepare('UPDATE guardian_sessions SET observations_count = observations_count + ? WHERE id = ?')
         .run(0, session.id);
+      cycleCount++;
       return;
     }
     
@@ -77,9 +104,21 @@ async function runObservationCycle() {
         updateBaseline(container.projectId, serviceName, 'cpu', stats.cpuPercent || 0);
         updateBaseline(container.projectId, serviceName, 'memory', stats.memUsageMB || 0);
         
-        // Calculate anomaly scores (z-score against baseline)
-        const cpuAnomaly = getAnomalyScore(container.projectId, serviceName, 'cpu', stats.cpuPercent || 0);
-        const memAnomaly = getAnomalyScore(container.projectId, serviceName, 'memory', stats.memUsageMB || 0);
+        // Phase 1.3: Use MetricsMonitor for enhanced anomaly detection (Z-Score + MAD)
+        let cpuAnomaly = getAnomalyScore(container.projectId, serviceName, 'cpu', stats.cpuPercent || 0);
+        let memAnomaly = getAnomalyScore(container.projectId, serviceName, 'memory', stats.memUsageMB || 0);
+        
+        // Supplement with MetricsMonitor's multi-detector approach if available
+        try {
+          const mmResult = metricsMonitor.detectAnomalies(container.id);
+          if (mmResult.ok && mmResult.anomalies?.length > 0) {
+            // Boost anomaly score when MetricsMonitor also detects anomalies
+            const mmMaxScore = Math.max(...mmResult.anomalies.map(a => a.score || 0));
+            if (mmMaxScore > 3.0) {
+              cpuAnomaly = Math.max(cpuAnomaly, mmMaxScore * 0.8); // Weighted blend
+            }
+          }
+        } catch { /* MetricsMonitor failure is non-blocking */ }
         
         // Check container state
         if (container.state !== 'running') {
@@ -113,8 +152,77 @@ async function runObservationCycle() {
     // 3. Update session observation count
     db.prepare('UPDATE guardian_sessions SET observations_count = observations_count + ? WHERE id = ?')
       .run(totalObservations, session.id);
+    
+    cycleCount++;
+    
+    // Phase 3.2: Reconciliation autonomous scheduling — every 5 cycles (~5min)
+    if (cycleCount % 5 === 0) {
+      await runScheduledReconciliation(projects, session.id);
+    }
+    
+    // Phase 2.2: Activate decayKnowledge hourly (plan says "每日一次足够", hourly is safe)
+    const now = Date.now();
+    if (now - lastDecayTime > 60 * 60 * 1000) { // 1 hour
+      try {
+        decayKnowledge();
+        lastDecayTime = now;
+        console.log('[guardian-daemon] decayKnowledge executed');
+      } catch (err) {
+        console.error('[guardian-daemon] decayKnowledge error:', err.message);
+      }
+    }
   } catch (err) {
     console.error('[guardian-daemon] Cycle error:', err.message);
+  }
+}
+
+/**
+ * Phase 3.2: Run reconciliation for all projects with desired_states.
+ * Records drift as L1_suggest actions.
+ */
+async function runScheduledReconciliation(projects, sessionId) {
+  try {
+    // Get unique project IDs that have desired_states configured
+    const projectIdsWithDesiredStates = new Set();
+    for (const p of projects) {
+      if (!p.managed || !p.id) continue;
+      try {
+        const dsCount = db.prepare('SELECT COUNT(*) as cnt FROM desired_states WHERE project_id = ? AND enabled = 1').get(p.id);
+        if (dsCount?.cnt > 0) projectIdsWithDesiredStates.add(p.id);
+      } catch { /* skip individual project errors */ }
+    }
+    
+    if (projectIdsWithDesiredStates.size === 0) return;
+    
+    console.log(`[guardian-daemon] Scheduled reconciliation for ${projectIdsWithDesiredStates.size} projects`);
+    
+    for (const projectId of projectIdsWithDesiredStates) {
+      try {
+        const reconResult = await ReconciliationEngine.reconcile(projectId, { autoFix: false });
+        if (reconResult.drifts?.length > 0) {
+          // Record each drift as an L1_suggest action
+          for (const drift of reconResult.drifts) {
+            recordAction(sessionId, 'drift_detected', drift.serviceName || 'unknown',
+              `Reconciliation drift: ${drift.type} (expected=${JSON.stringify(drift.expected)}, actual=${JSON.stringify(drift.actual)})`,
+              `Consider reconciling to desired state`, 0.6, false);
+          }
+          
+          // Phase 3.1: Emit guardian_action event for WebSocket push
+          emitEvent({
+            type: 'guardian_action',
+            action: 'drift_detected',
+            projectId,
+            driftCount: reconResult.drifts.length,
+            drifts: reconResult.drifts.map(d => ({ type: d.type, service: d.serviceName })),
+            timestamp: Date.now(),
+          });
+        }
+      } catch (err) {
+        console.error(`[guardian-daemon] Reconciliation error for project ${projectId}:`, err.message);
+      }
+    }
+  } catch (err) {
+    console.error('[guardian-daemon] Scheduled reconciliation error:', err.message);
   }
 }
 
@@ -155,6 +263,12 @@ async function executeResponse(level, container, anomalyScore, knowledge, sessio
           `Anomaly score: ${anomalyScore.toFixed(2)}`, 
           suggestion, Math.min(anomalyScore / 5, 1.0), false);
         console.log(`[guardian-daemon] L1 suggest for ${serviceName}: ${suggestion}`);
+        // Phase 3.1: Emit guardian_action event for WebSocket push
+        emitEvent({
+          type: 'guardian_action', action: 'L1_suggest', serviceName,
+          projectId: container.projectId, anomalyScore, suggestion,
+          timestamp: Date.now(),
+        });
         break;
       }
         
@@ -165,6 +279,12 @@ async function executeResponse(level, container, anomalyScore, knowledge, sessio
           `Anomaly score: ${anomalyScore.toFixed(2)}, Importance: critical/high`,
           pendingMsg, Math.min(anomalyScore / 3, 1.0), false);
         console.warn(`[guardian-daemon] L2 pending approval for ${serviceName}`);
+        // Phase 3.1: Emit guardian_action event for WebSocket push
+        emitEvent({
+          type: 'guardian_action', action: 'L2_pending', serviceName,
+          projectId: container.projectId, anomalyScore, message: pendingMsg,
+          timestamp: Date.now(),
+        });
         break;
       }
         
@@ -209,6 +329,12 @@ async function executeResponse(level, container, anomalyScore, knowledge, sessio
               `Restart failed: ${result.error || 'unknown'}`, autoMsg, 0.2, false);
             console.warn(`[guardian-daemon] L3 auto-restart FAILED for ${serviceName}: ${result.error}`);
           }
+          // Phase 3.1: Emit guardian_action event for WebSocket push
+          emitEvent({
+            type: 'guardian_action', action: 'L3_auto', serviceName,
+            projectId: container.projectId, anomalyScore, fixTool,
+            success: result.success, timestamp: Date.now(),
+          });
         } catch (execErr) {
           recordAction(sessionId, 'auto_restart_error', serviceName,
             `Execution error: ${execErr.message}`, autoMsg, 0.1, false);
