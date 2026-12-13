@@ -271,7 +271,7 @@ async function performRemoval() {
       await refresh();
       if (active && contextGeneration === plan.generation) {
         failures.value = failed;
-        toast.info(`已删除 ${succeeded - untagged} 项资源${untagged ? `，已移除 ${untagged} 个标签` : ''}${failed.length ? `，${failed.length} 项未完成` : ''}（${plan.hostName}）。`);
+        toast.info(tUi('已删除 {0} 项资源', [succeeded - untagged]) + (untagged ? tUi('，已移除 {0} 个标签', [untagged]) : '') + (failed.length ? tUi('，{0} 项未完成', [failed.length]) : '') + tUi('（{0}）。', [plan.hostName]));
       }
     }
   } finally { busy.value = false; }

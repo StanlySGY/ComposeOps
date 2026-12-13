@@ -97,6 +97,8 @@
 - 提交信息用中文结构话术(标题 + `-` 分节)。
 
 ## 服务器部署经验(100.86.191.116:28765)
+
+- 面板另有公网入口(2026-12-10 配置):`https://sgy-xiaoxinpro-14-arh5r.tail798dad.ts.net:8443/`(Tailscale Funnel)。链路:Funnel 8443 → 127.0.0.1:8443 → socat 转发 systemd 用户服务 `panel-port-forward.service` → 28765。原因:家庭网络为 4G 随身 WiFi(移动 CGNAT),Tailscale 打洞不可行。家庭局域网 IP 为 DHCP(当前 192.168.0.197,路由器 192.168.0.1,admin/admin, cellular WAN)。另有 Cloudflare Tunnel SSH 入口 `ssh-home.sgyyyds.qzz.io`(隧道 xiaoxin-ssh/7975edb0,用户服务 `cloudflared-ssh.service`,客户端用 `cloudflared access tcp --hostname` 做 ProxyCommand);注意 `ssh.sgyyyds.qzz.io` 已被旧 EdgeSSH 应用占用勿用,且 cloudflared CLI 对 `xiaoxin-ssh` 这类名字会模糊匹配到 xiaoxin-linux,操作隧道一律用 UUID。
 - 面板容器 `opsdash` 的镜像**自带代码**(/app),仓库没有 bind 进容器;发版 = 在服务器上用仓库重建镜像,不能改容器内文件。
 - 发版流程:沙箱 `git bundle create /tmp/x.bundle main ^<服务器HEAD>` → `python3 -m http.server 8899` → 通过面板 Web Shell(`ws://host/ws/exec`,注意**没有** `/api/v1` 前缀;二进制帧=终端输出,文本帧=控制 JSON)起 detached helper 容器(直接用 `stanly1997/opsdash:latest`,内含 git/docker/compose):`docker run -d --name codeployN -v /home/sgy/workspace/ComposeOps:/home/sgy/workspace/ComposeOps -v /tmp:/hosttmp -v /var/run/docker.sock:/var/run/docker.sock -w <同路径> stanly1997/opsdash:latest sh -c '... curl bundle && git fetch && git merge --ff-only && docker compose build && docker compose up -d --force-recreate'`,日志写到 /hosttmp 便于轮询,完事删 helper。
 - 网络:沙箱 LAN IP(192.168.0.102)对服务器**不可达**,用沙箱 tailscale IP(100.108.186.126);curl 一律 `--noproxy '*'`。面板 WS 路由前缀是 `/ws`(带 cookie 即鉴权)。

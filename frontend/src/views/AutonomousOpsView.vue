@@ -24,7 +24,7 @@
 
     <div v-if="sourceErrors.length" class="space-y-2" role="status" aria-live="polite">
       <div v-for="issue in sourceErrors" :key="issue.source" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-status-warn/20 bg-status-warn/5 px-3 py-2 text-xs text-status-warn">
-        <span>{{ tUi("{0}读取失败：{1}。其他数据源仍正常显示。", [issue.source, tUi(issue.message)]) }}</span>
+        <span>{{ tUi("{0}读取失败：{1}。其他数据源仍正常显示。", [tUi(issue.source), tUi(issue.message)]) }}</span>
         <button class="font-semibold underline underline-offset-2" @click="load">{{ tUi("重试") }}</button>
       </div>
     </div>

@@ -153,7 +153,7 @@ import SceneIllustration from '../components/common/SceneIllustration.vue';
 import AgentSessionList from '../components/agent/AgentSessionList.vue';
 import AgentPendingQueue from '../components/agent/AgentPendingQueue.vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Activity, ArrowDownToLine, Bot, Brain, Check, ChevronRight, Copy, Download, Edit3, Eraser, FileEdit, FileText, FoldVertical, FolderKanban, FolderOpen, Globe2, MessageSquare, Mic, MoreHorizontal, Pencil, Play, RefreshCw, ScrollText, Search, Send, SlidersHorizontal, ThumbsDown, ThumbsUp, ShieldAlert, Sparkles, Square, Terminal, Trash2, UserRound, Wand2, Wrench, X } from 'lucide-vue-next';
+import { Activity, ArrowDownToLine, Bot, Brain, Check, ChevronRight, Copy, Download, Eraser, FileEdit, FileText, FoldVertical, FolderKanban, FolderOpen, Globe2, MessageSquare, Mic, MoreHorizontal, Pencil, Play, RefreshCw, ScrollText, Search, Send, SlidersHorizontal, ThumbsDown, ThumbsUp, ShieldAlert, Sparkles, Square, Terminal, Trash2, UserRound, Wand2, Wrench, X } from 'lucide-vue-next';
 import { api } from '../api/client.js';
 import { stripAgentProtocol } from '../lib/agent-text.js';
 import AgentMarkdown from '../components/common/AgentMarkdown.vue';

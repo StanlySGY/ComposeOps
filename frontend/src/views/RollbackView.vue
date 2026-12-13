@@ -161,7 +161,7 @@
       </template>
     </BaseModal>
 
-    <ConfirmDialog :show="!!confirmTarget" :title="tUi(confirmTarget?.title)" :message="tUi(confirmTarget?.message)" :tone="confirmTarget?.tone || 'warning'" :busy="busy" :confirm-text="busy ? tUi(&quot;执行中…&quot;) : confirmTarget?.confirmText || tUi(&quot;确认&quot;)" @confirm="confirmAction" @cancel="!busy && cancelConfirmation()"><p v-if="confirmError" class="text-status-error text-xs" role="alert">{{ tUi("{0}。目标已保留，请核对实际状态后重试。", [confirmError]) }}</p></ConfirmDialog>
+    <ConfirmDialog :show="!!confirmTarget" :title="tUi(confirmTarget?.title)" :message="tUi(confirmTarget?.message)" :tone="confirmTarget?.tone || 'warning'" :busy="busy" :confirm-text="busy ? tUi(&quot;执行中…&quot;) : (confirmTarget?.confirmText ? tUi(confirmTarget.confirmText) : tUi(&quot;确认&quot;))" @confirm="confirmAction" @cancel="!busy && cancelConfirmation()"><p v-if="confirmError" class="text-status-error text-xs" role="alert">{{ tUi("{0}。目标已保留，请核对实际状态后重试。", [confirmError]) }}</p></ConfirmDialog>
   </div>
 </template>
 
