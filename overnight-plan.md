@@ -34,4 +34,13 @@
 - 上下文纪律:大文件用 offset/limit;每阶段结束若接近压缩点,先把进度写进本文件
 
 ## 改进记录
-见 morning-report.md 与 git log(4 个 commit,分支已推 origin)。剩余待办(非阻塞):后端 i18n 层、语言包首屏闪中文。
+见 morning-report.md 与 git log(5 个 commit,分支已推 origin)。剩余待办(非阻塞):后端 i18n 层、语言包首屏闪中文。
+
+## 收尾巡检(被唤醒的实例按此执行,至 09:00)
+1. 确认开发实例存活:`curl -s --noproxy '*' http://127.0.0.1:3100/health`;不在则按约束节模板重启(PORT=3100,DB_PATH=/tmp/overnight-dev.db)。
+2. `tail ~/.local/state/composeops/overnight-wake.log` 看唤醒记录是否正常。
+3. 若距上次全量验证(日志 /tmp/*-v5.log)超过 4 小时且树有新改动,重跑 v 链;否则跳过。
+4. 抽查一张截图(任意主路由)确认视觉无回归。
+5. 把本次巡检时间追加到本文件末尾「巡检日志」节,提交(仅本文件)。无异常不做其它改动。
+## 巡检日志
+- 02:05 首轮收尾巡检:dev 实例存活;v5 全绿;axe 24 路由零严重违规;三个集成验收过;交互巡游零控制台错误;分支已推。
