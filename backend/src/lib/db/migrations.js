@@ -1045,6 +1045,21 @@ const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS idx_opseq_tool ON operation_sequences(tool_name);
     `);
   } },
+  { version: 48, name: '知识质量反馈: knowledge_usage_log 表', up(database) {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS knowledge_usage_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL,
+        knowledge_id INTEGER NOT NULL,
+        tool_name TEXT DEFAULT '',
+        success INTEGER NOT NULL DEFAULT 0,
+        used_at TEXT DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_kul_session ON knowledge_usage_log(session_id);
+      CREATE INDEX IF NOT EXISTS idx_kul_knowledge ON knowledge_usage_log(knowledge_id);
+      CREATE INDEX IF NOT EXISTS idx_kul_used_at ON knowledge_usage_log(used_at);
+    `);
+  } },
 ];
 
 /** 幂等加列:列已存在时直接返回 false,不抛错。 */

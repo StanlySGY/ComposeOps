@@ -41,6 +41,7 @@ import { ModelRouter } from './model-router.js';
 import { ReconciliationEngine } from './reconciliation-engine.js';
 import { createCheckpoint, rollbackToCheckpoint, discardCheckpoint } from './rollback-manager.js';
 import { createEventPerception, formatEventsForPrompt } from './event-perception.js';
+import { createHealthProbe, extractProbeTargets, formatProbeResultsForPrompt } from './health-probe.js';
 
 import { harvestSecretValues, redactSecrets, redactSecretValue } from '../../lib/secret-redactor.js';
 import { listServiceMetadata, getDependencyGraph, getOperationalStats } from '../service-metadata.js';
@@ -49,6 +50,7 @@ import { LOOP_SYSTEM_PROMPT } from './system-prompt.js';
 import { AGENT_ROLES, resolveAgentRole, roleAllowed } from './role-router.js';
 import { selectAgentTools } from './intent-filter.js';
 import { safeJson, truncateToolResult, compactModelToolResult, SILENT_TURN_NUDGE, isSilentTurn, accumulateUsage, buildDoneUsage, classifyToolError } from './tool-utils.js';
+import { recordKnowledgeUsage } from './knowledge-feedback.js';
 
 /**
  * ComposeOps 自研轻量 Agent 编排引擎。
@@ -450,6 +452,21 @@ export class OperationsAgent {
     try {
       // Phase 1.1: Docker 事件感知 — 订阅实时容器事件供 Tool Loop drain 注入
       const eventPerception = createEventPerception({ sessionId: context.sessionId || 'unknown' });
+      // P0: 应用层健康探针 — 与事件感知并行启动，为 Tool Loop 提供容器内 HTTP/TCP 健康状态
+      let healthProbe = null;
+      try {
+        if (context.projectId) {
+          const { findProject } = await import('../scanner.js');
+          const project = findProject(context.projectId);
+          if (project) {
+            const probeTargets = extractProbeTargets(project);
+            if (probeTargets.length > 0) {
+              healthProbe = createHealthProbe({ projectId: context.projectId, targets: probeTargets });
+              healthProbe.start();
+            }
+          }
+        }
+      } catch { /* non-blocking: health probe failure must not affect execution */ }
       const publishTrace = (phase, content, metadata = {}) => {
         const thought = this.addThought(phase, content, metadata, trace);
         onEvent({ type: 'trace', trace: thought });
@@ -728,7 +745,9 @@ export class OperationsAgent {
           // Phase 1.1: Drain Docker events for agent perception (same pattern as background tasks)
           const perceptionEvents = eventPerception.drainEvents();
           const perceptionHint = formatEventsForPrompt(perceptionEvents);
-          const systemWithNudge = [silentNudge, perceptionHint].filter(Boolean).length ? `${messages[0].content}${silentNudge || ''}${perceptionHint || ''}` : messages[0].content;
+          // P0: Health probe results injection
+          const probeHint = healthProbe ? formatProbeResultsForPrompt(healthProbe.getProbeResults()) : '';
+          const systemWithNudge = [silentNudge, perceptionHint, probeHint].filter(Boolean).length ? `${messages[0].content}${silentNudge || ''}${perceptionHint || ''}${probeHint || ''}` : messages[0].content;
           // 逐条浅拷贝:后台任务通知会改写最后一条 user 消息的 content,
           // 若直接引用原对象,每次 drain 都会把 <background-task-update> 前置到
           // 同一条持久化消息上,并随 resultJson 进入审计。
@@ -1182,6 +1201,8 @@ export class OperationsAgent {
               // Phase 1-3: AI学习闭环 — 记录操作序列 + 提取知识 + 更新置信度
               try { recordOperationSequence({ toolName, params: effectiveParams, result, success: result.success, sessionId: context.sessionId, projectId: effectiveParams.projectId || context.projectId }); } catch { /* non-blocking */ }
               try { extractKnowledge({ toolName, params: effectiveParams, result, success: result.success, sessionId: context.sessionId, projectId: effectiveParams.projectId || context.projectId }); } catch { /* non-blocking */ }
+              // P2: 知识质量反馈 — 记录本次工具执行与知识的关联，用于后续质量评估和清理
+              try { if (context.sessionId) recordKnowledgeUsage(context.sessionId, [{ knowledgeId: 0, toolName, success: result.success }]); } catch { /* non-blocking */ }
               publishTrace('tool_executed', `${toolName} 执行完成`, { success: result.success });
 
             } catch (error) {
@@ -1262,6 +1283,8 @@ export class OperationsAgent {
       // 清理本次执行的 AbortController;执行审计上下文是局部变量,无需写回单例。
       // Phase 1.1: Clean up Docker event perception subscription
       try { eventPerception.cleanup(); } catch { /* non-blocking */ }
+      // P0: Stop health probe scheduler
+      try { if (healthProbe) healthProbe.stop(); } catch { /* non-blocking */ }
       this.activeExecutions.delete(planId);
     }
   }

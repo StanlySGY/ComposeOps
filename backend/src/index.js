@@ -131,6 +131,8 @@ const start = async () => {
     startStateRecorder();
     // Guardian Daemon — 连续守护模式(v46)
     if (process.env.DISABLE_BACKGROUND_JOBS !== '1') { import('./services/guardian-daemon.js').then(m => m.startDaemon()).catch(e => fastify.log.warn({ err: e.message }, '[guardian-daemon] 启动失败')); }
+    // P3: 预测性维护调度器 — 每 5 分钟运行一次预测分析，发现高风险时发射事件
+    if (process.env.DISABLE_BACKGROUND_JOBS !== '1') { import('./services/agent/predictive-scheduler.js').then(m => m.startPredictiveScheduler()).catch(e => fastify.log.warn({ err: e.message }, '[predictive-scheduler] 启动失败')); }
     stopCostWarmup = startCostWarmup();
     fastify.log.info(`OpsDash backend listening on http://${HOST}:${PORT}`);
   } catch (err) {
@@ -162,6 +164,7 @@ async function shutdown(signal) {
     const { stopInspectionScheduler } = await import('./services/inspection.js');
     stopInspectionScheduler();
   } catch { /* 巡检模块加载失败时无需清理 */ }
+  try { const { stopPredictiveScheduler } = await import('./services/agent/predictive-scheduler.js'); stopPredictiveScheduler(); } catch { /* 预测调度器未启动时无需清理 */ }
   await Promise.race([
     fastify.close().catch((error) => fastify.log.error(error)),
     // SSE 长连接可能让 close 久等:10 秒后强制退出,容器编排不依赖无限等待

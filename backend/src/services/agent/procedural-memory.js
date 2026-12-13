@@ -3,6 +3,7 @@
  * 经验跨节点、跨项目可复用。
  */
 import db from '../../lib/db.js';
+import { semanticSearch } from './semantic-search.js';
 
 /**
  * Phase 2.1: Semantic error classification for pattern matching.
@@ -131,7 +132,7 @@ export function matchKnowledge(symptoms = [], projectId = '') {
       memoryKeys = new Set(memories.map(m => m.memory_key));
     } catch { /* ai_memories table may not exist in all contexts */ }
     
-    return all
+    const results = all
       .map(k => {
         const kw = JSON.parse(k.symptom_keywords || '[]');
         const matchCount = kw.filter(w => symptomSet.has(w.toLowerCase())).length;
@@ -166,6 +167,23 @@ export function matchKnowledge(symptoms = [], projectId = '') {
       .filter(k => k._matchCount > 0 || k._combinedScore > 0.5)
       .sort((a, b) => b._combinedScore - a._combinedScore || b._matchCount - a._matchCount)
       .slice(0, 5);
+
+    // P1: 语义检索回退 — 当关键词匹配结果不足时，使用 TF-IDF 语义搜索补充
+    if (results.length < 2 && symptoms.length > 0) {
+      try {
+        const query = symptoms.join(' ');
+        const allEntries = db.prepare('SELECT * FROM operational_knowledge ORDER BY updated_at DESC LIMIT 100').all();
+        const semanticResults = semanticSearch(query, allEntries, 3);
+        const existingIds = new Set(results.map(r => r.id));
+        for (const sr of semanticResults) {
+          if (!existingIds.has(sr.entry.id) && sr.similarity > 0.1) {
+            results.push({ ...sr.entry, _matchCount: 0, _successRate: 0.5, _confidence: sr.entry.confidence || 0.5, _combinedScore: sr.score * 0.4 });
+          }
+        }
+      } catch { /* non-blocking: semantic search failure must not break keyword matching */ }
+    }
+
+    return results;
   } catch (err) {
     console.error('[procedural-memory] matchKnowledge error:', err.message);
     return [];
