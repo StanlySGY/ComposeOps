@@ -97,7 +97,7 @@ async function analyzeDiskTrend(projectId) {
  * @param {string} containerId
  * @returns {Promise<{ok: boolean, leakDetected?: boolean}>}
  */
-async function detectMemoryLeak(containerId) {
+export async function detectMemoryLeak(containerId) {
   try {
     const { getActiveHostDocker } = await import('../docker-hosts.js');
     const docker = getActiveHostDocker();

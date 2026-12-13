@@ -213,7 +213,7 @@ const DRY_RUN_CHECKS = {
           ]
         }
       });
-      const running = containers.filter(c => c.State === 'running');
+      const _running = containers.filter(c => c.State === 'running');
 
       if (replicas !== undefined && replicas > 5) {
         return { result: DRY_RUN_RESULT.WARN, reason: `目标副本数 ${replicas} 较大，请确认资源充足` };
@@ -304,9 +304,9 @@ const DRY_RUN_CHECKS = {
   },
 
   // === GitOps Sync: check repo connectivity and branch validity ===
-  'gitops.sync': async (params, context) => {
+  'gitops.sync': async (params, _context) => {
     const repoUrl = params.repo || params.repository;
-    const branch = params.branch || 'main';
+    const _branch = params.branch || 'main';
 
     if (!repoUrl) return { result: DRY_RUN_RESULT.FAIL, reason: '未指定 Git 仓库地址' };
 
@@ -338,7 +338,7 @@ const DRY_RUN_CHECKS = {
   },
 
   // === GitOps Rollback: verify rollback target exists ===
-  'gitops.rollback': async (params, context) => {
+  'gitops.rollback': async (params, _context) => {
     const targetRef = params.ref || params.commit || params.version;
     if (!targetRef) return { result: DRY_RUN_RESULT.FAIL, reason: '未指定回滚目标版本' };
 

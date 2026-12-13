@@ -8,7 +8,7 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
 describe('rollback-manager', () => {
-  let mod;
+  let _mod;
 
   describe('module loading', () => {
     it('should export all required functions', async () => {
@@ -99,7 +99,7 @@ describe('rollback-manager', () => {
           if (id === 'c1') return { state: 'exited', image: 'img:v2' }; // changed
           return { state: 'running', image: 'img:v1' }; // unchanged
         },
-        restoreAction: async (id, snapshot) => {
+        restoreAction: async (id, _snapshot) => {
           restoredIds.push(id);
         },
       });

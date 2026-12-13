@@ -4,7 +4,7 @@
  * 验证 Docker 事件感知器的 drain + inject 机制。
  */
 
-import { describe, it, before, after, beforeEach } from 'node:test';
+import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 
 // We test the module's public API without mocking Docker —

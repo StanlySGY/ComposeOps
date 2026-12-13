@@ -53,7 +53,7 @@ export function updateBaseline(projectId, serviceName, metric, value) {
  * @param {number} hours - Lookback window in hours (default 24)
  * @returns {number[]} Array of sample values, most recent last
  */
-export function getRecentSamples(projectId, serviceName, metric, hours = 24) {
+export function getRecentSamples(projectId, serviceName, metric, _hours = 24) {
   try {
     // Use operation_sequences as proxy for recent samples if baseline_samples table exists,
     // otherwise fall back to returning empty (graceful degradation).

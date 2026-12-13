@@ -44,7 +44,7 @@ function tokenize(text) {
 
   // 简单分词：按空格、标点分割
   const words = text.toLowerCase()
-    .split(/[\s,.;:!?\(\)\[\]{}"']+/)
+    .split(/[\s,.;:!?()[]{}"']+/)
     .filter(w => w.length > 1);
 
   const expanded = new Set(words);

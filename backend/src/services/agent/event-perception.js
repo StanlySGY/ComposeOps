@@ -40,7 +40,7 @@ const BUFFER_SIZE = 50;
  * @returns {{ drainEvents: () => PerceptionEvent[], cleanup: () => void, eventCount: () => number }}
  */
 export function createEventPerception(opts = {}) {
-  const { sessionId = 'unknown', projectIds, containerIds } = opts;
+  const { sessionId = 'unknown', projectIds: _projectIds, containerIds } = opts;
   const buffer = [];
   let subscriptionHandle = null;
 

@@ -449,11 +449,17 @@ export class OperationsAgent {
     if (signal?.aborted) onExternalAbort();
     else signal?.addEventListener('abort', onExternalAbort, { once: true });
 
+    let eventPerception = null;
+    let healthProbe = null;
+    const publishTrace = (phase, content, metadata = {}) => {
+      const thought = this.addThought(phase, content, metadata, trace);
+      onEvent({ type: 'trace', trace: thought });
+      return thought;
+    };
     try {
       // Phase 1.1: Docker 事件感知 — 订阅实时容器事件供 Tool Loop drain 注入
-      const eventPerception = createEventPerception({ sessionId: context.sessionId || 'unknown' });
+      eventPerception = createEventPerception({ sessionId: context.sessionId || 'unknown' });
       // P0: 应用层健康探针 — 与事件感知并行启动，为 Tool Loop 提供容器内 HTTP/TCP 健康状态
-      let healthProbe = null;
       try {
         if (context.projectId) {
           const { findProject } = await import('../scanner.js');
@@ -467,11 +473,7 @@ export class OperationsAgent {
           }
         }
       } catch { /* non-blocking: health probe failure must not affect execution */ }
-      const publishTrace = (phase, content, metadata = {}) => {
-        const thought = this.addThought(phase, content, metadata, trace);
-        onEvent({ type: 'trace', trace: thought });
-        return thought;
-      };
+      // publishTrace already declared above try block
       publishTrace('worker_selected', `本轮由「${roleMeta.label}」负责：${roleMeta.description}`, {
         workerId: role,
         routing: requestedRole === 'auto' ? 'automatic' : 'manual',
@@ -568,6 +570,7 @@ export class OperationsAgent {
         }
       } catch { /* non-blocking */ }
       // AI学习闭环：注入本会话重复操作模式提示，帮助 LLM 避免无效循环
+      let serviceContextHint = '';
       let sequenceHint = '';
       if (context.sessionId) {
         try {

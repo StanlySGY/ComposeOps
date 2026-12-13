@@ -66,10 +66,10 @@ export function createHealthProbe(opts = {}) {
       });
 
       const stream = await exec.start({ hijack: true, stdin: false });
-      let output = '';
+      let _output = '';
 
       await new Promise((resolve) => {
-        stream.on('data', (chunk) => { output += chunk.toString(); });
+        stream.on('data', (chunk) => { _output += chunk.toString(); });
         stream.on('end', resolve);
         setTimeout(resolve, PROBE_CONFIG.TIMEOUT_MS + 500); // 超时保护
       });
@@ -178,7 +178,7 @@ export function extractProbeTargets(project) {
           : svc.healthcheck.test;
 
         // 简单启发式：查找 curl/wget 命令中的 URL
-        const urlMatch = testCmd.match(/https?:\/\/[^\/\s]+(\/[^\s"']*)?/);
+        const urlMatch = testCmd.match(/https?:\/\/[^/\s]+(\/[^\s"']*)?/);
         if (urlMatch) {
           targets.push({
             containerId: svc.containerId || svc.id,
@@ -202,7 +202,7 @@ export function formatProbeResultsForPrompt(probeResults) {
   if (!probeResults || probeResults.size === 0) return '';
 
   const unhealthy = [];
-  for (const [containerId, result] of probeResults) {
+  for (const [_containerId, result] of probeResults) {
     if (result.status !== 'healthy' && result.consecutiveFailures >= PROBE_CONFIG.FAILURE_THRESHOLD) {
       unhealthy.push(result);
     }
