@@ -573,9 +573,9 @@
     --text-body: #d4d4d8;
     --text-soft: #a1a1aa;
     --text-faint: #8b919c;
-    --text-dim: #71717a;
-    --text-faintest: #52525b;
-    --text-empty: #4b5563;
+    --text-dim: #85858e;
+    --text-faintest: #7f7f88;
+    --text-empty: #7f7f88;
     /* 状态色(尽量对齐 emerald/rose/amber/cyan 色阶) */
     --ok: #34d399;
     --ok-soft: #6ee7b7;
@@ -2143,7 +2143,7 @@ pre:hover .code-copy-btn, .code-copy-btn:focus-visible { opacity: 1; }
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  color: var(--text-dim, #71717a);
+  color: var(--text-dim, #85858e);
   background: rgba(30, 34, 42, .88);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255,255,255,.06);
