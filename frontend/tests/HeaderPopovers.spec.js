@@ -129,7 +129,7 @@ describe('顶部下拉控件的可访问性与焦点恢复', () => {
   });
   it('Docker 节点切换器公开展开状态和命名组，并在 Escape 后恢复焦点', async () => {
     await start(HostSwitcher);
-    const trigger = document.querySelector('button[aria-label="切换 Docker 节点"]');
+    const trigger = document.querySelector('button[aria-label^="切换 Docker 节点"]');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     trigger.focus();
     trigger.click();

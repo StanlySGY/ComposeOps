@@ -27,7 +27,7 @@
           <div v-for="feature in features" :key="feature.title" class="login-feature">
             <component :is="feature.icon" class="mb-2.5 h-4 w-4 text-blue-300" />
             <p class="text-xs font-medium text-surface-200">{{ tUi(feature.title) }}</p>
-            <p class="mt-1 text-[11px] leading-4 text-surface-400">{{ feature.description }}</p>
+            <p class="mt-1 text-[11px] leading-4 text-surface-400">{{ tUi(feature.description) }}</p>
           </div>
         </div>
         <div class="mt-7 flex items-center gap-2 text-xs text-surface-400">
