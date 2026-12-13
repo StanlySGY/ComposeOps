@@ -169,13 +169,51 @@ async function executeResponse(level, container, anomalyScore, knowledge, sessio
       }
         
       case 'L3_auto': {
-        // Low importance + matching knowledge → auto-execute (future: call compose.restart)
-        const autoMsg = `Auto-restarting ${serviceName} based on historical knowledge`;
+        // Low importance + matching knowledge → auto-execute via compose.restart
+        const topKnowledge = knowledge[0];
+        let fixTool = 'compose.restart';
+        try {
+          const actions = JSON.parse(topKnowledge.fix_actions || '[]');
+          fixTool = actions.slice(-1)[0]?.tool || 'compose.restart';
+        } catch { /* use default */ }
+
+        // Safety gate: only auto-execute known-safe tools
+        const safeAutoTools = ['compose.restart', 'container.restart'];
+        if (!safeAutoTools.includes(fixTool)) {
+          recordAction(sessionId, 'auto_skipped', serviceName,
+            `Anomaly score: ${anomalyScore.toFixed(2)}, tool ${fixTool} not auto-safe`,
+            'Skipped: tool requires manual approval', 0.3, false);
+          break;
+        }
+
+        const autoMsg = `Auto-restarting ${serviceName} via ${fixTool}`;
         recordAction(sessionId, 'auto_restart', serviceName,
           `Anomaly score: ${anomalyScore.toFixed(2)}, Knowledge matched`,
           autoMsg, Math.min(anomalyScore / 3, 1.0), true);
-        console.log(`[guardian-daemon] L3 auto-execute for ${serviceName}`);
-        // TODO: Actually call compose.restart here when confidence is high enough
+
+        try {
+          const { getAgent } = await import('./agent/engine.js');
+          const agent = getAgent();
+          const result = await agent.executeTool(fixTool, {
+            projectId: container.projectId,
+            service: serviceName,
+            containerId: container.id,
+          }, { hostId: container.hostId || '' });
+
+          if (result.success) {
+            recordAction(sessionId, 'auto_restart_success', serviceName,
+              `Restart completed for ${serviceName}`, autoMsg, 1.0, true);
+            console.log(`[guardian-daemon] L3 auto-restart SUCCESS for ${serviceName}`);
+          } else {
+            recordAction(sessionId, 'auto_restart_failed', serviceName,
+              `Restart failed: ${result.error || 'unknown'}`, autoMsg, 0.2, false);
+            console.warn(`[guardian-daemon] L3 auto-restart FAILED for ${serviceName}: ${result.error}`);
+          }
+        } catch (execErr) {
+          recordAction(sessionId, 'auto_restart_error', serviceName,
+            `Execution error: ${execErr.message}`, autoMsg, 0.1, false);
+          console.error(`[guardian-daemon] L3 auto-restart ERROR for ${serviceName}:`, execErr.message);
+        }
         break;
       }
         
