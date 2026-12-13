@@ -176,8 +176,11 @@ describe('AI Learning Loop', () => {
       const { recordOperationSequence } = await import('../src/services/agent/procedural-memory.js');
       const { getOperationalStats } = await import('../src/services/service-metadata.js');
       
-      const projectId = 'stats-test-proj';
-      const serviceName = 'monitored-svc';
+      // Use unique IDs to avoid cross-test pollution in shared DB
+      const uid = Date.now();
+      const projectId = `stats-proj-${uid}`;
+      const serviceName = `stats-svc-${uid}`;
+      const sessionId = `stats-session-${uid}`;
       
       // Record some operations
       for (let i = 0; i < 5; i++) {
@@ -186,7 +189,7 @@ describe('AI Learning Loop', () => {
           params: { service: serviceName, projectId },
           result: { success: i < 4 }, // 4 successes, 1 failure
           success: i < 4,
-          sessionId: 'stats-session',
+          sessionId,
           projectId,
         });
       }
