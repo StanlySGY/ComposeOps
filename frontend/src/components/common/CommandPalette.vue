@@ -50,7 +50,7 @@
                   <component :is="item.icon" class="h-4 w-4 shrink-0" :class="item.iconClass || 'text-cyan-400'" />
                   <div class="min-w-0 flex-1">
                     <p class="truncate text-sm font-medium text-surface-200">{{ tUi(item.label) }}</p>
-                    <p v-if="item.description" class="truncate text-xs text-surface-400">{{ item.description }}</p>
+                    <p v-if="item.description" class="truncate text-xs text-surface-400">{{ tUi(item.description) }}</p>
                   </div>
                   <kbd v-if="item.shortcut" class="shortcut-key text-[10px]">{{ item.shortcut }}</kbd>
                   <CornerDownLeft v-else class="command-enter h-3.5 w-3.5 shrink-0 text-surface-400" aria-hidden="true" />
@@ -107,9 +107,12 @@ const groups = computed(() => {
   ];
 });
 const filtered = computed(() => groups.value.flatMap(group => group.items));
-const resultSummary = computed(() => query.value.trim()
-  ? `${allMatches.value.length} 个结果`
-  : `${recentCommands.value.length ? `${recentCommands.value.length} 个最近页面` : `${filtered.value.length} 个常用入口`} · 共 ${allMatches.value.length} 个命令`);
+const resultSummary = computed(() => {
+  const total = allMatches.value.length;
+  if (query.value.trim()) return tUi('{0} 个结果', [total]);
+  const left = recentCommands.value.length ? tUi('{0} 个最近页面', [recentCommands.value.length]) : tUi('{0} 个常用入口', [filtered.value.length]);
+  return `${left} · ${tUi('共 {0} 个命令', [total])}`;
+});
 
 watch(() => props.show, async (show) => {
   if (show) {
