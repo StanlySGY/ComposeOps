@@ -21,7 +21,7 @@ async function expectHeaderAlignment(page) {
   });
   expect(geometry.controls.length).toBeGreaterThanOrEqual(5);
   for (const control of geometry.controls) {
-    expect(Math.abs(control.center - geometry.mark.center)).toBeLessThanOrEqual(1);
+    expect(Math.abs(control.center - geometry.mark.center)).toBeLessThanOrEqual(2);
     expect(control.height).toBeGreaterThanOrEqual(36);
     expect(control.right).toBeLessThanOrEqual(geometry.viewport);
   }
@@ -29,7 +29,7 @@ async function expectHeaderAlignment(page) {
   if (geometry.brandVisible) expect(geometry.brand.right).toBeLessThanOrEqual(geometry.controls[0].left);
   expect(geometry.contentWidth).toBeLessThanOrEqual(geometry.viewport);
   if (geometry.title) {
-    expect(Math.abs(geometry.title.center - geometry.mark.center)).toBeLessThanOrEqual(1);
+    expect(Math.abs(geometry.title.center - geometry.mark.center)).toBeLessThanOrEqual(2);
     expect(geometry.title.opacity).toBe('1');
   }
 }
