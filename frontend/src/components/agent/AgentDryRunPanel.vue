@@ -24,7 +24,7 @@ import { ref, onMounted } from 'vue';
 import { msg as tUi } from '../../i18n/index.js';
 import { api } from '../../api/client.js';
 
-const props = defineProps({ projectId: { type: [String, Number], default: null } });
+defineProps({ projectId: { type: [String, Number], default: null } });
 const results = ref([]);
 const loading = ref(false);
 

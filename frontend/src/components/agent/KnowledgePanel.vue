@@ -29,7 +29,7 @@
     <div v-else class="knowledge-list">
       <div v-for="item in items" :key="item.id" class="knowledge-item">
         <div class="ki-header">
-          <span class="ki-type-badge">{{ problemTypeLabel(item.problem_type) }}</span>
+          <span class="ki-type-badge">{{ tUi(problemTypeLabel(item.problem_type)) }}</span>
           <span class="ki-pattern">{{ item.pattern_key }}</span>
           <button class="ki-delete" :title="tUi('删除')" @click="removeItem(item.id)">✕</button>
         </div>

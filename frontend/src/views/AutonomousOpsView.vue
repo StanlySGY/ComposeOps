@@ -24,7 +24,7 @@
 
     <div v-if="sourceErrors.length" class="space-y-2" role="status" aria-live="polite">
       <div v-for="issue in sourceErrors" :key="issue.source" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-status-warn/20 bg-status-warn/5 px-3 py-2 text-xs text-status-warn">
-        <span>{{ tUi("{0}读取失败：{1}。其他数据源仍正常显示。", [issue.source, tUi(issue.message)]) }}</span>
+        <span>{{ tUi("{0}读取失败：{1}。其他数据源仍正常显示。", [tUi(issue.source), tUi(issue.message)]) }}</span>
         <button class="font-semibold underline underline-offset-2" @click="load">{{ tUi("重试") }}</button>
       </div>
     </div>
@@ -661,7 +661,7 @@ onBeforeUnmount(() => { stopAuthListener(); dismissTaskReview(); loadSequence++;
 .ops-list-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; padding:.8rem; border-bottom:1px solid rgba(82,82,91,.23); }
 .ops-list-toolbar .search-field { min-height:2.35rem; }
 .ops-list-toolbar .input { min-height:2.35rem; }
-.ops-result-count { margin-left:auto; color:#71717a; font-size:.7rem; white-space:nowrap; }
+.ops-result-count { margin-left:auto; color:#85858e; font-size:.7rem; white-space:nowrap; }
 .ops-record-list { display:grid; max-height:68vh; overflow:auto; padding:.4rem; }
 .ops-record { display:flex; align-items:flex-start; gap:.7rem; min-width:0; padding:.8rem .65rem; border:1px solid transparent; border-radius:.8rem; text-align:left; transition:background .15s,border-color .15s; }
 .ops-record:hover { background:rgba(63,63,70,.2); }
@@ -674,9 +674,9 @@ onBeforeUnmount(() => { stopAuthListener(); dismissTaskReview(); loadSequence++;
 .ops-record-top { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
 .ops-record-top strong { color:#a1a1aa; font-size:.65rem; font-weight:600; }
 .ops-record-title { display:-webkit-box; overflow:hidden; color:#e4e4e7; font-size:.82rem; font-weight:600; line-height:1.45; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
-.ops-record-meta { display:flex; flex-wrap:wrap; gap:.25rem .65rem; color:#71717a; font-size:.66rem; }
+.ops-record-meta { display:flex; flex-wrap:wrap; gap:.25rem .65rem; color:#85858e; font-size:.66rem; }
 .ops-record-warning,.ops-record-approval { display:flex; align-items:center; gap:.28rem; color:#fbbf24; font-size:.65rem; }
-.ops-record-chevron { align-self:center; flex:0 0 auto; color:#52525b; }
+.ops-record-chevron { align-self:center; flex:0 0 auto; color:#7f7f88; }
 .ops-status { display:inline-flex; align-items:center; flex:0 0 auto; padding:.2rem .42rem; border:1px solid transparent; border-radius:999px; font-size:.62rem; line-height:1.2; white-space:nowrap; }
 .ops-status.is-neutral { color:#a1a1aa; border-color:rgba(113,113,122,.24); background:rgba(113,113,122,.08); }
 .ops-status.is-info { color:#7dd3fc; border-color:rgba(56,189,248,.22); background:rgba(56,189,248,.07); }
@@ -688,7 +688,7 @@ onBeforeUnmount(() => { stopAuthListener(); dismissTaskReview(); loadSequence++;
 .ops-source-pill { display:inline-flex; width:max-content; max-width:100%; padding:.2rem .45rem; border:1px solid rgba(82,82,91,.35); border-radius:999px; color:#a1a1aa; background:rgba(63,63,70,.12); font-size:.62rem; font-weight:650; letter-spacing:.04em; }
 .ops-detail-head h2 { overflow-wrap:anywhere; color:#f4f4f5; font-size:1.05rem; font-weight:650; line-height:1.45; }
 .ops-detail-head p { color:#a1a1aa; font-size:.75rem; line-height:1.5; }
-.ops-detail-meta { display:flex; flex-wrap:wrap; gap:.3rem .75rem; color:#71717a; font-size:.65rem; }
+.ops-detail-meta { display:flex; flex-wrap:wrap; gap:.3rem .75rem; color:#85858e; font-size:.65rem; }
 .ops-review-warning { display:flex; gap:.6rem; margin-top:.85rem; padding:.75rem; border:1px solid rgba(251,191,36,.23); border-radius:.8rem; color:#fcd34d; background:rgba(245,158,11,.055); }
 .ops-review-warning strong { font-size:.75rem; }
 .ops-review-warning p { margin-top:.2rem; color:#a1a1aa; font-size:.69rem; line-height:1.5; }
@@ -697,7 +697,7 @@ onBeforeUnmount(() => { stopAuthListener(); dismissTaskReview(); loadSequence++;
 .ops-output-section pre,.ops-approval-intent pre { max-height:18rem; overflow:auto; color:#a1a1aa; font-family:ui-monospace,monospace; font-size:.65rem; white-space:pre-wrap; overflow-wrap:anywhere; }
 .ops-section-heading { display:flex; align-items:center; justify-content:space-between; gap:.7rem; }
 .ops-section-heading h3 { color:#e4e4e7; font-size:.78rem; font-weight:650; }
-.ops-section-heading p,.ops-section-heading span { color:#71717a; font-size:.63rem; }
+.ops-section-heading p,.ops-section-heading span { color:#85858e; font-size:.63rem; }
 .ops-job-item { padding:.6rem 0; border-top:1px solid rgba(82,82,91,.2); }
 .ops-job-item>div { display:flex; align-items:center; justify-content:space-between; gap:.5rem; color:#d4d4d8; font-size:.7rem; }
 .ops-job-item>div span { color:#a1a1aa; font-size:.63rem; }
@@ -706,7 +706,7 @@ onBeforeUnmount(() => { stopAuthListener(); dismissTaskReview(); loadSequence++;
 .ops-detail-actions .btn-primary,.ops-detail-actions .btn-secondary { min-height:2.15rem; padding:.45rem .65rem; font-size:.7rem; }
 .ops-thread { margin-top:1.1rem; }
 .ops-thread .ops-section-heading { margin-bottom:.8rem; }
-.ops-thread-empty { margin-top:.75rem; padding:.7rem; border:1px dashed rgba(82,82,91,.35); border-radius:.7rem; color:#71717a; font-size:.68rem; line-height:1.55; }
+.ops-thread-empty { margin-top:.75rem; padding:.7rem; border:1px dashed rgba(82,82,91,.35); border-radius:.7rem; color:#85858e; font-size:.68rem; line-height:1.55; }
 .ops-inline-loading { display:flex; align-items:center; gap:.5rem; color:#a1a1aa; font-size:.72rem; }
 .ops-timeline { display:grid; gap:.8rem; padding-left:.15rem; }
 .ops-timeline-item { position:relative; display:grid; grid-template-columns:.7rem minmax(0,1fr); gap:.6rem; }
@@ -718,11 +718,11 @@ onBeforeUnmount(() => { stopAuthListener(); dismissTaskReview(); loadSequence++;
 .ops-timeline-dot.tone-danger { background:#fb7185; box-shadow:0 0 0 3px rgba(244,63,94,.12); }
 .ops-timeline-item strong,.ops-global-entry strong { color:#d4d4d8; font-size:.72rem; font-weight:600; }
 .ops-timeline-item p,.ops-global-entry p { margin-top:.12rem; color:#a1a1aa; font-size:.67rem; line-height:1.5; overflow-wrap:anywhere; }
-.ops-timeline-item time,.ops-global-entry time { display:block; margin-top:.2rem; color:#71717a; font-size:.62rem; font-variant-numeric:tabular-nums; }
+.ops-timeline-item time,.ops-global-entry time { display:block; margin-top:.2rem; color:#85858e; font-size:.62rem; font-variant-numeric:tabular-nums; }
 .ops-detail-placeholder { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:32rem; text-align:center; }
 .ops-detail-placeholder-icon { display:grid; width:3rem; height:3rem; margin-bottom:.8rem; place-items:center; border:1px solid rgba(52,211,153,.2); border-radius:1rem; color:#6ee7b7; background:rgba(16,185,129,.07); }
 .ops-detail-placeholder h2 { color:#e4e4e7; font-size:.95rem; font-weight:650; }
-.ops-detail-placeholder p { max-width:18rem; margin-top:.4rem; color:#71717a; font-size:.72rem; line-height:1.55; }
+.ops-detail-placeholder p { max-width:18rem; margin-top:.4rem; color:#85858e; font-size:.72rem; line-height:1.55; }
 .ops-empty { display:grid; min-height:18rem; place-items:center; padding:1rem; }
 .ops-global-timeline { overflow:hidden; border:1px solid rgba(82,82,91,.32); border-radius:1rem; background:rgba(16,20,27,.72); }
 .ops-global-timeline-list { display:grid; max-height:70vh; overflow:auto; padding:.5rem 1rem; }

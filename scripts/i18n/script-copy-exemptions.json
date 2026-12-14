@@ -1,0 +1,172 @@
+[
+  {
+    "file": "components/EventCenter.vue",
+    "text": "- AI 诊断:\\n{0}",
+    "reason": "AI 诊断提示词(发给模型,非 UI)"
+  },
+  {
+    "file": "components/common/LanguageSelect.vue",
+    "text": "简体中文",
+    "reason": "语言名称按惯例以本语言显示;错误提示已内嵌双语"
+  },
+  {
+    "file": "components/common/LanguageSelect.vue",
+    "text": "语言资源加载失败，请重试。 / Language could not be loaded. Please retry.",
+    "reason": "语言名称按惯例以本语言显示;错误提示已内嵌双语"
+  },
+  {
+    "file": "components/resources/StorageCenterPanel.vue",
+    "text": "分析当前节点存储容量、资源归属与清理建议。先只读分析，不自动删除数据。",
+    "reason": "Agent 抽屉 summary(发给模型,非 UI)"
+  },
+  {
+    "file": "lib/application-handoff.js",
+    "text": "应用范围或读取时间无效，请刷新后重试。",
+    "reason": "导出的交接文档正文/被吞异常,不在 UI 渲染"
+  },
+  {
+    "file": "lib/application-handoff.js",
+    "text": "仅汇总本次已读取的记录，不是全量审计、上线批准或恢复保证。",
+    "reason": "导出的交接文档正文/被吞异常,不在 UI 渲染"
+  },
+  {
+    "file": "lib/application-handoff.js",
+    "text": "探针达标只代表当前检查，通知渠道配置不等于实际送达。",
+    "reason": "导出的交接文档正文/被吞异常,不在 UI 渲染"
+  },
+  {
+    "file": "lib/application-handoff.js",
+    "text": "记录链接只能在原实例中核对；离线摘要不会跟随任务更新。",
+    "reason": "导出的交接文档正文/被吞异常,不在 UI 渲染"
+  },
+  {
+    "file": "lib/application-handoff.js",
+    "text": "仅导出节点、项目、计划与任务标识及状态；不包含配置正文、日志、凭据或原始执行结果。",
+    "reason": "导出的交接文档正文/被吞异常,不在 UI 渲染"
+  },
+  {
+    "file": "lib/operation-feedback.js",
+    "text": "\\n[错误] {0}",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "lib/operation-feedback.js",
+    "text": "\\n[退出码 {0}]",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "lib/operation-feedback.js",
+    "text": "验收未通过",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "lib/page-navigation.js",
+    "text": "configuration yaml compose editor systemd process 配置 启动定义",
+    "reason": "命令面板搜索关键词,非 UI"
+  },
+  {
+    "file": "views/AgentWorkflowView.vue",
+    "text": "# ComposeOps 会话导出\\n\\n- 会话:{0}\\n- 导出时间:{1}\\n",
+    "reason": "会话导出 markdown 文档正文"
+  },
+  {
+    "file": "views/AgentWorkflowView.vue",
+    "text": "## 提问\\n\\n{0}",
+    "reason": "会话导出 markdown 文档正文"
+  },
+  {
+    "file": "views/ChangeReviewView.vue",
+    "text": "\\n[错误] {0}",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "views/ChangeReviewView.vue",
+    "text": "\\n[退出码 {0}]",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "views/ChangeReviewView.vue",
+    "text": "\\n[部署已完成，但刷新项目状态失败] {0}",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "views/ChangeReviewView.vue",
+    "text": "\\n[请求失败] {0}",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "views/InspectionView.vue",
+    "text": "{0}\\n请基于这份 AI 巡检的结论进行分析并给出处置建议:\\n\\n{1}\\n\\n{2}请先做必要的只读诊断(如检查容器状态、日志、磁盘)确认后,再给出明确建议;需要执行变更时先列出计划并等我确认。",
+    "reason": "发给模型的巡检分析提示词"
+  },
+  {
+    "file": "views/InspectionView.vue",
+    "text": "系统建议:{0}\\n\\n",
+    "reason": "发给模型的巡检分析提示词"
+  },
+  {
+    "file": "views/InspectionView.vue",
+    "text": "\\n\\n发现 {0} 项严重、{1} 项需关注。",
+    "reason": "发给模型的巡检分析提示词"
+  },
+  {
+    "file": "views/InspectionView.vue",
+    "text": "{0}\\n请分析这份巡检报告并给出处置建议:\\n\\n{1}",
+    "reason": "发给模型的巡检分析提示词"
+  },
+  {
+    "file": "views/MarketplaceView.vue",
+    "text": "用户在这里想部署一个应用,请澄清或直接推荐最合适的模板。可用模板与所需变量:\\n\\n{0}\\n\\n请先调用 app.list 确认可选应用(只读),结合用户需求给出 1-3 个推荐并说明差异;确定后可以调用 app.deploy 一键部署(需要用户确认)。",
+    "reason": ""
+  },
+  {
+    "file": "views/RollbackView.vue",
+    "text": "已恢复所选备份：{0}（{1}）。\\n运行中的容器保持当前配置。请点击“评审并发布此配置”检查完整文件组，再确认发布。",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "views/RollbackView.vue",
+    "text": "\\n[恢复已完成，但刷新项目状态失败] {0}",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "views/RollbackView.vue",
+    "text": "\\n[失败] {0}",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "views/RollbackView.vue",
+    "text": "\\n[失败] {0}",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "views/RollbackView.vue",
+    "text": "\\n[错误] {0}",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "views/RollbackView.vue",
+    "text": "\\n[退出码 {0}]",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "views/RollbackView.vue",
+    "text": "\\n[恢复已完成，但刷新项目状态失败] {0}",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "views/RollbackView.vue",
+    "text": "\\n[失败] {0}",
+    "reason": "终端式执行输出证据文本"
+  },
+  {
+    "file": "views/ServicesView.vue",
+    "text": "请分析最近一次 AI 巡检结论并给出处置建议:\\n\\n{0}",
+    "reason": "模型提示词/执行输出证据文本"
+  },
+  {
+    "file": "views/ServicesView.vue",
+    "text": "\\n[请求失败] {0}\\n未能完整接收操作结果，请核对服务实际状态。连接中断不代表命令失败或已停止。",
+    "reason": "模型提示词/执行输出证据文本"
+  }
+]

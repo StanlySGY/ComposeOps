@@ -1,6 +1,7 @@
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { stripAgentProtocol } from './agent-text.js';
+import { msg } from '../i18n/index.js';
 
 marked.setOptions({ breaks: true, gfm: true });
 
@@ -86,7 +87,7 @@ function convertFence(whole, lang, body) {
   const richSvgTable = /<(svg[\s>]|table[\s>])/i.test(code);
   const htmlFragment = /^<[a-zA-Z][^>]*>/.test(code) && HTML_FRAGMENT_HINT.test(code);
   if (!richSvgTable && !(langOk && htmlFragment)) return whole;
-  return `\n\n${code}\n\n<details><summary>查看源码</summary>\n\n\`\`\`${langLower || 'html'}\n${body}\n\`\`\`\n\n</details>\n\n`;
+  return `\n\n${code}\n\n<details><summary>${msg('查看源码')}</summary>\n\n\`\`\`${langLower || 'html'}\n${body}\n\`\`\`\n\n</details>\n\n`;
 }
 
 /**

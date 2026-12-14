@@ -1,7 +1,7 @@
 <template>
   <nav class="workspace-navigation" :aria-label='tUi("页面导航")' :aria-busy="loading">
     <div class="navigation-controls" role="group" :aria-label='tUi("浏览历史")'>
-      <button class="navigation-back" :disabled="!backTarget || loading" :aria-label="tUi(backLabel)" :title="tUi(backLabel)" @click="goBack">
+      <button class="navigation-back" :disabled="!backTarget || loading" :title="tUi(backLabel)" @click="goBack">
         <ArrowLeft class="h-4 w-4" /><span>{{ tUi("返回") }}</span><span v-if="backTarget" class="navigation-back-name">{{ tUi(pageDetails(backTarget).label) }}</span>
       </button>
       <button class="navigation-forward" :disabled="!forwardTarget || loading" :aria-label="tUi(forwardLabel)" :title="tUi(forwardLabel)" @click="router.forward()"><ArrowRight class="h-4 w-4" /></button>

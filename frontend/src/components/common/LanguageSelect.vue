@@ -1,6 +1,6 @@
 <template>
   <div class="language-select" :aria-busy="localeLoading">
-    <button ref="trigger" type="button" class="header-control language-trigger" :aria-label="tUi('界面语言')"
+    <button ref="trigger" type="button" class="header-control language-trigger" :aria-label="tUi('界面语言') + '：' + (locale === 'en' ? 'English' : '简体中文')"
       aria-haspopup="menu" :aria-expanded="open" :aria-controls="open ? menuId : undefined"
       :aria-disabled="localeLoading || undefined" @click="toggle" @keydown="triggerKey">
       <Languages class="h-4 w-4" aria-hidden="true" />

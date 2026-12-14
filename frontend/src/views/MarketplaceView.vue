@@ -375,7 +375,9 @@ async function runCommunitySync() {
     const skipped = Number(result?.skipped) || 0;
     communityNotice.value = {
       state: 'ok',
-      message: `已同步 ${result?.synced ?? 0} 个社区模板${skipped ? `,跳过 ${skipped} 个未通过校验的条目` : ''}`,
+      message: skipped
+        ? tUi('已同步 {0} 个社区模板，跳过 {1} 个未通过校验的条目', [result?.synced ?? 0, skipped])
+        : tUi('已同步 {0} 个社区模板', [result?.synced ?? 0]),
     };
     await loadStats();
     await loadTemplates();

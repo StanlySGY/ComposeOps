@@ -5,7 +5,7 @@
       <span class="brand-title">ComposeOps</span>
     </router-link>
     <div class="header-actions">
-      <button class="header-control command-trigger" :title='tUi("快速跳转（Ctrl / ⌘ K）")' :aria-label='tUi("打开快速跳转")' @click="commandOpen = true">
+      <button class="header-control command-trigger" :title='tUi("快速跳转（Ctrl / ⌘ K）")' @click="commandOpen = true">
         <Search class="h-4 w-4" />
         <span class="command-label">{{ tUi("快速跳转") }}</span>
         <kbd class="command-key" aria-hidden="true">{{ commandShortcut }}</kbd>
