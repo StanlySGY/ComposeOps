@@ -1,6 +1,6 @@
 <template>
   <div class="relative host-switcher">
-    <button ref="triggerRef" class="header-control host-switch" :title='tUi("切换 Docker 节点")' :aria-label="tUi('切换 Docker 节点') + '：' + (active?.name || tUi('选择节点'))" aria-describedby="active-host-status" :aria-expanded="open" :aria-controls="open ? 'docker-host-switcher-panel' : undefined" @click="toggle">
+    <button ref="triggerRef" class="header-control host-switch" :title='tUi("切换 Docker 节点")' :aria-label="tUi('切换 Docker 节点')" aria-describedby="active-host-status" :aria-expanded="open" :aria-controls="open ? 'docker-host-switcher-panel' : undefined" @click="toggle">
       <span class="header-status-dot" :data-state="active?.status || 'unknown'" aria-hidden="true"></span>
       <span class="host-name-short">{{ active?.type === 'local' ? tUi("本机") : (active?.name || tUi("节点")) }}</span>
       <span class="host-name">{{ active?.name || tUi("选择节点") }}</span>
