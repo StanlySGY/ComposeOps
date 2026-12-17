@@ -2,8 +2,26 @@ name: CI
 on:
   push:
     branches: [main]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'scripts/**'
+      - 'Dockerfile'
+      - 'docker-compose*.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/quality.yml'
   pull_request:
     branches: [main]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'scripts/**'
+      - 'Dockerfile'
+      - 'docker-compose*.yml'
+      - 'package.json'
+      - 'package-lock.json'
 permissions:
   contents: read
 concurrency:
@@ -11,4 +29,5 @@ concurrency:
   cancel-in-progress: true
 jobs:
   quality:
+    if: github.actor != 'dependabot[bot]'
     uses: ./.github/workflows/quality.yml
